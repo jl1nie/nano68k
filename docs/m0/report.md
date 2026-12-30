@@ -1,6 +1,9 @@
 # M0 go/no-go report
 
-2026-12-30. **Decision proposed: conditional go to M1.** All figures are
+2026-12-30. **Decision proposed: conditional go to M1.** This
+shows that a TG68K-based system is feasible. It does not adopt TG68K, which
+stays the provisional baseline until the CPU selection gate in the
+[roadmap](../roadmap.md#cpu-selection-gate). All figures are
 simulation or post-route estimates. No board has been available.
 
 ## Gate
@@ -65,7 +68,8 @@ the implementation is original. Working assumption: treat a combined build
 as GPL-3.0-or-later and provide corresponding source with any bitstream.
 Before vendoring files, ask upstream to add a file notice, or replace the
 entity with an original declaration. nano68k itself still has no licence;
-that is an owner decision. This is an engineering reading, not legal advice.
+that decision is deferred until the CPU is selected. This is an engineering
+reading, not legal advice.
 
 ## Conditions and open risks
 
@@ -83,6 +87,6 @@ that is an owner decision. This is an engineering reading, not legal advice.
 
 ## Next
 
-Start M1 with one short spec for the CPU/physical bus, memory map, timer,
-IRQ, boot ROM and UART, then the SDRAM controller in simulation. Neither
-needs a board.
+Compare CPU options and pass the selection gate. In parallel, M1 may specify
+a CPU-neutral physical bus, memory map, timer, IRQ, boot ROM and UART and
+simulate the SDRAM controller. Neither needs a board.

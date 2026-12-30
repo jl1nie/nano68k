@@ -40,6 +40,16 @@ Gate: minimal configuration runs a CPU/MMU smoke test and meets 16 MHz post-rout
 
 Result: conditional go. See the [M0 report](m0/report.md). Board tests remain open.
 
+## CPU selection gate
+
+TG68K is the provisional baseline. Until this gate passes, do not vendor its sources, restructure its kernel or choose the project licence. CPU-neutral M1 work may proceed.
+
+- [ ] Compare TG68K as is, TG68K with timing changes, other open cores and an original core on MMU, fault restart, clock ceiling, licence and effort.
+- [ ] Measure how far local, equivalent TG68K patches move Fmax.
+- [ ] Record the CPU decision, then the licence decision.
+
+Gate: a reviewed decision before CPU-dependent M1 work.
+
 ## M1 — Verified CPU/MMU and SDRAM on Nano
 
 - [ ] Define CPU/physical memory bus, timer, IRQ, boot ROM and UART specs before coding.
