@@ -5,19 +5,20 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
   input logic key_mode, key_depth2, short_run,
   output logic [7:0] progress, output logic underrun, halted, reset_request,
   input logic uart_rx, output logic uart_tx,
+  output logic sd_clk, sd_mosi, sd_cs_n, input logic sd_miso,
   output logic cke, cs_n, ras_n, cas_n, we_n, output logic [3:0] dqm, output logic [1:0] ba,
   output logic [10:0] a, input logic [31:0] dq_i, output logic [31:0] dq_o, dq_oe,
   output logic de, hsync, vsync, output logic [7:0] gray
 );
   // ---- CPU ----
   wire [31:0] pa; wire [15:0] wdata, ram_q; wire [1:0] state; wire uds_n, lds_n;
-  wire ram_done, drained; logic local_done, from_rom, bus_error;
-  wire [15:0] rom_q; logic [15:0] reg_q;
-  wire [15:0] rdata = ram_done ? ram_q : from_rom ? rom_q : reg_q;
-  wire n_reset_out, timer_irq, serial_irq; logic device_reset;
-  // Level 6 serial, 5 timer. Registered here, so that the CPU sees one level per clock.
+  wire ram_done, drained; logic local_done, from_rom, from_card, bus_error;
+  wire [15:0] rom_q, card_q; logic [15:0] reg_q;
+  wire [15:0] rdata = ram_done ? ram_q : from_rom ? rom_q : from_card ? card_q : reg_q;
+  wire n_reset_out, timer_irq, serial_irq, card_irq; logic device_reset;
+  // Level 6 serial, 5 timer, 2 card. Registered here, so that the CPU sees one level per clock.
   logic [2:0] ipl;
-  always_ff @(posedge cpu_clk) ipl <= device_reset ? 3'd7 : serial_irq ? ~3'd6 : timer_irq ? ~3'd5 : 3'd7;
+  always_ff @(posedge cpu_clk) ipl <= device_reset ? 3'd7 : serial_irq ? ~3'd6 : timer_irq ? ~3'd5 : card_irq ? ~3'd2 : 3'd7;
   always_ff @(posedge cpu_clk) device_reset <= cpu_reset || !n_reset_out;   // RESET instruction
   TG68KdotC_Kernel cpu(
     .clk(cpu_clk), .nReset(!cpu_reset), .clkena_in(state == 2'b01 || ram_done || local_done),
@@ -32,28 +33,31 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
   wire low = pa[31:23] == 0;
   wire ram = (low && !(overlay && !write)) || pa[31:23] == 9'h088;    // 44000000: RAM again
   wire regs = pa[31:19] == 13'h0800 && pa[15:12] == 0;                 // blocks at 4000x000
-  wire sys = regs && pa[18:16] == 0, timer = regs && pa[18:16] == 1, serial = regs && pa[18:16] == 2,
+  wire sys = regs && pa[18:16] == 0, timer = regs && pa[18:16] == 1, serial = regs && pa[18:16] == 2, card = regs && pa[18:16] == 3,
        video = regs && pa[18:16] == 4;
   wire top = pa[31:24] == 8'h41;
   wire local_go = access && !ram && !local_done && drained;
   wire rom = low || (top && pa[23:13] == 0);
   localparam logic [31:0] HZ = CLK_KHZ * 250;   // CPU clock is a quarter of the memory clock
-  wire device_go = local_go && pa[11:4] == 0 && !(write && (uds_n || lds_n));
-  wire [15:0] timer_q, serial_q;
+  wire word_go = local_go && !(write && (uds_n || lds_n)), device_go = word_go && pa[11:4] == 0;
+  wire [15:0] timer_q, serial_q, card_reg_q;
   timer #(.HZ(HZ)) tick(.clk(cpu_clk), .reset(device_reset), .go(device_go && timer), .we(write),
     .a(pa[3:1]), .d(wdata), .q(timer_q), .irq(timer_irq));
   uart #(.DIVISOR(16'((HZ + 57600) / 115200))) port(.clk(cpu_clk), .reset(device_reset),
     .go(device_go && serial), .we(write), .a(pa[3:1]), .d(wdata), .q(serial_q), .irq(serial_irq),
     .rxd(uart_rx), .txd(uart_tx));
+  sd_spi storage(.clk(cpu_clk), .reset(device_reset), .go(device_go && card),
+    .buf_go(word_go && card && pa[11:9] == 1), .we(write), .a(pa[8:1]), .d(wdata), .q(card_reg_q),
+    .buf_q(card_q), .irq(card_irq), .sck(sd_clk), .mosi(sd_mosi), .cs_n(sd_cs_n), .miso(sd_miso));
   logic [2:0] vctl; logic [15:0] base;
   logic [1:0] mode_s, depth_s, under_s;
-  boot_rom boot(.clk(cpu_clk), .a(pa[10:1]), .q(rom_q));
+  boot_rom boot(.clk(cpu_clk), .a(pa[12:1]), .q(rom_q));
   always_ff @(posedge cpu_clk) begin
     reset_request <= 0;
     mode_s <= {mode_s[0], key_mode}; depth_s <= {depth_s[0], key_depth2}; under_s <= {under_s[0], underrun};
     local_done <= local_go;
-    bus_error <= !(rom || sys || timer || serial || video) || (regs && write && (uds_n || lds_n));
-    from_rom <= rom;
+    bus_error <= !(rom || sys || timer || serial || card || video) || (regs && write && (uds_n || lds_n));
+    from_rom <= rom; from_card <= card && pa[11:9] == 1;
     reg_q <= 0;
     if (local_go) begin
       if (top) overlay <= 0;
@@ -68,7 +72,7 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
       if (!write) case (pa[11:0])
         'h000: if (sys) reg_q <= 16'h4e32;
         'h002: if (sys) reg_q <= 1;
-        'h004: if (sys) reg_q <= {9'b0, serial_irq, timer_irq, 5'b0}; else if (video) reg_q <= {15'b0, under_s[1]};
+        'h004: if (sys) reg_q <= {9'b0, serial_irq, timer_irq, 2'b0, card_irq, 2'b0}; else if (video) reg_q <= {15'b0, under_s[1]};
         'h006: if (sys) reg_q <= {8'b0, progress};
         'h00a: if (sys) reg_q <= 8;
         'h00c: if (sys) reg_q <= {short_run, 13'b0, depth_s[1], mode_s[1]};
@@ -76,6 +80,7 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
       endcase
       if (device_go && !write && timer) reg_q <= timer_q;
       if (device_go && !write && serial) reg_q <= serial_q;
+      if (device_go && !write && card) reg_q <= card_reg_q;
     end
     if (device_reset) begin vctl <= 0; base <= 0; end
     if (cpu_reset) begin overlay <= 1; local_done <= 0; progress <= 0; reset_request <= 0; end

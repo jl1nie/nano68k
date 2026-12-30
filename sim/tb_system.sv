@@ -16,8 +16,11 @@ module tb_system;
   wire [7:0] progress, gray; wire underrun, halted, de, hsync, vsync;
   wire cke,cs_n,ras_n,cas_n,we_n; wire [3:0] dqm; wire [1:0] ba; wire [10:0] a; wire [31:0] dq_i,dq_o,dq_oe;
   nano_system #(.CLK_KHZ(CLK_KHZ),.CACHE(CACHE)) dut(.short_run(1'b1),.*);
+  wire sd_clk, sd_mosi, sd_cs_n, sd_miso;
+  sd_card #(.SECTORS(64)) card(.sck(sd_clk),.mosi(sd_mosi),.cs_n(sd_cs_n),.miso(sd_miso));
   sdram_fast ram(.clk(mem_clk),.*);
 
+  string hex; int poke; logic [7:0] code=8'h0c;
   localparam int FB = 'h100000/4;
   int x=0,y=0,good=0,px,py,pw,ph_; logic was_de=0, check=0, expect_fail=0;
   always @(negedge pix_clk) begin
@@ -74,6 +77,23 @@ module tb_system;
     void'($value$plusargs("mode=%b",key_mode)); void'($value$plusargs("depth2=%b",key_depth2));
     size; #1; for (int i=0;i<2097152;i++) ram.mem[i]=$urandom;
     repeat(8) @(posedge mem_clk); #1 locked=1;
+    if ($value$plusargs("card=%s",hex)) begin       // boot instead
+      $readmemh(hex,card.mem,8*512); card.present=1;
+      if ($test$plusargs("old")) begin card.v2=0; card.high_capacity=0; end
+      void'($value$plusargs("crc=%d",card.bad_crc)); void'($value$plusargs("token=%d",card.bad_token));
+      void'($value$plusargs("silent=%d",card.silent));
+      if ($value$plusargs("poke=%d",poke)) card.mem[poke]^=8'h10;
+      void'($value$plusargs("code=%h",code)); expect_fail=code[6];
+      hex="?"; void'($value$plusargs("says=%s",hex)); hex={"nano68k\r\n",hex,"\r\n"};
+      for (int i=0;i<hex.len();i++) if (hex[i]=="_") hex[i]=" ";
+      if (code==8'h0c) hex={hex,"image ok\r\n"};
+      wait(text.len()==hex.len());
+      if (text!=hex) $fatal(1,"boot says %s, want %s",text,hex);
+      if (progress!=code) $fatal(1,"progress %h",progress);
+      if (code==8'h0c) for (int i=0;i<256;i++) if ({card.mem[20*512+2*i],card.mem[20*512+2*i+1]}!==16'(i*'h1235)) $fatal(1,"written block, word %0d",i);
+      $display("PASS boot at %0d kHz: %s, code %h",CLK_KHZ,text.substr(9,text.len()-3),code); $finish;
+    end
+    card.present=0;
     fork
       frame;
       wait(progress==8'h87);
@@ -82,11 +102,11 @@ module tb_system;
       i==0?"ROM, translated":i==1?"SDRAM, translated":"SDRAM, untranslated",
       ram.mem['h8000/4+4*i]/256.0,ram.mem['h8000/4+4*i+1]/256.0,ram.mem['h8000/4+4*i+2]/256.0,
       ram.mem['h8000/4+4*i+3]/256.0,CACHE);
-    wait(text.len()==9); if (text!="nano68k\r\n") $fatal(1,"serial text %s",text);
+    wait(text.len()==18); if (text!="nano68k\r\nno card\r\n") $fatal(1,"serial text %s",text);
     if ($test$plusargs("keys")) begin       // echo, then restart from the terminal
-      key("x"); wait(text.len()==10); if (text[9]!="x") $fatal(1,"echo");
-      key(8'h12); wait(cpu_reset); wait(progress==1); wait(progress==8'h87); wait(text.len()==20);
-      if (text.substr(11,19)!="nano68k\r\n") $fatal(1,"text after restart %s",text);
+      key("x"); wait(text.len()==19); if (text[18]!="x") $fatal(1,"echo");
+      key(8'h12); wait(cpu_reset); wait(progress==1); wait(progress==8'h87); wait(text.len()==38);
+      if (text.substr(20,37)!="nano68k\r\nno card\r\n") $fatal(1,"text after restart %s",text);
     end
     // A key change must redraw in the other depth, and the soak must notice bad memory.
     if ($test$plusargs("keys")) begin

@@ -38,7 +38,7 @@ scripts/prepare-tg68.sh "$mini" "$tmp/build"
   ghdl synth --std=08 -fsynopsys --latches --out=verilog TG68KdotC_Kernel >"$tmp/kernel.v" ) 2>"$tmp/ghdl.log" || { cat "$tmp/ghdl.log" >&2; exit 1; }
 build() { # KHZ CACHE [SYSTEM NAME]
   verilator --binary --timing -j 4 -Wno-fatal -Wno-lint -Wno-style --top-module tb_system "-GCLK_KHZ=$1" "-GCACHE=$2" --Mdir "$tmp/v$1$2${4:-}" \
-  "$tmp/kernel.v" rtl/mmu/*.sv rtl/system/{boot_rom,timer,uart,nano_reset}.sv "${3:-rtl/system/nano_system.sv}" rtl/memory/*.sv rtl/video/scanout.sv sim/sdram_fast.sv sim/tb_system.sv \
+  "$tmp/kernel.v" rtl/mmu/*.sv rtl/system/{boot_rom,timer,uart,sd_spi,nano_reset}.sv "${3:-rtl/system/nano_system.sv}" rtl/memory/*.sv rtl/video/scanout.sv sim/sdram_fast.sv sim/sd_card.sv sim/tb_system.sv \
   >"$tmp/build$1$2${4:-}.log" 2>&1 || { grep -A4 Error "$tmp/build$1$2${4:-}.log" >&2; return 1; }; }
 builds=(); for c in "64800 1" "81000 1" "64800 0"; do build $c & builds+=($!); done
 wrong() { # NAME SED
@@ -56,9 +56,27 @@ start good_sys81a "$tmp/v810001/Vtb_system" +mode=1 +depth2=0
 start good_sys81b "$tmp/v810001/Vtb_system" +mode=0 +depth2=0 +keys
 start good_sys64n "$tmp/v648000/Vtb_system" +mode=1 +depth2=1
 for n in bad_order bad_priority bad_reset; do start $n "$tmp/v648001$n/Vtb_system" +mode=1 +depth2=1; done
+# Booting from a card needs the assembler for the test image.
+x=${CROSS:-m68k-linux-gnu-}
+if command -v "${x}as" >/dev/null; then
+  "${x}as" -m68030 -o "$tmp/image.o" sim/boot_test.S
+  "${x}ld" -e start -Ttext=0x20000 -o "$tmp/image.elf" "$tmp/image.o"
+  "${x}objcopy" -O binary -j .text "$tmp/image.elf" "$tmp/image.bin"
+  python3 scripts/make-boot-image.py "$tmp/image.bin" "$tmp/card.img" 0x20000 0x3000 0x20000
+  od -An -v -tx1 -w1 "$tmp/card.img" >"$tmp/card.hex"
+  boot() { local n=$1 v=$2; shift 2; start "$n" "$tmp/$v/Vtb_system" "+card=$tmp/card.hex" "$@"; }
+  boot good_boot64 v648001 +says=starting
+  boot good_boot81 v810001 +says=starting +crc=10
+  boot good_oldcard v648001 +says=starting +old +crc=8
+  boot good_damaged v648001 +says=bad_image_checksum +poke=5700 +code=4b
+  boot good_noimage v648001 +says=no_boot_image +poke=4096 +code=4a
+  boot good_header v648001 +says=bad_image_header +poke=4104 +code=4a
+  boot good_token v648001 +says=card_read_error +token=9 +code=4b
+  boot good_silent v648001 +says=card_read_error +silent=8 +code=4a
+else echo "SKIP booting from a card: no m68k assembler"; fi
 bad=0
 for i in "${!pids[@]}"; do
-  n=${names[$i]}; ok=0; wait "${pids[$i]}" && ok=1
+  n=${names[$i]}; ok=0; { wait "${pids[$i]}" && ok=1; } 2>/dev/null
   grep -q '^PASS' "$tmp/$n.log" || ok=0
   if [[ $n == good* ]]; then
     grep -hE '^(PASS|CYCLES|FATAL)|%Fatal' "$tmp/$n.log" || true; (( ok )) || { echo "FAILED $n" >&2; bad=1; }

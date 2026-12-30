@@ -4,6 +4,7 @@
 module nano_video(
   input logic clk, key_mode, key_depth,          // 27 MHz; keys are active high
   input logic uart_rx, output logic uart_tx,     // USB serial, 115200 baud
+  output logic sd_clk, sd_mosi, sd_cs_n, input logic sd_miso,   // card slot, SPI mode
   output logic [5:0] led_n,
   output wire tmds_clk_p, tmds_clk_n, output wire [2:0] tmds_d_p, tmds_d_n,
   // These names bind to the SDRAM inside the GW2AR package.
@@ -39,6 +40,7 @@ module nano_video(
   wire underrun, halted, de, hsync, vsync; wire [7:0] gray, progress; wire [31:0] dq_o, dq_oe;
   nano_system #(.CLK_KHZ(nano_speed::FAST ? 81000 : 64800)) system(
     .cpu_clk, .mem_clk, .pix_clk, .cpu_reset, .mem_reset, .pix_reset, .reset_request, .uart_rx, .uart_tx,
+    .sd_clk, .sd_mosi, .sd_cs_n, .sd_miso,
     .key_mode, .key_depth2(!key_depth), .short_run(1'b0), .progress, .underrun, .halted,
     .cke(O_sdram_cke), .cs_n(O_sdram_cs_n), .ras_n(O_sdram_ras_n), .cas_n(O_sdram_cas_n), .we_n(O_sdram_wen_n),
     .dqm(O_sdram_dqm), .ba(O_sdram_ba), .a(O_sdram_addr), .dq_i(IO_sdram_dq), .dq_o, .dq_oe,

@@ -1,10 +1,9 @@
 # Nano hardware specification
 
 What software sees on the Nano 20K: the common basis for the RTL and the NetBSD
-1.6.2 port. **Status 2026-12-30:** the memory map, bus errors, MMU additions, system and
-video registers, interrupts, timer, serial port and RESET instruction exist and pass in
-simulation ([steps 1 and 2](#results)). The SD card and the 8 KiB boot ROM do not exist yet;
-the card's addresses give bus errors.
+1.6.2 port. **Status 2026-12-30:** all hardware described here exists and
+passes in simulation ([steps 1 to 3](#results)). The kernel does not exist yet, and nothing has
+run on a board.
 Pins and clock rates are listed separately [below](#board-values-nano-20k).
 
 ## Machine
@@ -116,7 +115,7 @@ whole 512-byte blocks with CRC16 and interrupts once per block. No DMA.
   checked; any other byte ends the command with bit 3.
 - Write block sends the start token, buffer and CRC, checks the data response
   (bits 4:0 = 00101) and waits until the card is no longer busy.
-- Bits 2 and 3 are cleared by the next command. There is no hardware timeout: a driver
+- Bits 1 to 3 are cleared by the next command and by abort. There is no hardware timeout: a driver
   must abort after its own. A block with either bit set must never be reported as good.
 - The driver enables command CRC checks (CMD59) so the card verifies written data.
 
@@ -177,18 +176,22 @@ violations.
 
 ## Boot
 
-1. The ROM sets up the serial port, prints a banner, checks RAM and starts the card at
-   no more than 400 kHz, then faster.
+1. The ROM prints a banner, checks RAM, MMU and interrupts and starts the card at
+   no more than 400 kHz, then faster. Without a card it says so, shows a test picture and
+   keeps testing memory.
 2. It reads the image header in card sector 8: seven big-endian longs holding magic
    4E36384B, version 1, load address, bytes in file, bytes in memory, entry address and
-   the 32-bit sum of all file bytes.
+   the 32-bit sum of the file's big-endian longs. Load address and both sizes are multiples
+   of 4. [make-boot-image.py](../../scripts/make-boot-image.py) writes this format.
 3. It loads the image from sector 9, zeroes the rest of the image's memory and checks
-   the sum. On any error it prints the reason, shows a progress code and stops.
-4. It jumps to the entry in supervisor mode with interrupts masked, translation off, D0 =
+   the sum. It tries each block three times. On any error it prints the reason, shows a progress
+   code and stops; Ctrl-R on the serial port restarts the machine.
+4. It jumps to the entry in supervisor mode with interrupts masked, translation and TT0 off, D0 =
    4E36384B and A0 = 00001000, the address of the boot information.
 
 Boot information, longs: magic, version 1, usable RAM in bytes, CPU clock in Hz, NetBSD
-boothowto flags, framebuffer address or 0.
+boothowto flags (now always 0), framebuffer address or 0. For now the ROM leaves video off and
+reports 8 MiB and no framebuffer.
 
 The image may use 0000C000 up to the framebuffer; the ROM keeps its data and stack
 below. The first 2 MiB of the card belong to label and boot image, so file systems
@@ -228,7 +231,7 @@ examples. They have not been checked against the schematic or a board.
 **Size.** Before step 1 the design used 11,234 of 20,736 logic units; the 85% ceiling leaves
 about 6,400. The [M0 plan](../m0/report.md#nano-headroom) allots 1,000 to the MMU
 additions, 800 to ROM, serial port, timer and interrupts and 700 to storage: about
-13,700 or 66%. These are allocations, not measurements; step 1 took about 230 to 380 and step 2 about 280 to 380. The buffer and larger ROM need
+13,700 or 66%. These are allocations, not measurements; step 1 took about 230 to 380 and step 2 about 280 to 380. Step 3 brought the total to 12,021 to 12,479. The buffer and larger ROM need
 about 4 of the 37 free BSRAM.
 
 ## Acceptance
@@ -306,6 +309,34 @@ Setup and hold paths meet the timing policy, 20.25 MHz only just. CPU Fmax moves
 similar builds: an earlier form of the acknowledge fix, one gate in the MMU bridge, gave
 21.9 MHz and missed the policy. 20.25 MHz needs checking again after every step. Nothing has
 run on hardware.
+
+**Step 3, 2026-12-30, simulation:** all its checks pass.
+
+- The controller reads and writes blocks against a card model that checks command CRC, clock rate,
+  data CRC and start tokens. Bad CRC, error token, rejected write, long busy, silent card, missing
+  card and abort in both directions behave as specified. 8 deliberate defects are caught.
+- The ROM starts a test image at both clock settings, also after a CRC error and from an old card
+  with byte addresses. The image checks the state it gets, then writes and reads a block with
+  interrupts. A damaged image, a wrong header, no image, an error token and a silent card each
+  give their message and code.
+- The card model follows the same reading of the SD specification as the RTL. Real cards may differ.
+- The RAM check covers all 8 MiB only on hardware. Its loops suggest tens of seconds per
+  boot; not measured.
+
+Post-route after step 3, same tool; no violated endpoints:
+
+| | 64.8 / 16.2 MHz | 81 / 20.25 MHz |
+|---|---:|---:|
+| CPU Fmax, setup margin | 22.3 MHz, 27% | 23.6 MHz, 14% |
+| Memory clock Fmax | 124.0 MHz | 138.9 MHz |
+| Pixel clock Fmax (74.25 needed) | 142.1 MHz | 117.4 MHz |
+| Worst setup slack between CPU and memory clocks | 10.3 ns | 6.2 ns |
+| Read data pins, setup / hold slack | 8.4 / 1.1 ns | 5.2 / 1.3 ns |
+| Logic of 20,736 | 12,479 (60%) | 12,021 (58%) |
+| BSRAM of 46 | 13 | 13 |
+
+The card pins have no timing constraint. At full speed data has half a card clock, 49 ns or more,
+to come back.
 
 **HDMI reset release, fixed 2026-12-30.** Every build up to here had four violated endpoints that
 earlier notes missed: the serializers' reset release against the 371 MHz clock, up to 3.4 ns late. Lanes

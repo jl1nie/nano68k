@@ -1,6 +1,7 @@
 | Bring-up program for nano_system. Build with scripts/build-rom.sh.
 | Map: docs/system/nano.md. Progress codes are the step numbers below; 40 is added on
-| failure and 80 once everything passed.
+| failure and 80 once everything passed. After the tests it starts the image on the card;
+| without a card it shows a picture and keeps testing memory.
         .equ SYS,0x40000000
         .equ PROG,6                     | from a5 = SYS
         .equ KEYS,12
@@ -14,11 +15,22 @@
         .equ FB,0x100000
         .equ RESULT,0x8000
         .equ FAULTS,0x3000
+        .equ OLDCARD,0x3024             | word: card takes byte addresses
+        .equ LIMIT,0x3028               | patience in cycles
+        .equ INFO,0x1000
+        .equ HEAD,0x1100
+        .equ MAGIC,0x4e36384b
         .text
-        .long 0xF000                    | stack
+        .long 0xC000                    | stack
         .long start
 start:  lea     SYS,%a5                 | a5 system registers, d4 progress, d7 short run
-        moveq   #1,%d4                  | 1: memory
+        lea     hello(%pc),%a0          | fits the FIFO; there is no stack yet
+        moveq   #0,%d0
+1:      move.b  (%a0)+,%d0
+        beq.s   1f
+        move.w  %d0,SERIAL
+        bra.s   1b
+1:      moveq   #1,%d4                  | 1: memory
         move.w  %d4,PROG(%a5)
         move.w  KEYS(%a5),%d7
         move.l  #0x5a5a1234,0           | address lines
@@ -173,12 +185,15 @@ pass:   suba.l  %a0,%a0
         lea     fail(%pc),%a0           | RAM is still at 0
         cmpa.l  0,%a0
         bne     fail
-        lea     hello(%pc),%a0
-1:      move.b  (%a0)+,%d0
-        beq.s   1f
-        move.w  %d0,(%a3)
-        bra.s   1b
-1:
+
+        lea     tc_off(%pc),%a0         | 9 to 12: start the image on the card
+        pmove   (%a0),%tc
+        pmove   (%a0),%tt0
+        bsr     load
+        lea     tt0_on(%pc),%a0         | no card
+        pmove   (%a0),%tt0
+        lea     tc_on(%pc),%a0
+        pmove   (%a0),%tc
         bsr     show
         moveq   #6,%d4                  | 6: measured loops
         move.w  %d4,PROG(%a5)
@@ -216,16 +231,8 @@ soak:   movea.l %a3,%a0
         bne.s   1f
         movea.l #0x400000,%a3
         not.l   %d5
-1:      btst    #0,SERIAL+3             | echo; Ctrl-R restarts the machine
-        beq.s   1f
-        move.w  SERIAL,%d0
-        move.w  %d0,SERIAL
-        cmpi.w  #18,%d0
-        bne.s   1f
-2:      btst    #2,SERIAL+3
-        beq.s   2b
-        move.w  #0x5253,8(%a5)
-1:      move.w  KEYS(%a5),%d0
+1:      bsr     echo
+        move.w  KEYS(%a5),%d0
         eor.w   %d7,%d0
         andi.w  #3,%d0
         beq.s   soak
@@ -325,6 +332,223 @@ show:   moveq   #5,%d4
         addq.w  #1,%d0
         move.w  %d0,(%a1)
         rts
+| Echo a received byte. Ctrl-R restarts the machine.
+echo:   btst    #0,SERIAL+3
+        beq.s   1f
+        move.w  SERIAL,%d0
+        move.w  %d0,SERIAL
+        cmpi.w  #18,%d0
+        bne.s   1f
+2:      btst    #2,SERIAL+3
+        beq.s   2b
+        move.w  #0x5253,8(%a5)
+1:      rts
+
+| Print the string at a0.
+puts:   moveq   #0,%d0
+        move.b  (%a0)+,%d0
+        beq.s   2f
+1:      btst    #1,SERIAL+3
+        beq.s   1b
+        move.w  %d0,SERIAL
+        bra.s   puts
+2:      rts
+
+| Start the image on the card. Returns only if there is no card.
+load:   moveq   #9,%d4                  | 9: card initialization
+        move.w  %d4,PROG(%a5)
+        lea     SD,%a3
+        move.l  TIMER+4,%d0
+        move.l  %d0,LIMIT               | one second
+        tst.w   %d7
+        bpl.s   1f
+        lsr.l   #6,%d0
+        move.l  %d0,LIMIT
+1:      move.l  TIMER+4,%d0             | at most 400 kHz
+        divu.l  #800000,%d0
+        lsl.w   #8,%d0
+        move.w  %d0,CTRL
+        clr.w   OLDCARD
+        moveq   #19,%d3
+1:      bsr     sdoff
+        dbra    %d3,1b
+        moveq   #9,%d3
+1:      moveq   #0x40,%d0               | reset the card
+        moveq   #0,%d1
+        bsr     sdcmd
+        move.w  %d0,%d2
+        bsr     sdoff
+        subq.w  #1,%d2
+        beq.s   1f
+        dbra    %d3,1b
+        lea     nocard(%pc),%a0
+        bra     puts
+1:      moveq   #0x48,%d0               | version 2 answers this
+        move.l  #0x1aa,%d1
+        bsr     sdcmd
+        move.l  #0x40000000,%d2         | then offer to use block addresses
+        cmpi.w  #1,%d0
+        beq.s   1f
+        moveq   #0,%d2
+1:      bsr     sdoff
+        move.l  TIMER,%d3
+1:      moveq   #0x77,%d0
+        moveq   #0,%d1
+        bsr     sdcmd
+        bsr     sdoff
+        moveq   #0x69,%d0
+        move.l  %d2,%d1
+        bsr     sdcmd
+        beq.s   1f
+        bsr     sdoff
+        move.l  TIMER,%d0
+        sub.l   %d3,%d0
+        cmp.l   LIMIT,%d0
+        bcs.s   1b
+        lea     badcard(%pc),%a0
+        bra     stop
+1:      bsr     sdoff
+        moveq   #0x7b,%d0               | commands and written data are checked
+        moveq   #1,%d1
+        bsr     sdcmd
+        bsr     sdoff
+        moveq   #0x7a,%d0               | block or byte addresses
+        moveq   #0,%d1
+        bsr     sdcmd
+        moveq   #-1,%d0
+        bsr     sdbyte
+        btst    #6,%d0
+        bne.s   1f
+        addq.w  #1,OLDCARD
+        bsr     sdoff
+        moveq   #0x50,%d0
+        move.l  #512,%d1
+        bsr     sdcmd
+1:      bsr     sdoff
+        clr.w   CTRL                    | full speed
+
+        moveq   #10,%d4                 | 10: header
+        move.w  %d4,PROG(%a5)
+        moveq   #8,%d1
+        bsr     read
+        lea     HEAD,%a1
+        lea     SDBUF(%a3),%a2
+        moveq   #6,%d0
+1:      move.l  (%a2)+,(%a1)+
+        dbra    %d0,1b
+        lea     HEAD,%a1
+        lea     noimage(%pc),%a0
+        cmpi.l  #MAGIC,(%a1)+
+        bne     stop
+        lea     badhead(%pc),%a0
+        cmpi.l  #1,(%a1)+
+        bne     stop
+        movem.l (%a1),%d1-%d3/%d6       | load address, bytes, memory, entry
+        move.l  %d1,%d0
+        or.l    %d2,%d0
+        or.l    %d3,%d0
+        andi.w  #3,%d0
+        bne     stop
+        cmpi.l  #0xC000,%d1
+        bcs     stop
+        tst.l   %d2
+        beq     stop
+        cmp.l   %d2,%d3
+        bcs     stop
+        move.l  #0x7C0000,%d0
+        sub.l   %d1,%d0
+        bcs     stop
+        cmp.l   %d3,%d0
+        bcs     stop
+        btst    #0,%d6
+        bne     stop
+        sub.l   %d1,%d6
+        bcs     stop
+        cmp.l   %d2,%d6
+        bcc     stop
+
+        moveq   #11,%d4                 | 11: program
+        move.w  %d4,PROG(%a5)
+        movea.l %d1,%a1
+        sub.l   %d2,%d3                 | d2 bytes to load, d3 to clear, d6 sum
+        moveq   #0,%d6
+        moveq   #9,%d1
+1:      bsr     read
+        lea     SDBUF(%a3),%a2
+        moveq   #127,%d0
+2:      move.l  (%a2),(%a1)+
+        add.l   (%a2)+,%d6
+        subq.l  #4,%d2
+        beq.s   3f
+        dbra    %d0,2b
+        addq.l  #1,%d1
+        bra.s   1b
+3:      lea     badsum(%pc),%a0
+        cmp.l   HEAD+24,%d6
+        bne.s   stop
+        tst.l   %d3
+        beq.s   2f
+1:      clr.l   (%a1)+
+        subq.l  #4,%d3
+        bne.s   1b
+2:      moveq   #12,%d4                 | 12: start
+        move.w  %d4,PROG(%a5)
+        lea     INFO,%a0
+        move.l  #MAGIC,(%a0)+
+        move.l  #1,(%a0)+
+        move.l  #0x800000,(%a0)+        | video is off, so all memory is free
+        move.l  TIMER+4,(%a0)+
+        clr.l   (%a0)+
+        clr.l   (%a0)+
+        lea     starting(%pc),%a0
+        bsr     puts
+        lea     INFO,%a0
+        move.l  #MAGIC,%d0
+        movea.l HEAD+20,%a1
+        jmp     (%a1)
+
+stop:   move.l  %a0,-(%sp)              | print the reason; Ctrl-R tries again
+        clr.w   2(%a3)
+        move.w  CTRL,(%a3)
+        ori.w   #0x40,%d4
+        move.w  %d4,PROG(%a5)
+        movea.l (%sp)+,%a0
+        bsr     puts
+1:      bsr     echo
+        bra.s   1b
+
+| Read card block d1 into the buffer, with three attempts.
+read:   movem.l %d1-%d3,-(%sp)
+        moveq   #2,%d3
+1:      move.l  (%sp),%d1
+        tst.w   OLDCARD
+        beq.s   2f
+        lsl.l   #8,%d1
+        add.l   %d1,%d1
+2:      moveq   #0x51,%d0
+        bsr     sdcmd
+        bne.s   4f
+        move.w  #2,2(%a3)
+        move.l  TIMER,%d2
+2:      move.w  4(%a3),%d1
+        btst    #1,%d1
+        bne.s   3f
+        move.l  TIMER,%d0
+        sub.l   %d2,%d0
+        cmp.l   LIMIT,%d0
+        bcs.s   2b
+        clr.w   2(%a3)                  | give up
+        bra.s   4f
+3:      bsr     sdoff
+        andi.w  #0xc,%d1
+        beq.s   5f
+4:      bsr     sdoff
+        dbra    %d3,1b
+        lea     badread(%pc),%a0
+        bra.s   stop
+5:      movem.l (%sp)+,%d1-%d3
+        rts
+
 tick:   addq.w  #1,(%a1)
         move.w  #1,12(%a2)
         rte
@@ -332,6 +556,13 @@ room:   addq.w  #1,2(%a1)
         clr.w   4(%a3)
         rte
 hello:  .asciz  "nano68k\r\n"
+nocard: .asciz  "no card\r\n"
+badcard: .asciz "card does not start\r\n"
+badread: .asciz "card read error\r\n"
+noimage: .asciz "no boot image\r\n"
+badhead: .asciz "bad image header\r\n"
+badsum: .asciz  "bad image checksum\r\n"
+starting: .asciz "starting\r\n"
         .balign 2
 bars:   .long   0,0x55555555,0xaaaaaaaa,0xffffffff
 
@@ -378,3 +609,5 @@ crp_on: .long   0x80000002,ROOT
 tc_on:  .long   0x82c0aa00
 tt0_on: .long   0x403f8543
 tc_off: .long   0
+        .balign 4
+        .include "rtl/system/sd.S"
