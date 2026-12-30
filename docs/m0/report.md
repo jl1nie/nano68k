@@ -87,6 +87,6 @@ reading, not legal advice.
 
 ## Next
 
-Compare CPU options and pass the selection gate. In parallel, M1 may specify
-a CPU-neutral physical bus, memory map, timer, IRQ, boot ROM and UART and
-simulate the SDRAM controller. Neither needs a board.
+Pass the CPU selection gate, then the NetBSD platform gate, then specify the
+M1 memory map and peripherals. The SDRAM controller may be specified and
+simulated in parallel. None of this needs a board.

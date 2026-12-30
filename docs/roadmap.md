@@ -42,7 +42,7 @@ Result: conditional go. See the [M0 report](m0/report.md). Board tests remain op
 
 ## CPU selection gate
 
-TG68K is the provisional baseline. Until this gate passes, do not vendor its sources, restructure its kernel or choose the project licence. CPU-neutral M1 work may proceed.
+TG68K is the provisional baseline. Until this gate passes, do not vendor its sources, restructure its kernel or choose the project licence. CPU-neutral and platform-neutral M1 work, such as the SDRAM controller, may proceed.
 
 - [ ] Compare TG68K as is, TG68K with timing changes, other open cores and an original core on MMU, fault restart, clock ceiling, licence and effort.
 - [ ] Measure how far local, equivalent TG68K patches move Fmax.
@@ -50,9 +50,19 @@ TG68K is the provisional baseline. Until this gate passes, do not vendor its sou
 
 Gate: a reviewed decision before CPU-dependent M1 work.
 
+## NetBSD platform gate
+
+This follows CPU selection and precedes the M1 memory map and peripheral specs, because an existing platform contract would fix the interrupt controller, timer, console and storage interfaces.
+
+- [ ] Select the NetBSD version and port strategy: follow an existing NetBSD/m68k platform contract, with virt68k as a candidate to evaluate, or write a minimal custom port.
+- [ ] Verify the candidate's CPU, MMU and FPU support, required devices, boot protocol and licence from primary sources.
+- [ ] Where an emulator exists, boot the candidate there to obtain a reference before RTL work.
+
+Gate: a recorded port decision with the list of devices and interfaces M1 must implement.
+
 ## M1 — Verified CPU/MMU and SDRAM on Nano
 
-- [ ] Define CPU/physical memory bus, timer, IRQ, boot ROM and UART specs before coding.
+- [ ] Define CPU/physical memory bus, memory map, timer, IRQ, boot ROM and UART specs before coding, following the NetBSD platform decision.
 - [ ] Design new SDRAM controller and arbiter. Verify address/byte lanes, refresh, reset, CDC, random/burst transfers and all 8 MiB with hardware stress tests.
 - [ ] Differential test CPU and MMU, including fault frames, exception return, and multi-access instruction replay. 
 - [ ] Execute fault/restart, supervisor/user isolation and ATC invalidation hardware tests.
@@ -62,7 +72,7 @@ Gate: reproducible, fault-correct, deterministic system with full 8 MiB and stab
 
 ## M2 — NetBSD and remote X11
 
-- [ ] Select NetBSD version/port strategy; define machine-dependent interfaces, boot and storage.
+- [ ] Implement the machine-dependent interfaces, boot and storage chosen at the NetBSD platform gate.
 - [ ] Boot kernel, mount root, run shell, fork/exec/wait, mmap, memory protection and swap stress.
 - [ ] Verify m68k ABI with known programs, including integer and floating-point behavior.
 - [ ] Run xterm and simple X11 applications on a host X server, verifying big-endian protocol and transport.
