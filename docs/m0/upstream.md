@@ -51,4 +51,4 @@ capture the exception frame, fix the descriptor and check RTE replay
 for duplicate writes. Test deferred fetch faults (pf_defer) separately.
 Wait states, interrupt acknowledgement, bus errors and privilege checks
 remain unverified. The 62.5 ns simulation clock gives no timing evidence.
-Gowin Education synthesis, fit, post-route slack and board tests are pending.
+Gowin results are in [fit.md](fit.md). Board tests are pending.

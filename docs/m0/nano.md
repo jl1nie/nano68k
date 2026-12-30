@@ -42,7 +42,7 @@ Check bitstream generation separately in the IDE if needed.
 GHDL 5.0.1 and Icarus 12 passed the CPU ROM test with a shortened
 heartbeat divider. Standalone status tests checked failure priority over
 later success and timeout persistence. Tcl input checks passed for both
-modes. Vendor synthesis, routing and physical LEDs are unverified.
+modes. See [fit.md](fit.md) for vendor results. Physical LEDs are unverified.
 The fixed ROM and unused trace may enable more optimization than the
 timing probe. Do not infer full MMU retention from the LEDs.
 
@@ -60,7 +60,9 @@ Run synthesis and place and route. Check the reports as described above.
 The project contains local source copies. Move build/nano20k aside
 before regenerating after source updates. Do not distribute generated
 third-party sources. Linux verification covered the manifest and LED
-test using GHDL and Icarus. Windows and vendor tools remain untested.
+test using GHDL and Icarus. The IDE project itself remains untested. In the
+IDE set Place option 2 and Route option 2 to match the scripted build;
+default effort missed 27 MHz.
 
 ## Windows command line
 
@@ -76,4 +78,5 @@ pin-constrained design. Sweep uses the pin-free probe starting at 16 MHz.
 Each run uses a new build/run-* directory and current RTL, independently
 of the GUI snapshot. Preserve per-frequency gowin.log and reports on
 failure, abort on tool errors, and never invoke a programmer. Check
-timing reports even after successful command completion.
+timing reports even after successful command completion. Board mode was
+run this way with Gowin V1.9.11.03 Education; see [fit.md](fit.md).

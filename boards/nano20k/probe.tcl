@@ -19,9 +19,14 @@ if {$::env(NANO_MODE) eq "board"} {
     add_file $root/boards/nano20k/nano.cst
     set_option -top_module nano_m0
 } else {
+    # I/O standard only. Automatic LVCMOS18 runs out of compatible pins.
+    add_file $root/boards/nano20k/sweep.cst
     set_option -top_module m0_probe
 }
 set_option -verilog_std sysv2017
 set_option -vhdl_std vhd2008
+# Timing-driven effort. Default effort misses 27 MHz. See docs/m0/fit.md.
+set_option -place_option 2
+set_option -route_option 2
 run syn
 run pnr

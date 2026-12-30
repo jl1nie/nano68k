@@ -21,7 +21,7 @@ The 16 MiB historical profile is a system-level footprint challenge, not an arti
 
 ## Status
 
-M0 simulation is in progress. The [Nano 20K CPU and MMU probe](docs/m0/native.md) passes a translated-netlist simulation. Gowin fit, timing and board operation remain unverified.
+M0 simulation is in progress. The [Nano 20K CPU and MMU probe](docs/m0/native.md) passes a translated-netlist simulation. Post-route estimates meet 16 MHz and, narrowly, 27 MHz using about half the logic; see [fit and timing](docs/m0/fit.md). Board operation remains unverified.
 See the [27 MHz board LED test](docs/m0/nano.md) for the separate pin-constrained build.
 
 ## Documentation
