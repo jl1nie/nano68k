@@ -8,10 +8,10 @@ The historical reference is the 1989–1993 personal UNIX workstation (Sun-3, Ne
 
 ## System boundary
 
-The Nano 20K is a feasibility platform. Tang Console is the final target. Share architectural contracts and tests between boards; implement board-specific PHY, pin constraints, clocking and initialization separately. Do not inherit nano6809 hardware RTL, memory map, ICE or assumptions. Upstream reusable IP may be evaluated on its own merits, not adopted without provenance, licensing and performance review.
+The Tang 138K with AP68040 is the final target. The Nano 20K with TG68K is a small grayscale workstation and the first bring-up platform ([decision](m0/cpu-selection.md)). Share architectural contracts and tests between boards; implement board-specific PHY, pin constraints, clocking and initialization separately. Do not inherit nano6809 hardware RTL, memory map, ICE or assumptions. Upstream reusable IP may be evaluated on its own merits, not adopted without provenance, licensing and performance review.
 
 ```text
-  68030-compatible execution core + MMU/ATC
+     m68k execution core + MMU/ATC
                       |
               CPU bus adapter
                       |
@@ -30,7 +30,7 @@ Evaluate the MMU-enabled TG68K from Minimig-AGA_MiSTer, not the plain TG68K or t
 
 The CPU contract must define bus width, byte enables, access ordering, backpressure, interrupt acknowledgement, reset, function codes and error delivery. A 32-bit physical memory interface is the design goal, not an assumption about the upstream CPU port. A narrower core adapter is acceptable if measured performance is sufficient.
 
-Before booting NetBSD, test supervisor/user access, address translation, invalid and protected mappings, ATC invalidation, page table changes, bus errors, exception frames, RTE and restart of partially completed instructions (including MOVEM). Test the actual kernel ABI with a software reference model and instruction-level differential tests. Do not substitute a 68040 platform contract for a 68030 core. Floating point and exception/emulation support are explicit verification items; hardware FPU is out of scope for the first release.
+Before booting NetBSD, test supervisor/user access, address translation, invalid and protected mappings, ATC invalidation, page table changes, bus errors, exception frames, RTE and restart of partially completed instructions (including MOVEM). Test the actual kernel ABI with a software reference model and instruction-level differential tests. Keep the 68030 (Nano) and 68040 (138K) contracts separate: tables, fault frames and MMU instructions differ. Floating point and its exceptions are explicit verification items. The Nano has no FPU; the 138K uses the one in AP68040.
 
 ## Memory and arbitration
 
@@ -61,6 +61,8 @@ The Nano 20K has 20,736 LUT4-class logic units. Tang Console has 59,904 (60K) or
 Use NetBSD/m68k and a minimal custom machine-dependent port unless evaluation shows a suitable existing platform contract. Reuse architecture-independent userland. Select the NetBSD version based on 68030 compatibility, build reproducibility and RAM footprint; the upstream NetBSD 9.2 report is a reference point, not a permanent version pin.
 
 Define the memory map, timer, interrupt controller, boot process, SD block device, UART, and a transport for remote X11 before finalizing RTL. The Nano may use a serial/host link for initial network transport. A standard host X server or Rust X server is acceptable during bring-up, provided it interoperates correctly with big-endian m68k X11 clients. Do not assume SHM extensions work remotely.
+
+The Nano displays 1 or 2 bits per pixel; see [scanout](video/scanout.md). The rest of this section covers the 138K.
 
 For local video, use a linear indexed framebuffer in external RAM, programmable palette, burst DMA, bounded line-buffer refill latency and standard 720p timing. At 1280 × 720:
 

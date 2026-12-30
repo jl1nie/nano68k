@@ -5,18 +5,18 @@ Status: proposed. Frequencies are operating CPU clock targets; RAM values are ac
 | Milestone | Platform | CPU target | RAM profile | Result |
 |---|---|---:|---:|---|
 | M0 | Nano 20K | 16 MHz | on-chip test memory | CPU/MMU feasibility |
-| M1 | Nano 20K | 20 MHz | 8 MiB | CPU/MMU and new SDRAM subsystem |
-| M2 | Nano 20K | 20 MHz | 8 MiB | Minimal NetBSD and remote X11 |
-| M3 | Tang Console | 20 MHz (32 MHz stretch) | 16/32 MiB | external RAM, stable NetBSD |
-| M4 | Tang Console | 40 MHz | 32/64 MiB | Native TinyX, on-target ku |
-| M5 | Tang Console | 50 MHz | 128 MiB | Standalone TurboKu IDE and self-hosting |
-| M6 | Tang Console | 64 MHz | 128 MiB | Optional tuning/stretch |
+| M1 | Nano 20K, TG68K | 20 MHz | 8 MiB | CPU/MMU, new SDRAM subsystem and grayscale HDMI |
+| M2 | Nano 20K, TG68K | 20 MHz | 8 MiB | Minimal NetBSD and remote X11 |
+| M3 | Tang 138K, AP68040 | 25 MHz (33.75 MHz stretch) | 16/32 MiB | external RAM, stable NetBSD |
+| M4 | Tang 138K | 33.75 MHz | 32/64 MiB | Native TinyX, on-target ku |
+| M5 | Tang 138K | 33.75 MHz | 128 MiB | Standalone TurboKu IDE and self-hosting |
+| M6 | Tang 138K | 40 MHz | 128 MiB | Optional tuning/stretch |
 
-RAM profiles are test targets. Verify installed capacity and memory interface on the selected Tang Console module before M3. If an 8 MiB kernel cannot boot after reasonable footprint tuning, move M2 to Tang Console without weakening the MMU or delaying the project. Do not treat M6 as a release blocker.
+RAM profiles are test targets. Verify installed capacity and memory interface on the 138K module before M3. If an 8 MiB kernel cannot boot after reasonable footprint tuning, move M2 to Tang Console without weakening the MMU or delaying the project. Do not treat M6 as a release blocker.
 
 ## Timing policy
 
-Through M3 the CPU runs at a nominal 20 MHz on both boards. Function comes before clock speed. The reference frequency is 20.25 MHz (27 MHz x 3/4). The CPU and MMU probe alone has about 11 ns of slack there on both devices; see [fit and timing](m0/fit.md). SDRAM and video use separate clock domains sized for their own bandwidth.
+On the Nano the CPU runs at a nominal 20 MHz. Function comes before clock speed. The reference frequency is 20.25 MHz (27 MHz x 3/4). The CPU and MMU probe alone has about 11 ns of slack there on both devices; see [fit and timing](m0/fit.md). SDRAM and video use separate clock domains sized for their own bandwidth.
 
 From M1 every timing gate requires, post-route:
 
@@ -24,7 +24,7 @@ From M1 every timing gate requires, post-route:
 - no setup or hold violations;
 - worst CPU-domain setup slack of at least 10% of the period.
 
-After M3, use measured bottlenecks to decide whether to change the TG68K kernel for 32 MHz and above. The M4 to M6 frequencies stay provisional until that decision. Pipelining or microstate changes need an explicit reviewed decision and a full fault-restart regression.
+The 138K targets follow the AP68040 fits in the [CPU selection](m0/cpu-selection.md): about 42 MHz is the measured ceiling. They stay provisional until the core runs with its real bus and memory. Pipelining or microstate changes need an explicit reviewed decision and a full fault-restart regression.
 
 ## M0 — CPU/MMU feasibility
 
@@ -42,11 +42,12 @@ Result: conditional go. See the [M0 report](m0/report.md). Board tests remain op
 
 ## CPU selection gate
 
-TG68K is the provisional baseline. Until this gate passes, do not vendor its sources, restructure its kernel or choose the project licence. CPU-neutral and platform-neutral M1 work, such as the SDRAM controller, may proceed.
+Passed 2026-12-30: AP68040 on the 138K, TG68K with the original MMU on the Nano. Do not restructure the TG68K kernel. AP68040 import waits for our own restart, fault and privilege tests.
 
-- [ ] Compare TG68K as is, TG68K with timing changes, other open cores and an original core on MMU, fault restart, clock ceiling, licence and effort.
-- [ ] Measure how far local, equivalent TG68K patches move Fmax.
-- [ ] Record the CPU decision, then the licence decision.
+- [x] Compare TG68K as is, TG68K with timing changes, other open cores and an original core on MMU, fault restart, clock ceiling, licence and effort. See the [comparison and proposal](m0/cpu-selection.md).
+- [x] Measure how far local TG68K patches move Fmax (about 30 MHz; equivalence not verified, not pursued).
+- [x] Record the CPU decision.
+- [ ] Decide the project licence.
 
 Gate: a reviewed decision before CPU-dependent M1 work.
 
@@ -80,13 +81,13 @@ Gate: reproducible, fault-correct, deterministic system with full 8 MiB and stab
 
 Gate: successful userland execution and remote X11; no requirement to force a modern full NetBSD distribution into 8 MiB.
 
-## M3 — Tang Console and external RAM
+## M3 — Tang 138K, AP68040 and external RAM
 
 - [ ] Implement a board-specific memory PHY/controller and interconnect adapter.
 - [ ] Qualify initialization, read/write calibration, refresh, clock crossing, temperature/time stability and 128 MiB addressability.
 - [ ] Boot/test with 16, 32, 64 and 128 MiB accessible RAM profiles.
-- [ ] Measure bandwidth/latency; close timing at 20 MHz under the timing policy. Treat 32 MHz as a stretch target, not a gate.
-- [ ] Decide from measurements whether to optimize the TG68K kernel for the M4 to M6 clocks.
+- [ ] Measure bandwidth/latency; close timing at 25 MHz under the timing policy. Treat 33.75 MHz as a stretch target, not a gate.
+- [ ] Qualify AP68040 with our own restart, fault, bus error and privilege tests before import.
 
 Gate: stable NetBSD, with measured memory scaling and documented performance.
 
@@ -97,7 +98,7 @@ Gate: stable NetBSD, with measured memory scaling and documented performance.
 - [ ] Add input, keyboard and mouse; the final desktop must not require a host.
 - [ ] Port ku backend and NetBSD ABI/ELF target; run common language conformance and differential tests against the host compiler.
 - [ ] Bootstrap and run ku on the target; validate deterministic self-hosting (compare normalized build artifacts if timestamps or paths differ).
-- [ ] Close timing at 40 MHz; measure desktop and compiler workloads in the 16/32/64 MiB profiles.
+- [ ] Close timing at 33.75 MHz; measure desktop and compiler workloads in the 16/32/64 MiB profiles.
 
 Gate: local X desktop and native compiler successfully build and execute a nontrivial ku project.
 
