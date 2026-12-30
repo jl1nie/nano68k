@@ -4,7 +4,10 @@ module tb_cpu_link;
   wire [2:0] fc; assign {reset,ack,cmd,ls,fc}=inputs;
   logic [31:0] va, tc, tt0, tt1;
   logic [63:0] crp;
-  logic [2:0] cmd_op;
+  logic [3:0] command;
+  wire [2:0] cmd_op=command[2:0];
+  wire in_exception=command[3];
+  wire double_halt;
   logic [15:0] wd; wire [15:0] rd;
   wire [31:0] pa;
   wire [15:0] data;
@@ -20,10 +23,11 @@ module tb_cpu_link;
     tx=$fopen("cpu.rx","w");
     forever begin
       n=$fscanf(rx,"%h %h %h %b %h %h %h %h %h",
-        inputs,va,lanes,wd,tc,crp,tt0,tt1,cmd_op);
+        inputs,va,lanes,wd,tc,crp,tt0,tt1,command);
       if (n!=9) $finish;
       #1;
       if (dut.req && ack && !dut.we) $display("descriptor %h",pa);
+      if (double_halt) $display("double halt");
       if (failed===1) $fatal(1,"bridge fault %h",va);
       $fdisplay(tx,"%08h %016b %02h",reset ? 32'b0 : pa,!reset && ps==3 ? data : 16'b0,reset ? 6'b000111 : {fault,stall,ps,strobes});
       $fflush(tx);

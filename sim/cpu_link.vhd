@@ -20,7 +20,7 @@ begin
     wait until falling_edge(clk);
     if first then send(x"C4"); first := false; else send(reset & p_ack & cmd_go & l_state & l_fc); end if;
     send(l_addr); send(l_uds & l_lds); write(s, to_x01(l_wr)); write(s, string'(" "));
-    send(tc); send(crp); send(tt0); send(tt1); send(cmd_op);
+    send(tc); send(crp); send(tt0); send(tt1); send(in_exception & cmd_op);
     writeline(tx,s); flush(tx);
     readline(rx,s);
     for i in s.all'range loop

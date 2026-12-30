@@ -6,6 +6,7 @@ entity tb_restart is
 end;
 architecture test of tb_restart is
   signal clk, rst_n : std_logic := '0';
+  signal reboot : boolean := false;
   signal addr : std_logic_vector(31 downto 0);
   signal rd, wr : std_logic_vector(15 downto 0);
   signal state : std_logic_vector(1 downto 0);
@@ -20,7 +21,12 @@ architecture test of tb_restart is
   signal leaf : std_logic_vector(15 downto 0) := initial_leaf;
 begin
   clk <= not clk after 31.25 ns;
-  rst_n <= '1' after 500 ns;
+  process
+  begin
+    wait for 500 ns; rst_n <= '1';
+    wait until reboot; rst_n <= '0';
+    wait for 500 ns; rst_n <= '1'; wait;
+  end process;
   cpu: entity work.TG68KdotC_Kernel port map(
     clk=>clk, nReset=>rst_n, CPU=>"11", CPU030=>'1', EC030=>'0',
     IPL_autovector=>'1', data_in=>rd, addr_out=>addr, data_write=>wr,
@@ -47,7 +53,11 @@ begin
     else
       case a is
         when 2 => if nested then rd<=x"3E00"; else rd<=x"0E00"; end if;
-        when 6 => rd<=x"00F8";
+        when 6 => if reboot then rd<=x"0500"; else rd<=x"00F8"; end if;
+        when 1280 => rd<=x"33FC";
+        when 1282 => rd<=x"BEEF";
+        when 1284 => rd<=x"0000";
+        when 1286 => rd<=x"0602";
         when 10 => rd<=x"0300";
         when 264 to 269 =>
           if fetch or discard then
@@ -76,6 +86,7 @@ begin
   process
     variable speculative, second_leaf : boolean := false;
     variable quiet : natural := 0;
+    variable fetched : boolean := false;
     variable saved_pc : std_logic_vector(15 downto 0) := x"0108";
     variable first_word : std_logic_vector(15 downto 0) := x"1122";
     variable last_word : std_logic_vector(15 downto 0) := x"3344";
@@ -90,13 +101,23 @@ begin
     if fetch then phase:=1; end if;
     for i in 1 to 3000 loop
       wait until rising_edge(clk);
+      if reboot then
+        if state="00" and addr=x"00000500" then fetched:=true; end if;
+        if state="11" then
+          assert fetched and rst_n='1' and addr=x"00000602" and wr=x"BEEF"
+            and nw='0' and uds='0' and lds='0' severity failure;
+          report "PASS nested reset recovery";
+          std.env.finish;
+        end if;
+        next;
+      end if;
       if state="10" and addr=x"00002006" then speculative:=true; end if;
       if nested and second_leaf then
         assert state="01" severity failure;
         quiet:=quiet+1;
         if quiet=256 then
           report "PASS nested fault bus quiescence";
-          std.env.finish;
+          reboot <= true;
         end if;
       end if;
       if nested and state="10" and addr=x"0000200E" then

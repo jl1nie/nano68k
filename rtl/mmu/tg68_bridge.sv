@@ -1,6 +1,6 @@
 // M0 single-beat CPU adapter. See docs/m0/cpu.md for restrictions.
 module tg68_bridge (
-  input logic clk, reset, ack, cmd, fault_ack,
+  input logic clk, reset, ack, cmd, fault_ack, in_exception,
   input logic [1:0] ls, lanes,
   input logic [2:0] fc, cmd_op,
   input logic [31:0] va, tc, tt0, tt1,
@@ -9,9 +9,9 @@ module tg68_bridge (
   output logic [31:0] pa,
   output logic [15:0] data,
   output logic [1:0] ps, strobes,
-  output logic stall, failed, fault
+  output logic stall, failed, fault, double_halt
 );
-  typedef enum logic [2:0] {IDLE, TRANSLATE, ISSUE, HALT, FAULT_WAIT} state_t;
+  typedef enum logic [2:0] {IDLE, TRANSLATE, ISSUE, HALT, FAULT_WAIT, DOUBLE_FAULT} state_t;
   state_t state;
   logic [63:0] root_q, cfg;
   logic [31:0] tc_q, tt0_q, tt1_q, physical;
@@ -40,6 +40,7 @@ module tg68_bridge (
 
   assign fault = state==FAULT_WAIT;
   assign failed = state==HALT;
+  assign double_halt = state==DOUBLE_FAULT;
   assign stall = !reset && state!=ISSUE &&
                  (state!=IDLE || configure || (cmd && cmd_op!=1) || ls!=1);
   assign ps = req ? (we ? 2'b11 : 2'b10) : state==ISSUE ? ls : 2'b01;
@@ -72,11 +73,13 @@ module tg68_bridge (
         TRANSLATE: if (done) begin
           physical<=translated;
           if (status==0) state<=ISSUE;
+          else if (in_exception && (status==1 || status==2)) state<=DOUBLE_FAULT;
           else if ((status==1 || status==2) && ls!=1) state<=FAULT_WAIT;
           else state<=HALT;
         end
         ISSUE: if (ack) state<=IDLE;
         FAULT_WAIT: if (fault_ack) state<=IDLE;
+        DOUBLE_FAULT: state<=DOUBLE_FAULT;
         default: state<=HALT;
       endcase
     end

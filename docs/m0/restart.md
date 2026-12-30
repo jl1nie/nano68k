@@ -54,6 +54,16 @@ Both paths passed all six cases. MOVEM.W stores 0011 at 0FFE and 0022
 at 4000 with stacked PC 010C. BRA.S at 0FFE targets 0FE0 and must
 reach CAFE after the invalid leaf read without any frame writes.
 Nested stacking reads the invalid page-three descriptor and leaves
-the bus idle for 256 cycles. The SV trace also requires at least 250
+the bus idle for 256 cycles. The original SV trace required at least 250
 unacknowledged fault samples on page three. This is a stalled fault
-handshake. Explicit CPU HALT and reset recovery remain unverified.
+handshake. The original test did not exercise reset recovery.
+
+Reset recovery gate: pass TG68K exc_seq explicitly to the independent
+bridge. A translation fault while stacking must latch a distinct halt
+state without a watchdog. Require 250 halted samples, no transactions,
+then eight reset clocks, fetch a fresh PC at 0500 and write BEEF at
+0602. The upstream comparison checks bus silence and reboot only.
+
+Both CPU paths passed the reboot marker test. The independent bridge
+also passed the latched-stop check. This is a bridge state, not a
+measurement of a CPU HALT pin.
