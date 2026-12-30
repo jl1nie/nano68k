@@ -12,6 +12,15 @@ rev=$(sed -n 's/^rev=//p' scripts/prepare-tg68.sh)
 if [[ -z ${NANO_MINI:-} ]] && ! git -C "$mini" cat-file -e "$rev^{commit}" 2>/dev/null; then
   git -C "$mini" fetch --depth=1 https://github.com/MiSTer-devel/Minimig-AGA_MiSTer.git "$rev"
 fi
+case ${1:-ide} in
+  board|sweep)
+    run=$(mktemp -d "build/run-$1.XXXXXXXX")
+    echo "Build logs: $run/results"
+    exec bash scripts/nano-probe.sh "$mini" "$run/results" "$1"
+    ;;
+  ide) ;;
+  *) echo "Expected ide, board or sweep" >&2; exit 2 ;;
+esac
 if [[ -e $out ]]; then
   echo "Move $out aside before regenerating. Existing project preserved." >&2
   exit 1

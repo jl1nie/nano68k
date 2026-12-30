@@ -9,7 +9,7 @@ if [[ $runner != tclsh ]]; then
 fi
 mkdir "$out"
 out=$(cd "$out" && pwd)
-"$NANO_ROOT/scripts/prepare-tg68.sh" "$1" "$out/build"
+bash "$NANO_ROOT/scripts/prepare-tg68.sh" "$1" "$out/build"
 export NANO_IP="$out/build/rtl/tg68k"
 export NANO_MODE=${3:-sweep}
 case "$NANO_MODE" in
@@ -17,6 +17,10 @@ case "$NANO_MODE" in
   board) clocks=(27) ;;
   *) echo "Expected sweep or board" >&2; exit 2 ;;
 esac
+if command -v cygpath >/dev/null && [[ $runner != tclsh ]]; then
+  export NANO_ROOT=$(cygpath -m "$NANO_ROOT")
+  export NANO_IP=$(cygpath -m "$NANO_IP")
+fi
 for NANO_MHZ in "${clocks[@]}"; do
   export NANO_MHZ
   mkdir "$out/$NANO_MHZ"
@@ -26,7 +30,12 @@ for NANO_MHZ in "${clocks[@]}"; do
       # Validate paths and Tcl only, with no vendor commands executed.
       tclsh "$NANO_ROOT/boards/nano20k/check.tcl"
     else
+      echo "Running $NANO_MODE at $NANO_MHZ MHz in $PWD"
       "$runner" "$NANO_ROOT/boards/nano20k/probe.tcl" 2>&1 | tee gowin.log
+      if grep -Ei '^[[:space:]]*(ERROR|FATAL)([[:space:]:()\[]|$)' gowin.log; then
+        echo "GOWIN reported an error. See $PWD/gowin.log" >&2
+        exit 1
+      fi
     fi
   )
 done

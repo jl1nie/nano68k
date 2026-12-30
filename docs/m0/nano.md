@@ -61,3 +61,19 @@ The project contains local source copies. Move build/nano20k aside
 before regenerating after source updates. Do not distribute generated
 third-party sources. Linux verification covered the manifest and LED
 test using GHDL and Icarus. Windows and vendor tools remain untested.
+
+## Windows command line
+
+With Git for Windows installed, run the following from PowerShell at
+the repository root. The default IDE project command remains unchanged.
+
+    .\scripts\nano-project.ps1 -Build board
+    .\scripts\nano-project.ps1 -Build sweep -GwSh 'C:\GOWIN\IDE\bin\gw_sh.exe'
+
+Use your actual executable path or put gw_sh.exe on PATH. An existing
+Minimig clone can be supplied via -Minimig. Board mode runs the 27 MHz
+pin-constrained design. Sweep uses the pin-free probe starting at 16 MHz.
+Each run uses a new build/run-* directory and current RTL, independently
+of the GUI snapshot. Preserve per-frequency gowin.log and reports on
+failure, abort on tool errors, and never invoke a programmer. Check
+timing reports even after successful command completion.
