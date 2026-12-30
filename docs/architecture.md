@@ -88,3 +88,5 @@ The IDE is a native, original X11 application, not a copy of a proprietary inter
 - [NetBSD project history](https://www.netbsd.org/about/history.html)
 - [Inside Taligent Technology, historical account](https://www.wildcrest.com/Potel/Portfolio/InsideTaligentTechnology/WW7.htm)
 - [Oberon research project](https://ssw.jku.at/Research/Projects/Oberon.html)
+
+See [Tang Console capacity and sizing](console.md) for SOM options.
