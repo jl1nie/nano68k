@@ -51,24 +51,10 @@ serial lanes of the Nano output stage.
 
 ## Fit
 
-2026-12-30, Gowin V1.9.11.03 Education, GW2AR-18C C8/I7, post-route estimate
-of nano_video: the M0 CPU and MMU probe, scanout, HDMI output and two PLLs.
-
-| Clock | Target | Fmax | Setup margin |
-|---|---:|---:|---:|
-| CPU | 20.25 MHz | 22.601 MHz | 5.1 ns, 10.4% |
-| Pixel | 74.25 MHz | 118.637 MHz | 5.0 ns, 37% |
-| Memory port | 27 MHz | 147.784 MHz | ample |
-
-No setup or hold violations. Logic 10,794 of 20,736 (52%), registers 3,040,
-BSRAM 3 of 46, CLS 64%, both PLLs. An earlier build used 11,008 logic units,
-so expect a few hundred units of variation. The board probe without video
-uses 10,231.
-
-Limits: a pattern generator replaces SDRAM, so the CPU cannot draw. Base
-address and palette are constants here and partly optimized away. The blocks
-are simulated separately; nano_video as a whole is not. No board or monitor
-has been tested. CPU margin is just above the 10% policy.
+nano_video routes this path beside the M0 CPU and MMU probe, the SDRAM controller
+and both PLLs: 11,252 of 20,736 logic units, 3 BSRAM, no violations. The pixel
+clock reaches 122 MHz against 74.25 MHz. See the
+[SDRAM results](../memory/sdram.md#results) for the full table and limits. Without
+SDRAM the same design used 10,794 units, and the board probe alone 10,231.
 
     scripts/check-video.sh IDE/simlib/gw2a/prim_sim.v
-    scripts/nano-probe.sh ../mini ../video video

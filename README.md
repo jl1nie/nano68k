@@ -21,7 +21,7 @@ The 16 MiB historical profile is a system-level footprint challenge, not an arti
 
 ## Status
 
-M0 ended with a [conditional go](docs/m0/report.md); M1 is next. The [CPU decision](docs/m0/cpu-selection.md) is AP68040 for the 138K and TG68K for the Nano. A [grayscale HDMI path](docs/video/scanout.md) is simulated and routed on the Nano beside the CPU, without SDRAM yet. The [Nano 20K CPU and MMU probe](docs/m0/native.md) passes a translated-netlist simulation. Post-route estimates meet 16 MHz and, narrowly, 27 MHz using about half the logic; see [fit and timing](docs/m0/fit.md). Board operation remains unverified.
+M0 ended with a [conditional go](docs/m0/report.md); M1 is next. The [CPU decision](docs/m0/cpu-selection.md) is AP68040 for the 138K and TG68K for the Nano. A [grayscale HDMI path](docs/video/scanout.md) is simulated and routed on the Nano beside the CPU with an [SDRAM controller](docs/memory/sdram.md); the CPU is not connected to them yet. The [Nano 20K CPU and MMU probe](docs/m0/native.md) passes a translated-netlist simulation. Post-route estimates meet 16 MHz and, narrowly, 27 MHz using about half the logic; see [fit and timing](docs/m0/fit.md). Board operation remains unverified.
 See the [27 MHz board LED test](docs/m0/nano.md) for the separate pin-constrained build.
 
 ## Documentation

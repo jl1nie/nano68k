@@ -14,9 +14,9 @@ export NANO_IP="$out/build/rtl/tg68k"
 export NANO_MODE=${3:-sweep}
 case "$NANO_MODE" in
   sweep) clocks=(16 20.25 25 32 40 50 64) ;;
-  board|video) clocks=(27) ;;
+  board|video|video81) clocks=(27) ;;
   audit) clocks=(20.25) ;;
-  *) echo "Expected sweep, board, video or audit" >&2; exit 2 ;;
+  *) echo "Expected sweep, board, video, video81 or audit" >&2; exit 2 ;;
 esac
 if command -v cygpath >/dev/null && [[ $runner != tclsh ]]; then
   export NANO_ROOT=$(cygpath -m "$NANO_ROOT")

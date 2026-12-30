@@ -16,7 +16,7 @@ RAM profiles are test targets. Verify installed capacity and memory interface on
 
 ## Timing policy
 
-On the Nano the CPU runs at a nominal 20 MHz. Function comes before clock speed. The reference frequency is 20.25 MHz (27 MHz x 3/4). The CPU and MMU probe alone has about 11 ns of slack there on both devices; see [fit and timing](m0/fit.md). SDRAM and video use separate clock domains sized for their own bandwidth.
+On the Nano the CPU runs at a nominal 20 MHz. SDRAM bring-up starts at 16.2 MHz with 64.8 MHz memory; the latest [prototype](memory/sdram.md#results) has 8% margin at 20.25 MHz, short of the policy. Function comes before clock speed. The reference frequency is 20.25 MHz (27 MHz x 3/4). The CPU and MMU probe alone has about 11 ns of slack there on both devices; see [fit and timing](m0/fit.md). SDRAM and video use separate clock domains sized for their own bandwidth.
 
 From M1 every timing gate requires, post-route:
 
@@ -56,6 +56,7 @@ Gate: a reviewed decision before CPU-dependent M1 work.
 This follows CPU selection and precedes the M1 memory map and peripheral specs, because an existing platform contract would fix the interrupt controller, timer, console and storage interfaces.
 
 - [ ] Select the NetBSD version and port strategy: follow an existing NetBSD/m68k platform contract, with virt68k as a candidate to evaluate, or write a minimal custom port.
+- [ ] Nano: NetBSD in a reduced configuration is the first candidate. Measure its working set in 8 MiB on an emulator first. Fall back to an older release, then to a monitor and light environment with NetBSD on the 138K only.
 - [ ] Verify the candidate's CPU, MMU and FPU support, required devices, boot protocol and licence from primary sources.
 - [ ] Where an emulator exists, boot the candidate there to obtain a reference before RTL work.
 
@@ -64,7 +65,9 @@ Gate: a recorded port decision with the list of devices and interfaces M1 must i
 ## M1 — Verified CPU/MMU and SDRAM on Nano
 
 - [ ] Define CPU/physical memory bus, memory map, timer, IRQ, boot ROM and UART specs before coding, following the NetBSD platform decision.
-- [ ] Design new SDRAM controller and arbiter. Verify address/byte lanes, refresh, reset, CDC, random/burst transfers and all 8 MiB with hardware stress tests.
+- [x] Specify, simulate and route the [SDRAM controller and arbiter](memory/sdram.md).
+- [ ] Check its assumed device timing against the GW2AR data sheet.
+- [ ] Connect the TG68K bus to it. On hardware, verify address/byte lanes, refresh, reset, CDC, random/burst transfers and all 8 MiB with hardware stress tests.
 - [ ] Differential test CPU and MMU, including fault frames, exception return, and multi-access instruction replay. 
 - [ ] Execute fault/restart, supervisor/user isolation and ATC invalidation hardware tests.
 - [ ] Close timing at 20 MHz under the timing policy and measure latency/throughput.
