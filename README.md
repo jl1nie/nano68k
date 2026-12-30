@@ -25,6 +25,7 @@ M0 simulation is in progress. The [Nano 20K CPU and MMU probe](docs/m0/native.md
 See the [27 MHz board LED test](docs/m0/nano.md) for the separate pin-constrained build.
 
 ## Documentation
+- [Windows GOWIN EDA project setup](docs/m0/nano.md#windows-ide)
 
 - [Architecture and engineering requirements](docs/architecture.md)
 - [Milestones and acceptance criteria](docs/roadmap.md)

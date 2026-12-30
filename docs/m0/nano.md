@@ -45,3 +45,19 @@ later success and timeout persistence. Tcl input checks passed for both
 modes. Vendor synthesis, routing and physical LEDs are unverified.
 The fixed ROM and unused trace may enable more optimization than the
 timing probe. Do not infer full MMU retention from the LEDs.
+
+## Windows IDE
+
+Install Git for Windows with git.exe on PATH. From PowerShell at the
+repository root run `./scripts/nano-project.ps1`. Alternatively run
+`bash scripts/nano-project.sh` from Git Bash. The first run fetches the
+pinned Minimig commit. For an existing local clone containing the commit,
+use `./scripts/nano-project.ps1 -Minimig C:\fpga\mini`.
+
+Open build/nano20k/nano68k.gprj. Set nano_m0 as top, VHDL 2008 and
+SystemVerilog 2017 for .sv sources. Confirm GW2AR-LV18QN88C8/I7.
+Run synthesis and place and route. Check the reports as described above.
+The project contains local source copies. Move build/nano20k aside
+before regenerating after source updates. Do not distribute generated
+third-party sources. Linux verification covered the manifest and LED
+test using GHDL and Icarus. Windows and vendor tools remain untested.
