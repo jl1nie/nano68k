@@ -14,6 +14,8 @@ if {$::env(NANO_MODE) eq "board"} {
     if {$top ne "nano_m0" || "nano.cst" ni $files || "nano_m0.sv" ni $files} {
         error "Incomplete board inputs"
     }
+} elseif {$::env(NANO_MODE) eq "audit"} {
+    if {$top ne "m0_audit" || "audit.cst" ni $files} {error "Bad audit inputs"}
 } elseif {$top ne "m0_probe" || "nano.cst" in $files || "sweep.cst" ni $files} {
     error "Bad timing probe inputs"
 }

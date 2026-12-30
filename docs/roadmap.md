@@ -28,15 +28,17 @@ After M3, use measured bottlenecks to decide whether to change the TG68K kernel 
 
 ## M0 — CPU/MMU feasibility
 
-- [ ] Pin the exact upstream MiSTer core commit and licensing/provenance.
-- [ ] Identify VHDL files, dependencies, generics, memory and interface contracts.
-- [ ] Build a minimal 68030-mode wrapper with observable CPU and fault paths; avoid optimized-away logic.
-- [ ] Run Gowin Education synthesis and place/route for GW2AR-LV18QN88C8/I7.
-- [ ] Record tool version, configuration, warning list, LUT/FF/BSRAM/DSP/PLL/I/O, timing and critical paths.
-- [ ] Produce a repeatable script, simulation smoke test and go/no-go report. Measure clock sweep; do not claim timing based on synthesis only.
-- [ ] Decide whether enough capacity remains for memory, I/O and video. If not, evaluate compatibility-preserving optimization or revised hardware scope.
+- [x] Pin the exact upstream MiSTer core commit and licensing/provenance.
+- [x] Identify VHDL files, dependencies, generics, memory and interface contracts.
+- [x] Build a minimal 68030-mode wrapper with observable CPU and fault paths; avoid optimized-away logic.
+- [x] Run Gowin Education synthesis and place/route for GW2AR-LV18QN88C8/I7.
+- [x] Record tool version, configuration, warning list, LUT/FF/BSRAM/DSP/PLL/I/O, timing and critical paths.
+- [x] Produce a repeatable script, simulation smoke test and go/no-go report. Measure clock sweep; do not claim timing based on synthesis only.
+- [x] Decide whether enough capacity remains for memory, I/O and video. If not, evaluate compatibility-preserving optimization or revised hardware scope.
 
 Gate: minimal configuration runs a CPU/MMU smoke test and meets 16 MHz post-route timing with a credible resource path to the complete system.
+
+Result: conditional go. See the [M0 report](m0/report.md). Board tests remain open.
 
 ## M1 — Verified CPU/MMU and SDRAM on Nano
 

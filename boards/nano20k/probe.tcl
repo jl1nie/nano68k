@@ -18,6 +18,14 @@ if {$::env(NANO_MODE) eq "board"} {
     add_file $root/boards/nano20k/nano_m0.sv
     add_file $root/boards/nano20k/nano.cst
     set_option -top_module nano_m0
+} elseif {$::env(NANO_MODE) eq "audit"} {
+    # Post-route netlist for scripts/check-audit.sh. Needs most package pins.
+    add_file $root/rtl/m0/m0_audit.sv
+    add_file $root/boards/nano20k/audit.cst
+    set_option -top_module m0_audit
+    set_option -use_sspi_as_gpio 1
+    set_option -use_mspi_as_gpio 1
+    set_option -gen_verilog_sim_netlist 1
 } else {
     # I/O standard only. Automatic LVCMOS18 runs out of compatible pins.
     add_file $root/boards/nano20k/sweep.cst

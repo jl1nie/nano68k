@@ -15,7 +15,8 @@ export NANO_MODE=${3:-sweep}
 case "$NANO_MODE" in
   sweep) clocks=(16 20.25 25 32 40 50 64) ;;
   board) clocks=(27) ;;
-  *) echo "Expected sweep or board" >&2; exit 2 ;;
+  audit) clocks=(20.25) ;;
+  *) echo "Expected sweep, board or audit" >&2; exit 2 ;;
 esac
 if command -v cygpath >/dev/null && [[ $runner != tclsh ]]; then
   export NANO_ROOT=$(cygpath -m "$NANO_ROOT")
