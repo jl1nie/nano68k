@@ -11,7 +11,7 @@ module tb_system;
   end
   always #6.734 pix_clk=~pix_clk;
   logic cpu_reset=1, mem_reset=1, pix_reset=1, key_mode=1, key_depth2=1;
-  wire [7:0] progress, gray; wire underrun, de, hsync, vsync;
+  wire [7:0] progress, gray; wire underrun, halted, de, hsync, vsync;
   wire cke,cs_n,ras_n,cas_n,we_n; wire [3:0] dqm; wire [1:0] ba; wire [10:0] a; wire [31:0] dq_i,dq_o,dq_oe;
   nano_system #(.CLK_KHZ(CLK_KHZ),.CACHE(CACHE)) dut(.short_run(1'b1),.*);
   sdram_fast ram(.clk(mem_clk),.*);
@@ -52,7 +52,7 @@ module tb_system;
     end
   endtask
   task frame;
-    wait(dut.video[0]); picture; good=0;
+    wait(dut.vctl[0]); picture; good=0;
     @(posedge vsync); @(posedge pix_clk); check=1; @(negedge vsync); @(posedge vsync); check=0;
     if (good!=pw*ph_) $fatal(1,"%0d pixels",good);
     if (underrun) $fatal(1,"underrun");
@@ -71,11 +71,12 @@ module tb_system;
       ram.mem['h8000/4+4*i+3]/256.0,CACHE);
     // A key change must redraw in the other depth, and the soak must notice bad memory.
     if ($test$plusargs("keys")) begin
-      key_depth2=!key_depth2; wait(!dut.video[0]); frame;
+      key_depth2=!key_depth2; wait(!dut.vctl[0]); frame;
       wait(progress==8'h87); expect_fail=1; ram.stuck=1; wait(progress==8'h47);
     end
     $display("PASS system mode=%0d depth2=%0d at %0d kHz, cache %0d",key_mode,key_depth2,CLK_KHZ,CACHE);
     $finish;
   end
+  always @(posedge cpu_clk) if (halted) $fatal(1,"CPU halted at progress %h, address %h",progress,dut.pa);
   initial begin #250_000_000 $fatal(1,"timeout at progress %h, address %h",progress,dut.pa); end
 endmodule

@@ -1,6 +1,12 @@
 | Bring-up program for nano_system. Build with scripts/build-rom.sh.
-| Map and progress codes: docs/memory/cpu-bus.md
-        .equ REG,0xF80000
+| Map: docs/system/nano.md. Progress codes are the step numbers below; 40 is added on
+| failure and 80 once everything passed.
+        .equ SYS,0x40000000
+        .equ PROG,6                     | from a5 = SYS
+        .equ KEYS,12
+        .equ CYCLES,0x40010000
+        .equ VIDEO,0x40040000
+        .equ WINDOW,0x44000000          | RAM again, untranslated for the kernel
         .equ ROOT,0x10000
         .equ FB,0x100000
         .equ RESULT,0x8000
@@ -8,10 +14,10 @@
         .text
         .long 0xF000                    | stack
         .long start
-start:  lea     REG,%a5                 | a5 registers, d4 progress, d7 short run
+start:  lea     SYS,%a5                 | a5 system registers, d4 progress, d7 short run
         moveq   #1,%d4                  | 1: memory
-        move.w  %d4,6(%a5)
-        move.w  4(%a5),%d7
+        move.w  %d4,PROG(%a5)
+        move.w  KEYS(%a5),%d7
         move.l  #0x5a5a1234,0           | address lines
         moveq   #4,%d0
 1:      movea.l %d0,%a0
@@ -43,7 +49,7 @@ pass:   suba.l  %a0,%a0
         bmi.s   pass
 
         moveq   #2,%d4                  | 2: byte lanes and unaligned longs
-        move.w  %d4,6(%a5)
+        move.w  %d4,PROG(%a5)
         lea     0x2000,%a0
         move.l  #0x11223344,(%a0)
         move.l  #0x55667788,4(%a0)
@@ -63,7 +69,7 @@ pass:   suba.l  %a0,%a0
         bne     fail
 
         moveq   #3,%d4                  | 3: vectors, tables, translation on
-        move.w  %d4,6(%a5)
+        move.w  %d4,PROG(%a5)
         suba.l  %a0,%a0
         lea     fail(%pc),%a1
         move.w  #255,%d0
@@ -78,22 +84,21 @@ pass:   suba.l  %a0,%a0
         dbra    %d0,1b
         move.l  #ROOT+0x1002,ROOT       | 000000
         move.l  #ROOT+0x2002,ROOT+4     | 400000
-        move.l  #ROOT+0x3002,ROOT+12    | C00000
         moveq   #1,%d1
         move.w  #2047,%d0
-        bsr     table
-        move.l  #0xC00001,%d1
-        move.w  #1023,%d0
         bsr     table
         clr.l   ROOT+0x1C00             | pages 300 and 301 start invalid
         clr.l   ROOT+0x1C04
         lea     crp_on(%pc),%a0             | PMOVE has no PC-relative form
         pmove   (%a0),%crp
+        pmove   (%a0),%srp
+        lea     tt0_on(%pc),%a0          | registers, ROM and the RAM window
+        pmove   (%a0),%tt0
         lea     tc_on(%pc),%a0
         pmove   (%a0),%tc
 
         moveq   #4,%d4                  | 4: split store and fetch through faults
-        move.w  %d4,6(%a5)
+        move.w  %d4,PROG(%a5)
         move.l  #0x12345678,0x2FFFFE
         cmpi.l  #1,FAULTS
         bne     fail
@@ -113,9 +118,22 @@ pass:   suba.l  %a0,%a0
         cmpi.l  #0x201009,ROOT+0x1C04   | used only
         bne     fail
 
+        cmpi.l  #0x4e320001,(%a5)       | machine ID and version
+        bne     fail
+        movea.l %sp,%a3                 | bus errors: nothing there, byte write to a register
+        move.l  #1f,8
+        move.l  0x50000000,%d0
+        bra     fail
+1:      move.l  #1f,8
+        move.b  %d4,PROG+1(%a5)
+        bra     fail
+1:      movea.l %a3,%sp
+        cmpi.w  #4,PROG(%a5)
+        bne     fail
+
         bsr     show
         moveq   #6,%d4                  | 6: measured loops
-        move.w  %d4,6(%a5)
+        move.w  %d4,PROG(%a5)
         lea     loops(%pc),%a0
         lea     0x4000,%a1
         moveq   #(loops_end-loops)/2-1,%d0
@@ -144,17 +162,17 @@ soak:   movea.l %a3,%a0
 1:      movea.l %a2,%a0
         lea     1f(%pc),%a6
         bra     verify
-1:      move.w  #0x87,6(%a5)
+1:      move.w  #0x87,PROG(%a5)
         movea.l %d6,%a3
         cmpi.l  #0x800000,%d6
         bne.s   1f
         movea.l #0x400000,%a3
         not.l   %d5
-1:      move.w  4(%a5),%d0
+1:      move.w  KEYS(%a5),%d0
         eor.w   %d7,%d0
-        andi.w  #6,%d0
+        andi.w  #3,%d0
         beq.s   soak
-        move.w  4(%a5),%d7
+        move.w  KEYS(%a5),%d7
         bsr     show
         moveq   #7,%d4
         bra.s   soak
@@ -184,7 +202,7 @@ table:  move.l  %d1,(%a0)+
         rts
 
 fail:   ori.w   #0x40,%d4
-        move.w  %d4,REG+6
+        move.w  %d4,SYS+PROG
 1:      bra.s   1b
 
 fault:  movem.l %d0/%a0,-(%sp)          | map page n to n - 0x100
@@ -210,22 +228,23 @@ fault:  movem.l %d0/%a0,-(%sp)          | map page n to n - 0x100
 
 | Gray bars, inverted every 32 lines. Mode and depth come from the keys in d7.
 show:   moveq   #5,%d4
-        move.w  %d4,6(%a5)
-        clr.w   (%a5)
+        move.w  %d4,PROG(%a5)
+        lea     VIDEO,%a1
+        clr.w   (%a1)
         moveq   #40,%d2                 | longs per line
         move.w  #720,%d3
-        btst    #1,%d7
+        btst    #0,%d7
         beq.s   1f
         moveq   #35,%d2
         move.w  #832,%d3
-1:      btst    #2,%d7
+1:      btst    #1,%d7
         beq.s   1f
         add.w   %d2,%d2
 1:      tst.w   %d7
         bpl.s   1f
         moveq   #40,%d3
 1:      subq.w  #1,%d2
-        lea     FB,%a0
+        lea     WINDOW+FB,%a0
         moveq   #0,%d1                  | line
 2:      moveq   #0,%d0                  | long
 3:      move.w  %d0,%d6
@@ -241,44 +260,46 @@ show:   moveq   #5,%d4
         addq.w  #1,%d1
         cmp.w   %d3,%d1
         bne.s   2b
-        move.w  #FB/128,2(%a5)
+        move.w  #FB/128,2(%a1)
         move.w  %d7,%d0
-        andi.w  #6,%d0
-        move.w  %d0,(%a5)
+        andi.w  #3,%d0
+        add.w   %d0,%d0
+        move.w  %d0,(%a1)
         addq.w  #1,%d0
-        move.w  %d0,(%a5)
+        move.w  %d0,(%a1)
         rts
 bars:   .long   0,0x55555555,0xaaaaaaaa,0xffffffff
 
 | 256 passes each: empty loop, long store, long copy, call saving four registers. Cycle counts go to (a4)+.
-loops:  move.w  #255,%d0
-        move.l  8(%a5),%d1
+loops:  lea     CYCLES,%a6
+        move.w  #255,%d0
+        move.l  (%a6),%d1
 1:      dbra    %d0,1b
-        move.l  8(%a5),%d2
+        move.l  (%a6),%d2
         sub.l   %d1,%d2
         move.l  %d2,(%a4)+
         lea     0x20000,%a0
         move.w  #255,%d0
-        move.l  8(%a5),%d1
+        move.l  (%a6),%d1
 1:      move.l  %d5,(%a0)+
         dbra    %d0,1b
-        move.l  8(%a5),%d2
+        move.l  (%a6),%d2
         sub.l   %d1,%d2
         move.l  %d2,(%a4)+
         lea     0x20000,%a0
         lea     0x24000,%a1
         move.w  #255,%d0
-        move.l  8(%a5),%d1
+        move.l  (%a6),%d1
 1:      move.l  (%a0)+,(%a1)+
         dbra    %d0,1b
-        move.l  8(%a5),%d2
+        move.l  (%a6),%d2
         sub.l   %d1,%d2
         move.l  %d2,(%a4)+
         move.w  #255,%d0
-        move.l  8(%a5),%d1
+        move.l  (%a6),%d1
 1:      bsr.s   2f
         dbra    %d0,1b
-        move.l  8(%a5),%d2
+        move.l  (%a6),%d2
         sub.l   %d1,%d2
         move.l  %d2,(%a4)+
         rts
@@ -288,6 +309,7 @@ loops:  move.w  #255,%d0
         movem.l (%sp)+,%d2-%d3/%a0-%a1
         rts
 loops_end:
-crp_on: .long   0x7fff0002,ROOT
-tc_on:  .long   0x80c0aa00
+crp_on: .long   0x80000002,ROOT
+tc_on:  .long   0x82c0aa00
+tt0_on: .long   0x403f8543
 tc_off: .long   0

@@ -16,7 +16,7 @@ RAM profiles are test targets. Verify installed capacity and memory interface on
 
 ## Timing policy
 
-On the Nano the CPU runs at a nominal 20 MHz. SDRAM bring-up starts at 16.2 MHz with 64.8 MHz memory; the latest [prototype](memory/cpu-bus.md#results) has 9.6% margin at 20.25 MHz, just short of the policy. Function comes before clock speed. The reference frequency is 20.25 MHz (27 MHz x 3/4). The CPU and MMU probe alone has about 11 ns of slack there on both devices; see [fit and timing](m0/fit.md). SDRAM and video use separate clock domains sized for their own bandwidth.
+On the Nano the CPU runs at a nominal 20 MHz. SDRAM bring-up starts at 16.2 MHz with 64.8 MHz memory; the latest [design](system/nano.md#results) has 20% margin at 20.25 MHz, but this varies between builds. Function comes before clock speed. The reference frequency is 20.25 MHz (27 MHz x 3/4). The CPU and MMU probe alone has about 11 ns of slack there on both devices; see [fit and timing](m0/fit.md). SDRAM and video use separate clock domains sized for their own bandwidth.
 
 From M1 every timing gate requires, post-route:
 
@@ -69,7 +69,10 @@ Gate: a recorded port decision with the list of devices and interfaces M1 must i
 ## M1 — Verified CPU/MMU and SDRAM on Nano
 
 - [x] Define memory map, timer, IRQ, boot ROM, UART and SD card before coding: [Nano hardware specification](system/nano.md).
-- [ ] Implement it in its four steps: MMU additions and bus errors; interrupts, timer and UART; SD card and boot ROM; kernel.
+- [x] Step 1: [MMU additions and bus errors](system/nano.md#results), in simulation and routed.
+- [ ] Step 2: interrupts, timer and UART.
+- [ ] Step 3: SD card and boot ROM.
+- [ ] Step 4: nano68k kernel.
 - [x] Specify, simulate and route the [SDRAM controller and arbiter](memory/sdram.md).
 - [ ] Check its assumed device timing against the GW2AR data sheet.
 - [x] Connect the TG68K bus and run a [boot program](memory/cpu-bus.md) with translation in simulation.

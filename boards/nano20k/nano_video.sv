@@ -40,10 +40,10 @@ module nano_video(
   always_ff @(posedge mem_clk or negedge cpu_lock)
     if (!cpu_lock) mem_rst <= 0; else mem_rst <= {mem_rst[2:0], 1'b1};
 
-  wire underrun, de, hsync, vsync; wire [7:0] gray, progress; wire [31:0] dq_o, dq_oe;
+  wire underrun, halted, de, hsync, vsync; wire [7:0] gray, progress; wire [31:0] dq_o, dq_oe;
   nano_system #(.CLK_KHZ(nano_speed::FAST ? 81000 : 64800)) system(
     .cpu_clk, .mem_clk, .pix_clk, .cpu_reset(!cpu_rst[3]), .mem_reset(!mem_rst[3]), .pix_reset(!pix_rst[3]),
-    .key_mode, .key_depth2(!key_depth), .short_run(1'b0), .progress, .underrun,
+    .key_mode, .key_depth2(!key_depth), .short_run(1'b0), .progress, .underrun, .halted,
     .cke(O_sdram_cke), .cs_n(O_sdram_cs_n), .ras_n(O_sdram_ras_n), .cas_n(O_sdram_cas_n), .we_n(O_sdram_wen_n),
     .dqm(O_sdram_dqm), .ba(O_sdram_ba), .a(O_sdram_addr), .dq_i(IO_sdram_dq), .dq_o, .dq_oe,
     .de, .hsync, .vsync, .gray);
@@ -52,6 +52,6 @@ module nano_video(
   end
   hdmi_out hdmi(.pix_clk, .ser_clk, .reset(!pix_rst[3]), .de, .hsync, .vsync, .gray,
                 .tmds_clk_p, .tmds_clk_n, .tmds_d_p, .tmds_d_n);
-  // LED 0 on: failure or underrun. LED 1 on: every test passed. LEDs 2-5: step number.
-  assign led_n = ~{progress[3:0], progress[7], progress[6] || underrun};
+  // LED 0 on: failure, underrun or halted CPU. LED 1 on: every test passed. LEDs 2-5: step number.
+  assign led_n = ~{progress[3:0], progress[7], progress[6] || underrun || halted};
 endmodule

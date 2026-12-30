@@ -24,23 +24,11 @@ adds a boot ROM and a few registers so programs can run and draw.
 
 Best case, in CPU cycles including the acknowledging one: 3 for a read, 2 for a write.
 
-## Prototype system map
+## System map
 
-This is what the current RTL implements. It is **provisional**: the
-[Nano hardware specification](../system/nano.md) will replace it.
-
-| Physical address | Use |
-|---|---|
-| 000000-7FFFFF | SDRAM. After reset, reads come from ROM until the first access at F00000 or above |
-| F00000-F00FFF | Boot ROM, 2 KiB, repeated |
-| F80000 | Video control, write: bit 0 enable, 1 mode, 2 two bits per pixel |
-| F80002 | Framebuffer base, write: byte address / 128 |
-| F80004 | Status, read: bit 0 underrun, 1 mode key, 2 two-bit key, 15 short run (simulation) |
-| F80006 | Progress code, write; shown on the LEDs |
-| F80008, F8000A | CPU cycle counter, high then low; reading high latches low |
-| elsewhere | Reads zero, writes ignored. Bus errors are not implemented |
-
-Interrupts are not connected.
+See the [Nano hardware specification](../system/nano.md). A register or ROM access waits
+for the buffered memory write and takes effect once. A bus error arrives together with
+the acknowledgement; the bridge then gives the CPU a fault instead of the answer.
 
 ## Acceptance
 
@@ -79,6 +67,7 @@ Post-route estimate of nano_video, Gowin V1.9.11.03 Education, GW2AR-18C C8/I7:
 | Logic of 20,736 | 11,234 (54%) | 11,238 (54%) |
 | BSRAM of 46 | 9 | 9 |
 
+These are the numbers before the MMU additions; newer ones are in the [specification](../system/nano.md#results).
 There are no violations. 16.2 MHz meets the 10% policy; 20.25 MHz narrowly misses
 it. The slowest path is inside the CPU, from a register read through the ALU back
 to the register file, not in the cache. CPU Fmax moves by 1 to 3 MHz between similar builds,

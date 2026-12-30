@@ -1,5 +1,5 @@
 module mmu_control (
-  input logic clk, reset, accept, bypass, supported,
+  input logic clk, reset, accept, bypass, supported, probe,
   input logic response, allow, violation, walk_done,
   input logic [2:0] walk_status,
   output logic idle, lookup, start, fill, done, direct,
@@ -13,8 +13,8 @@ module mmu_control (
   wire translate = !bypass && supported;
   assign direct = state == CHECK && bypass;
   assign lookup = (accept && !reset) || state == RETRY;
-  assign start = state == CHECK && translate && response && !allow && !violation;
-  assign fill = state == WALK && walk_done && walk_status == 0;
+  assign start = state == CHECK && translate && (probe || (response && !allow && !violation));
+  assign fill = state == WALK && walk_done && walk_status == 0 && !probe;
 
   always_comb begin
     done = 0;
@@ -23,11 +23,11 @@ module mmu_control (
       CHECK: if (!translate) begin
         done = 1;
         if (!bypass) status = 4;
-      end else begin
+      end else if (!probe) begin
         done = response && (allow || violation);
         if (violation) status = 2;
       end
-      WALK: if (walk_done && walk_status != 0) begin
+      WALK: if (walk_done && !fill) begin
         done = 1;
         status = walk_status;
       end

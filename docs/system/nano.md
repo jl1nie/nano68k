@@ -1,14 +1,16 @@
 # Nano hardware specification
 
 What software sees on the Nano 20K: the common basis for the RTL and the NetBSD
-1.6.2 port. **Status 2026-12-30: specified, not implemented** unless marked *exists*.
-It will replace the provisional map in [cpu-bus.md](../memory/cpu-bus.md).
+1.6.2 port. **Status 2026-12-30:** the memory map, bus errors, MMU additions, system and
+video registers and the cycle counter exist and pass in simulation ([step 1](#results)).
+Interrupts, the rest of the timer, serial port, SD card, RESET instruction and the 8 KiB boot
+ROM do not exist yet; their addresses give bus errors or read zero.
 Pins and clock rates are listed separately [below](#board-values-nano-20k).
 
 ## Machine
 
 - 68030 without FPU: TG68K with our MMU. The CPU is the only bus master besides scanout.
-- 8 MiB RAM. One 4 KiB unified write-through cache, physically tagged (*exists*). Nothing
+- 8 MiB RAM. One 4 KiB unified write-through cache, physically tagged. Nothing
   but the CPU writes RAM, so software never has to flush it. CACR writes and
   cache-inhibit bits have no effect; registers and ROM are never cached.
 - Data is big-endian and the physical bus is 16 bits wide.
@@ -39,7 +41,8 @@ After reset, reads at 0 come from ROM until the first access at 41000000-41FFFFF
 
 **Register access.** Registers are 16 bits at even addresses. A long access is two word
 accesses, high half first. Byte reads work, but on a register with a read side effect
-they have the whole effect. A byte write gives a bus error and changes nothing.
+they have the whole effect. A byte write gives a bus error and changes nothing. Writes to
+ROM are ignored.
 
 ## Interrupts
 
@@ -121,7 +124,7 @@ whole 512-byte blocks with CRC16 and interrupts once per block. No DMA.
 
 | Offset | | |
 |---|---|---|
-| 00 | w | Bit 0 enable, 1 mode, 2 two bits per pixel (*exists at F80000*) |
+| 00 | w | Bit 0 enable, 1 mode, 2 two bits per pixel |
 | 02 | w | Framebuffer address / 128, within RAM |
 | 04 | r | Bit 0 underrun |
 
@@ -138,21 +141,23 @@ Added to the existing MMU, from the instructions in the 1.6.2 luna68k kernel:
 |---|---|
 | Supervisor root | TC 82C0AA00: supervisor accesses use SRP, user accesses CRP. 80C0AA00 (CRP for both) and disabled translation stay supported |
 | Roots | Short tables without an effective limit. Bit 9 (luna68k sets it in SRP) is ignored |
-| PMOVE | To and from TC, SRP, CRP, TT0, TT1 and MMUSR. Loading any but MMUSR empties the ATC unless FD is set |
+| PMOVE | To and from TC, SRP, CRP, TT0, TT1 and MMUSR. Loading any but MMUSR empties the ATC; with FD set it may do so too |
 | PFLUSHA, PFLUSH by FC | Empty the whole ATC |
 | PFLUSH by FC and address | Remove at least that page for every matching FC; it may remove more |
-| PTESTR, PTESTW level 7 | Search the tables without changing U or M, ignoring TT0 and TT1. Set B, W, I, M and N in MMUSR |
+| PTESTR, PTESTW level 7 | Search the tables without changing U or M, ignoring TT0 and TT1. Set B, W, I, M and N in MMUSR. The form that also loads an address register is not supported |
 | MOVES | Translate with the function code in SFC or DFC |
-| TAS, CAS | Check the read as a write, so a protected page faults before anything is read (see below) |
+| TAS, CAS | Check the read as a write, so a protected page faults before anything is read (see below). The frame reports a read with SSW bit 7 (RM) set, as on a 68030 |
 
 TAS and CAS need a small addition: the pinned TG68K ties the signal that would announce them
 to the MMU (l_rmw) to 0. If only the write half faulted, another process could take a
 lock during the fault, and the restarted instruction would still use the old value it
-had read. Both would then hold the lock.
+had read. Both would then hold the lock. The build now adds that signal to its copy of the core. For
+an operand that spans two pages, or CAS2 with two, a fault on the second part still
+restarts with the first value already read.
 
 PLOAD is not needed: the kernel has a routine for it that nothing calls. PLOAD, other
-PTEST levels, other valid TC layouts and limited or long tables stop the machine in
-the visible halt state, as unsupported commands do today. They must never give a silent wrong
+PTEST levels and forms, other valid TC layouts and limited or long tables stop the machine
+and light the failure LED. Only supervisor code can cause this. They must never give a silent wrong
 translation.
 
 **Bus errors.** An access to an unmapped address, or a byte write to a register,
@@ -200,6 +205,8 @@ RAM at 0, and needs:
 - boot information instead of LUNA's ROM data, and no FPU detection;
 - a call to the FPU emulator, and [the 11.1 emulator](../os/netbsd-1.6.2-build.md);
 - drivers for timer, serial port, SD card and, later, framebuffer;
+- a change to WRFAULT in trap.c: a fault with SSW RM set counts as a write, as later
+  ports such as hp300 do. Without it TAS on a shared or copy-on-write page never succeeds;
 - no probing with badaddr(): PTESTR finds no page-table entry in the TT0 range,
   so a real bus error there looks like a missing page. Use the system ID instead,
   or have the handler treat that range as a bus error.
@@ -218,10 +225,10 @@ Pins come from Sipeed's [uart](https://github.com/sipeed/TangNano-20K-example/bl
 and [nestang](https://github.com/sipeed/TangNano-20K-example/blob/main/nestang/src/nestang.cst)
 examples. They have not been checked against the schematic or a board.
 
-**Size.** The current design uses 11,234 of 20,736 logic units; the 85% ceiling leaves
+**Size.** Before step 1 the design used 11,234 of 20,736 logic units; the 85% ceiling leaves
 about 6,400. The [M0 plan](../m0/report.md#nano-headroom) allots 1,000 to the MMU
 additions, 800 to ROM, serial port, timer and interrupts and 700 to storage: about
-13,700 or 66%. These are allocations, not measurements. The buffer and larger ROM need
+13,700 or 66%. These are allocations, not measurements; step 1 took about 230 to 380. The buffer and larger ROM need
 about 4 of the 37 free BSRAM.
 
 ## Acceptance
@@ -252,6 +259,38 @@ build that meets the [timing policy](../roadmap.md#timing-policy).
    - The ROM loads and starts an image, and reports a damaged one.
 4. **Kernel.** The nano68k kernel reaches the root prompt in simulation or, if that takes
    too long, as far as mounting root; the rest needs the board.
+
+## Results
+
+**Step 1, 2026-12-30, simulation:** all its checks pass.
+
+- A self-checking program runs on the real CPU and MMU without wait states and with
+  eight sets of random ones. Seven unsupported or nested cases halt.
+- 1.6.2's own busaddrerr2030, extracted from its source, classifies every translated fault
+  correctly in the same program.
+- 16 versions with one deliberate defect each are all caught. The controls exposed gaps in
+  the first test program and, through them, a real defect: PFLUSH of one page
+  removed the page of the previous access instead of the one named.
+- The boot program runs on the new map with separate supervisor root, TT0 and bus errors, at
+  both clock settings. The earlier restart, audit, cache and bridge suites still pass.
+
+Post-route estimate of nano_video, Gowin V1.9.11.03 Education, GW2AR-18C C8/I7:
+
+| | 64.8 / 16.2 MHz | 81 / 20.25 MHz |
+|---|---:|---:|
+| CPU Fmax, setup margin | 20.8 MHz, 22% | 25.4 MHz, 20% |
+| Memory clock Fmax | 119.0 MHz | 138.8 MHz |
+| Pixel clock Fmax (74.25 needed) | 119.2 MHz | 116.4 MHz |
+| Worst setup slack between CPU and memory clocks | 9.6 ns | 6.3 ns |
+| Read data pins, setup / hold slack | 8.4 / 1.1 ns | 5.2 / 1.3 ns |
+| Logic of 20,736 | 11,611 (56%) | 11,467 (55%) |
+| BSRAM of 46 | 9 | 9 |
+
+Both meet the timing policy. CPU Fmax moves by several MHz between similar builds, so
+20.25 MHz needs checking again after every step. Nothing has run on hardware.
+
+    scripts/check-fault.sh ../mini [locore.s of the 1.6.2 luna68k port]
+    scripts/check-system.sh ../mini
 
 ## Open
 

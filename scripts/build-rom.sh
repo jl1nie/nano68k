@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 x=${CROSS:-m68k-linux-gnu-}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 "${x}as" -m68030 -o "$tmp/boot.o" rtl/system/boot.S
-"${x}ld" -e 0xF00000 -Ttext=0xF00000 -o "$tmp/boot.elf" "$tmp/boot.o"
+"${x}ld" -e 0x41000000 -Ttext=0x41000000 -o "$tmp/boot.elf" "$tmp/boot.o"
 "${x}objcopy" -O binary -j .text "$tmp/boot.elf" "$tmp/boot.bin"
 size=$(stat -c %s "$tmp/boot.bin"); (( size <= 2048 )) || { echo "ROM is $size bytes" >&2; exit 1; }
 { cat <<'H'

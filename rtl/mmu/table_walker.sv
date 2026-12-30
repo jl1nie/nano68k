@@ -1,11 +1,11 @@
 // Fixed 10/10/12 short-descriptor profile. See docs/m0/walker.md.
 module table_walker (
-  input logic clk, reset, start, wr,
+  input logic clk, reset, start, wr, probe,   // probe: search only, change nothing
   input logic [31:0] va, root,
   output logic busy, done,
   output logic [2:0] status,
   output logic [19:0] ppn,
-  output logic wp, modified, ci,
+  output logic wp, modified, ci, second,
   output logic req, we,
   output logic [31:0] addr, wdata,
   input logic ack, err,
@@ -14,11 +14,12 @@ module table_walker (
   localparam logic [2:0] OK=0, INVALID=1, PROTECT=2, BUS_ERROR=3, UNSUPPORTED=4;
   typedef enum logic [1:0] {IDLE, READ_DESC, WRITE_DESC, FINISH} state_t;
   state_t state;
-  logic leaf, write_access;
+  logic leaf, write_access, keep;
+  assign second = leaf;
   logic [19:0] vpn;
   logic [27:0] base;
   wire [9:0] idx = leaf ? vpn[9:0] : vpn[19:10];
-  wire [31:0] updated = rdata | 32'h8 |
+  wire [31:0] updated = keep ? rdata : rdata | 32'h8 |
                         ((leaf && write_access) ? 32'h10 : 32'h0);
 
   assign addr = {base,4'b0} + {20'b0,idx,2'b0};
@@ -39,7 +40,8 @@ module table_walker (
         leaf <= 0;
         base <= root[31:4];
         vpn <= va[31:12];
-        write_access <= wr;
+        write_access <= wr && !probe;
+        keep <= probe;
         wp <= 0;
         status <= OK;
         state <= READ_DESC;

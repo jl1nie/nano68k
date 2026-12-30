@@ -1,5 +1,8 @@
 # M0 CPU boundary smoke test
 
+M0 record. Later additions (own supervisor root, PTEST, page flush, bus errors, TAS) are in
+the [Nano hardware specification](../system/nano.md#mmu-and-exceptions).
+
 Run scripts/check-cpu.sh ../mini with the upstream.md clone, Bash, GHDL,
 Icarus and GNU timeout on Linux. Replace only the architecture of the
 pinned MMU in temporary simulation files. Exchange settled logical signals

@@ -3,7 +3,7 @@ use std.textio.all;
 architecture link of TG68K_MMU030 is
 begin
   mmusr <= (others=>'0'); mmusr_we <= '0'; desc_addr <= (others=>'0');
-  p_ci <= '0'; p_long <= '0';
+  p_ci <= '0'; p_long <= '0'; halted <= '0';
   process
     file tx : text open write_mode is "cpu.tx";
     file rx : text open read_mode is "cpu.rx";

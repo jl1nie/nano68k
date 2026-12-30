@@ -1,5 +1,8 @@
 # M0 short descriptor walker
 
+M0 record. Later additions (own supervisor root, PTEST, page flush, bus errors, TAS) are in
+the [Nano hardware specification](../system/nano.md#mmu-and-exceptions).
+
 Prototype subset for TC 80C0AA00 with a validated, unlimited short-table
 root. Use physical byte addresses, 16-byte aligned table bases, 10+10
 index bits and 12 offset bits. Only DT=2 then DT=1 is supported.
