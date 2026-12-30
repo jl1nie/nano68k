@@ -55,19 +55,21 @@ Gate: a reviewed decision before CPU-dependent M1 work.
 
 This follows CPU selection and precedes the M1 memory map and peripheral specs, because an existing platform contract would fix the interrupt controller, timer, console and storage interfaces.
 
-- [ ] Select the NetBSD version and port strategy: follow an existing NetBSD/m68k platform contract, with virt68k as a candidate to evaluate, or write a minimal custom port.
+- [x] Nano: NetBSD 1.6.2 with a new port `nano68k` based on luna68k, decided 2026-12-30.
+- [x] Nano: list the devices and interfaces in the [hardware specification](system/nano.md).
+- [ ] 138K: select the NetBSD version and port strategy: follow an existing NetBSD/m68k platform contract, with virt68k as a candidate to evaluate, or write a minimal custom port.
 - [x] Nano: measure a reduced NetBSD 11.1 in 8 MiB on an emulator. [Result](os/netbsd-8mib.md): it runs with swap but at the limit, and a full boot is estimated at 8 to 16 minutes.
 - [x] Nano: measure older releases the same way. [Result](os/netbsd-old.md): the stock NetBSD 1.6.2 kernel completes the workload in 7.75 MiB without swap.
 - [x] Nano: build the NetBSD 1.6.2 tools and a luna68k kernel on a current host. [Result](os/netbsd-1.6.2-build.md): it builds and a kernel boots; the FPU emulator must be replaced by the newer one.
-- [ ] Nano: confirm NetBSD 1.6.2 as the release (proposed) and specify the nano68k port.
-- [ ] Verify the candidate's CPU, MMU and FPU support, required devices, boot protocol and licence from primary sources.
-- [ ] Where an emulator exists, boot the candidate there to obtain a reference before RTL work.
+- [ ] 138K: verify the candidate's CPU, MMU and FPU support, required devices, boot protocol and licence from primary sources.
+- [ ] 138K: where an emulator exists, boot the candidate there to obtain a reference before RTL work.
 
-Gate: a recorded port decision with the list of devices and interfaces M1 must implement.
+Gate: a recorded port decision with the list of devices and interfaces M1 must implement. Passed for the Nano; the 138K part is due before M3.
 
 ## M1 — Verified CPU/MMU and SDRAM on Nano
 
-- [ ] Define CPU/physical memory bus, memory map, timer, IRQ, boot ROM and UART specs before coding, following the NetBSD platform decision.
+- [x] Define memory map, timer, IRQ, boot ROM, UART and SD card before coding: [Nano hardware specification](system/nano.md).
+- [ ] Implement it in its four steps: MMU additions and bus errors; interrupts, timer and UART; SD card and boot ROM; kernel.
 - [x] Specify, simulate and route the [SDRAM controller and arbiter](memory/sdram.md).
 - [ ] Check its assumed device timing against the GW2AR data sheet.
 - [x] Connect the TG68K bus and run a [boot program](memory/cpu-bus.md) with translation in simulation.

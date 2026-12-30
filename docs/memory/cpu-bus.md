@@ -26,7 +26,8 @@ Best case, in CPU cycles including the acknowledging one: 3 for a read, 2 for a 
 
 ## Prototype system map
 
-This map is **provisional**; the NetBSD platform decision will replace it.
+This is what the current RTL implements. It is **provisional**: the
+[Nano hardware specification](../system/nano.md) will replace it.
 
 | Physical address | Use |
 |---|---|

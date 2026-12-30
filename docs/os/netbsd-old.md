@@ -2,10 +2,10 @@
 
 Follow-up to [NetBSD 11.1 in 8 MiB](netbsd-8mib.md).
 
-**Answer, 2026-12-30: NetBSD 1.6.2 is the proposed release for the Nano.** With its
+**Answer, 2026-12-30: NetBSD 1.6.2 is the release for the Nano.** With its
 stock kernel it completes the test workload in 7.75 MiB without swapping, and a
-command costs about one eighth of the instructions it needs in 11.1. This is a
-proposal; the platform gate is still open.
+command costs about one eighth of the instructions it needs in 11.1. The
+[hardware specification](../system/nano.md) builds on this decision.
 
 Everything here is emulation or an estimate. Nothing ran on nano68k RTL.
 

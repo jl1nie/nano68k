@@ -28,6 +28,7 @@ See the [27 MHz board LED test](docs/m0/nano.md) for the separate pin-constraine
 - [Windows GOWIN EDA project setup](docs/m0/nano.md#windows-ide)
 
 - [Architecture and engineering requirements](docs/architecture.md)
+- [Nano hardware specification](docs/system/nano.md)
 - [Milestones and acceptance criteria](docs/roadmap.md)
 - [M0 implementation feasibility issue draft](docs/issues/0001-m0-feasibility.md)
 - [Japanese overview](docs/ja/README.md)
