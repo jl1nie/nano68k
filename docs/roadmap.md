@@ -58,7 +58,8 @@ This follows CPU selection and precedes the M1 memory map and peripheral specs, 
 - [ ] Select the NetBSD version and port strategy: follow an existing NetBSD/m68k platform contract, with virt68k as a candidate to evaluate, or write a minimal custom port.
 - [x] Nano: measure a reduced NetBSD 11.1 in 8 MiB on an emulator. [Result](os/netbsd-8mib.md): it runs with swap but at the limit, and a full boot is estimated at 8 to 16 minutes.
 - [x] Nano: measure older releases the same way. [Result](os/netbsd-old.md): the stock NetBSD 1.6.2 kernel completes the workload in 7.75 MiB without swap.
-- [ ] Nano: confirm NetBSD 1.6.2 as the release (proposed) after building its tools and a luna68k kernel on a current host.
+- [x] Nano: build the NetBSD 1.6.2 tools and a luna68k kernel on a current host. [Result](os/netbsd-1.6.2-build.md): it builds and a kernel boots; the FPU emulator must be replaced by the newer one.
+- [ ] Nano: confirm NetBSD 1.6.2 as the release (proposed) and specify the nano68k port.
 - [ ] Verify the candidate's CPU, MMU and FPU support, required devices, boot protocol and licence from primary sources.
 - [ ] Where an emulator exists, boot the candidate there to obtain a reference before RTL work.
 

@@ -1,0 +1,257 @@
+--- a/usr/src/gnu/dist/toolchain/include/obstack.h
++++ b/usr/src/gnu/dist/toolchain/include/obstack.h
+@@ -423,7 +423,7 @@
+ ({ struct obstack *__o = (OBSTACK);					\
+    if (__o->next_free + sizeof (void *) > __o->chunk_limit)		\
+      _obstack_newchunk (__o, sizeof (void *));				\
+-   *((void **)__o->next_free)++ = ((void *)datum);			\
++   *(*(void ***)&__o->next_free)++ = ((void *)datum);			\
+    (void) 0; })
+ 
+ # define obstack_int_grow(OBSTACK,datum)				\
+@@ -431,11 +431,11 @@
+ ({ struct obstack *__o = (OBSTACK);					\
+    if (__o->next_free + sizeof (int) > __o->chunk_limit)		\
+      _obstack_newchunk (__o, sizeof (int));				\
+-   *((int *)__o->next_free)++ = ((int)datum);				\
++   *(*(int **)&__o->next_free)++ = ((int)datum);				\
+    (void) 0; })
+ 
+-# define obstack_ptr_grow_fast(h,aptr) (*((void **) (h)->next_free)++ = (void *)aptr)
+-# define obstack_int_grow_fast(h,aint) (*((int *) (h)->next_free)++ = (int) aint)
++# define obstack_ptr_grow_fast(h,aptr) (*(*(void ***)&(h)->next_free)++ = (void *)aptr)
++# define obstack_int_grow_fast(h,aint) (*(*(int **)&(h)->next_free)++ = (int) aint)
+ 
+ # define obstack_blank(OBSTACK,length)					\
+ __extension__								\
+@@ -542,8 +542,8 @@
+    ? (_obstack_newchunk ((h), sizeof (int)), 0) : 0),			\
+   (*((int *) (((h)->next_free+=sizeof(int))-sizeof(int))) = ((int) datum)))
+ 
+-# define obstack_ptr_grow_fast(h,aptr) (*((char **) (h)->next_free)++ = (char *) aptr)
+-# define obstack_int_grow_fast(h,aint) (*((int *) (h)->next_free)++ = (int) aint)
++# define obstack_ptr_grow_fast(h,aptr) (*(*(char ***)&(h)->next_free)++ = (char *) aptr)
++# define obstack_int_grow_fast(h,aint) (*(*(int **)&(h)->next_free)++ = (int) aint)
+ 
+ # define obstack_blank(h,length)					\
+ ( (h)->temp = (length),							\
+--- a/usr/src/gnu/dist/toolchain/gas/config/tc-m68k.h
++++ b/usr/src/gnu/dist/toolchain/gas/config/tc-m68k.h
+@@ -224,7 +224,6 @@
+ #define TARGET_WORD_SIZE 32
+ #define TARGET_ARCH bfd_arch_m68k
+ 
+-extern struct relax_type md_relax_table[];
+ #define TC_GENERIC_RELAX_TABLE md_relax_table
+ 
+ /* We can't do a byte jump to the next instruction, so in that case
+--- a/usr/src/gnu/dist/toolchain/gas/tc.h
++++ b/usr/src/gnu/dist/toolchain/gas/tc.h
+@@ -42,6 +42,9 @@
+ };
+ 
+ typedef struct relax_type relax_typeS;
++#ifdef TC_M68K
++extern struct relax_type md_relax_table[];
++#endif
+ 
+ extern const int md_reloc_size;	/* Size of a relocation record */
+ 
+--- a/usr/src/usr.bin/make/dir.c
++++ b/usr/src/usr.bin/make/dir.c
+@@ -1335,10 +1335,12 @@
+ 	    /*
+ 	     * Skip the first two entries -- these will *always* be . and ..
+ 	     */
+-	    (void)readdir(d);
+-	    (void)readdir(d);
+ 
+ 	    while ((dp = readdir (d)) != (struct dirent *) NULL) {
++		/* "." and ".." need not come first on every file system. */
++		if (dp->d_name[0] == '.' && (dp->d_name[1] == '\0' ||
++		    (dp->d_name[1] == '.' && dp->d_name[2] == '\0')))
++			continue;
+ #if defined(sun) && defined(d_ino) /* d_ino is a sunos4 #define for d_fileno */
+ 		/*
+ 		 * The sun directory library doesn't check for a 0 inode
+--- a/usr/src/usr.bin/gencat/gencat.c
++++ b/usr/src/usr.bin/gencat/gencat.c
+@@ -126,7 +126,7 @@
+ static	char   *cskip __P((char *));
+ static	void	error __P((char *, char *));
+ static	void	nomem __P((void));
+-static	char   *getline __P((int));
++static	char   *gc_getline __P((int));
+ static	char   *getmsg __P((int, char *, char));
+ static	void	warning __P((char *, char *));
+ static	char   *wskip __P((char *));
+@@ -262,7 +262,7 @@
+ }
+ 
+ static char *
+-getline(fd)
++gc_getline(fd)
+ 	int     fd;
+ {
+ 	static long curlen = BUFSIZ;
+@@ -371,7 +371,7 @@
+ 				++cptr;
+ 				switch (*cptr) {
+ 				case '\0':
+-					cptr = getline(fd);
++					cptr = gc_getline(fd);
+ 					if (!cptr)
+ 						error(NULL, "premature end of file");
+ 					msglen += strlen(cptr);
+@@ -444,7 +444,7 @@
+ 
+ 	/* XXX: init sethead? */
+ 
+-	while ((cptr = getline(fd))) {
++	while ((cptr = gc_getline(fd))) {
+ 		if (*cptr == '$') {
+ 			++cptr;
+ 			if (strncmp(cptr, "set", 3) == 0) {
+--- a/usr/src/bin/cat/cat.c
++++ b/usr/src/bin/cat/cat.c
+@@ -36,14 +36,17 @@
+  * SUCH DAMAGE.
+  */
+ 
++#if HAVE_CONFIG_H
++#include "config.h"
++#endif
+ #include <sys/cdefs.h>
+-#ifndef lint
++#if defined(__COPYRIGHT) && !defined(lint)
+ __COPYRIGHT(
+ "@(#) Copyright (c) 1989, 1993\n\
+ 	The Regents of the University of California.  All rights reserved.\n");
+ #endif /* not lint */
+ 
+-#ifndef lint
++#if defined(__RCSID) && !defined(lint)
+ #if 0
+ static char sccsid[] = "@(#)cat.c	8.2 (Berkeley) 4/27/95";
+ #else
+--- a/usr/src/tools/Makefile
++++ b/usr/src/tools/Makefile
+@@ -19,7 +19,7 @@
+ 	lex .WAIT \
+ 	${TOOLCHAIN_BITS} \
+ 		asn1_compile cat cksum compile_et config installboot lint1 \
+-		makefs menuc mklocale msgc pax pwd_mkdb sunlabel zic
++		makefs menuc mklocale msgc pax pwd_mkdb zic
+ 
+ .if ${MKMAN} != "no"
+ SUBDIR+=	groff
+--- a/usr/src/tools/toolchain/Makefile
++++ b/usr/src/tools/toolchain/Makefile
+@@ -6,7 +6,7 @@
+ 
+ FIND_ARGS=	\! \( -type d -name sim -prune \)
+ 
+-CONFIGURE_ENV=	LANGUAGES="c c++ objc f77"
++CONFIGURE_ENV=	LANGUAGES="c"
+ CONFIGURE_ARGS=	--target=${MACHINE_GNU_PLATFORM} --disable-nls \
+ 		--program-transform-name="s,^,${MACHINE_GNU_PLATFORM}-,"
+ 
+--- a/usr/src/usr.bin/ctags/C.c
++++ b/usr/src/usr.bin/ctags/C.c
+@@ -165,7 +165,7 @@
+ 				 *	foo\n
+ 				 *	(arg1,
+ 				 */
+-				getline();
++				ct_getline();
+ 				curline = lineno;
+ 				if (func_entry()) {
+ 					++level;
+@@ -194,7 +194,7 @@
+ 		case ';':
+ 			if (t_def && level == t_level) {
+ 				t_def = NO;
+-				getline();
++				ct_getline();
+ 				if (sp != tok)
+ 					*sp = EOS;
+ 				pfnote(tok, lineno);
+@@ -229,7 +229,7 @@
+ 						 * get line immediately;
+ 						 * may change before '{'
+ 						 */
+-						getline();
++						ct_getline();
+ 						if (str_entry(c))
+ 							++level;
+ 						break;
+@@ -394,7 +394,7 @@
+ 	}
+ 	*sp = EOS;
+ 	if (dflag || c == '(') {	/* only want macros */
+-		getline();
++		ct_getline();
+ 		pfnote(tok, curline);
+ 	}
+ skip:	if (c == '\n') {		/* get rid of rest of define */
+--- a/usr/src/usr.bin/ctags/ctags.h
++++ b/usr/src/usr.bin/ctags/ctags.h
+@@ -84,7 +84,7 @@
+ extern char	searchar;		/* ex search character */
+ 
+ extern int	cicmp __P((char *));
+-extern void	getline __P((void));
++extern void	ct_getline __P((void));
+ extern void	pfnote __P((char *, int));
+ extern int	skip_key __P((int));
+ extern void	put_entries __P((NODE *));
+--- a/usr/src/usr.bin/ctags/fortran.c
++++ b/usr/src/usr.bin/ctags/fortran.c
+@@ -130,7 +130,7 @@
+ 			continue;
+ 		*cp = EOS;
+ 		(void)strcpy(tok, lbp);
+-		getline();			/* process line for ex(1) */
++		ct_getline();			/* process line for ex(1) */
+ 		pfnote(tok, lineno);
+ 		pfcnt = YES;
+ 	}
+--- a/usr/src/usr.bin/ctags/lisp.c
++++ b/usr/src/usr.bin/ctags/lisp.c
+@@ -105,7 +105,7 @@
+ 		*cp = EOS;
+ 		(void)strcpy(tok, lbp);
+ 		*cp = savedc;
+-		getline();
++		ct_getline();
+ 		pfnote(tok, lineno);
+ 	}
+ 	/*NOTREACHED*/
+--- a/usr/src/usr.bin/ctags/print.c
++++ b/usr/src/usr.bin/ctags/print.c
+@@ -51,12 +51,12 @@
+ #include "ctags.h"
+ 
+ /*
+- * getline --
++ * ct_getline --
+  *	get the line the token of interest occurred on,
+  *	prepare it for printing.
+  */
+ void
+-getline()
++ct_getline()
+ {
+ 	long	saveftell;
+ 	int	c;
+--- a/usr/src/usr.bin/ctags/yacc.c
++++ b/usr/src/usr.bin/ctags/yacc.c
+@@ -105,7 +105,7 @@
+ 			while (GETC(!=, EOF) && (intoken(c) || c == '.'))
+ 				*sp++ = c;
+ 			*sp = EOS;
+-			getline();		/* may change before ':' */
++			ct_getline();		/* may change before ':' */
+ 			while (iswhite(c)) {
+ 				if (c == '\n')
+ 					SETLINE;

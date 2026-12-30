@@ -18,7 +18,9 @@ partition. The boot loader limits the memory the kernel may use, so any size can
 tested. "Bare" means that only init and a script run, with no start-up services.
 
 The workload is a recursive listing, a gzip and 20 commands. It has no awk step, unlike
-the one for 11.1, so the two workloads are not identical.
+the one for 11.1, so the two workloads are not identical. **awk does not work on stock
+1.6.2 without an FPU**; see [the build report](netbsd-1.6.2-build.md) for the fault and
+its fix.
 
 ## Memory, bare system
 
@@ -62,8 +64,8 @@ floating point. Programs for the Nano should avoid it or be built with soft floa
 
 1.5.3 is smaller, but its source has no build.sh and predates ELF on this port. 1.6.2
 has build.sh and a small 68030 port to follow, luna68k, with about 13,000 lines of
-machine-dependent code. **Building it on a current host has not been tried** and is the
-main open risk. Neither release has had security fixes for about twenty years: use a
+machine-dependent code. It has since been
+[built on a current host](netbsd-1.6.2-build.md). Neither release has had security fixes for about twenty years: use a
 trusted network only.
 
 ## Hardware needs, from the 1.6.2 luna68k source

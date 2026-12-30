@@ -1,0 +1,161 @@
+--- a/usr/src/sys/arch/m68k/fpe/fpu_calcea.c
++++ b/usr/src/sys/arch/m68k/fpe/fpu_calcea.c
+@@ -31,7 +31,6 @@
+  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  */
+ 
+-#include "opt_m68k_arch.h"
+ 
+ #include <sys/cdefs.h>
+ __KERNEL_RCSID(0, "$NetBSD: fpu_calcea.c,v 1.28 2024/12/28 03:11:09 isaki Exp $");
+--- a/usr/src/sys/arch/m68k/fpe/fpu_cordic.c
++++ b/usr/src/sys/arch/m68k/fpe/fpu_cordic.c
+@@ -28,6 +28,7 @@
+ #include <sys/cdefs.h>
+ __KERNEL_RCSID(0, "$NetBSD: fpu_cordic.c,v 1.4 2016/12/06 05:58:19 isaki Exp $");
+ 
++#include <sys/param.h>
+ #include <machine/ieee.h>
+ 
+ #include "fpu_emulate.h"
+--- a/usr/src/sys/arch/m68k/fpe/fpu_emulate.h
++++ b/usr/src/sys/arch/m68k/fpe/fpu_emulate.h
+@@ -37,10 +37,57 @@
+ #include <sys/types.h>
+ #include <sys/signal.h>
+ #include <sys/time.h>
++#include <sys/param.h>
++#include <sys/systm.h>
+ #include <sys/signalvar.h>
+-#include <sys/siginfo.h>
+ #include <m68k/fpreg.h>
+ 
++/* NetBSD 1.6.2 lacks these newer kernel interfaces. */
++#ifndef KSI_INIT_TRAP
++typedef struct ksiginfo {
++	int	ksi_signo;
++	int	ksi_code;
++	void	*ksi_addr;
++	int	ksi_trap;
++} ksiginfo_t;
++#define	KSI_INIT_TRAP(ksi)	memset((ksi), 0, sizeof(*(ksi)))
++#endif
++#ifndef ILL_ILLOPC
++#define	ILL_ILLOPC	1
++#endif
++#ifndef SEGV_ACCERR
++#define	SEGV_ACCERR	2
++#endif
++#ifndef FPE_FLTDIV
++#define	FPE_FLTDIV	3
++#endif
++#ifndef FPE_FLTOVF
++#define	FPE_FLTOVF	4
++#endif
++#ifndef FPE_FLTUND
++#define	FPE_FLTUND	5
++#endif
++#ifndef FPE_FLTRES
++#define	FPE_FLTRES	6
++#endif
++#ifndef FPE_FLTINV
++#define	FPE_FLTINV	7
++#endif
++#ifndef TRAP_TRACE
++#define	TRAP_TRACE	2
++#endif
++#ifndef T_TRAPVINST
++#define	T_TRAPVINST	0
++#endif
++static __inline int ufetch_short(const void *, unsigned short *);
++static __inline int
++ufetch_short(const void *uaddr, unsigned short *valp)
++{
++
++	return copyin(uaddr, valp, sizeof(*valp));
++}
++
++
+ /*
+  * Floating point emulator (tailored for SPARC/modified for m68k, but
+  * structurally machine-independent).
+--- a/usr/src/sys/arch/m68k/fpe/fpu_exp.c
++++ b/usr/src/sys/arch/m68k/fpe/fpu_exp.c
+@@ -34,6 +34,7 @@
+ #include <sys/cdefs.h>
+ __KERNEL_RCSID(0, "$NetBSD: fpu_exp.c,v 1.11 2017/01/15 11:56:11 isaki Exp $");
+ 
++#include <sys/param.h>
+ #include <machine/ieee.h>
+ 
+ #include "fpu_emulate.h"
+--- a/usr/src/sys/arch/m68k/fpe/fpu_explode.c
++++ b/usr/src/sys/arch/m68k/fpe/fpu_explode.c
+@@ -51,6 +51,7 @@
+ #include <sys/types.h>
+ #include <sys/systm.h>
+ 
++#include <sys/param.h>
+ #include <machine/ieee.h>
+ #include <machine/reg.h>
+ 
+--- a/usr/src/sys/arch/m68k/fpe/fpu_hyperb.c
++++ b/usr/src/sys/arch/m68k/fpe/fpu_hyperb.c
+@@ -59,6 +59,7 @@
+ #include <sys/cdefs.h>
+ __KERNEL_RCSID(0, "$NetBSD: fpu_hyperb.c,v 1.17 2016/12/05 15:31:01 isaki Exp $");
+ 
++#include <sys/param.h>
+ #include <machine/ieee.h>
+ 
+ #include "fpu_emulate.h"
+--- a/usr/src/sys/arch/m68k/fpe/fpu_implode.c
++++ b/usr/src/sys/arch/m68k/fpe/fpu_implode.c
+@@ -51,6 +51,7 @@
+ #include <sys/types.h>
+ #include <sys/systm.h>
+ 
++#include <sys/param.h>
+ #include <machine/ieee.h>
+ #include <machine/reg.h>
+ 
+--- a/usr/src/sys/arch/m68k/fpe/fpu_trig.c
++++ b/usr/src/sys/arch/m68k/fpe/fpu_trig.c
+@@ -59,6 +59,8 @@
+ #include <sys/cdefs.h>
+ __KERNEL_RCSID(0, "$NetBSD: fpu_trig.c,v 1.18 2017/01/16 12:05:40 isaki Exp $");
+ 
++#include <sys/param.h>
++#include <machine/frame.h>
+ #include "fpu_emulate.h"
+ 
+ /*
+--- a/usr/src/sys/arch/m68k/include/ieee.h
++++ b/usr/src/sys/arch/m68k/include/ieee.h
+@@ -85,7 +85,7 @@
+ #define	DBL_FRACBITS	52
+ 
+ #define	EXT_EXPBITS	15
+-#define	EXT_FRACBITS	112
++#define	EXT_FRACBITS	64
+ 
+ struct ieee_single {
+ 	u_int	sng_sign:1;
+--- a/usr/src/sys/arch/atari/atari/trap.c
++++ b/usr/src/sys/arch/atari/atari/trap.c
+@@ -442,7 +442,14 @@
+ 	case T_FPEMULI|T_USER:
+ 	case T_FPEMULD|T_USER:
+ #ifdef FPU_EMULATE
+-		i = fpu_emulate(&frame, &p->p_addr->u_pcb.pcb_fpregs);
++		{
++		ksiginfo_t fpe_ksi;
++
++		KSI_INIT_TRAP(&fpe_ksi);
++		i = fpu_emulate(&frame, &p->p_addr->u_pcb.pcb_fpregs,
++		    &fpe_ksi);
++		ucode = fpe_ksi.ksi_code;
++		}
+ 		/* XXX -- deal with tracing? (frame.f_sr & PSL_T) */
+ #else
+ 		uprintf("pid %d killed: no floating point support.\n",
