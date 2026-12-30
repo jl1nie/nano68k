@@ -1,0 +1,3 @@
+expect Enter pathname of shell or RETURN for sh:
+send /bin/regress
+expect REGRESS PASSED

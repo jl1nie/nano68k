@@ -1,0 +1,27 @@
+# Kernel for the Nano system with 8 MiB of memory. See docs/os/nano68k-port.md.
+include		"arch/nano68k/conf/std.nano68k"
+
+maxusers	4
+
+options 	M68030
+options 	FPU_EMULATE
+
+options 	COMPAT_43	# tty ioctls and 4.3BSD calls used by old programs
+
+file-system 	FFS
+file-system 	NFS
+file-system 	KERNFS
+
+options 	INET
+
+config		netbsd root on ? type ?
+
+mainbus0	at root
+clock0		at mainbus0
+nsio0		at mainbus0	# console
+ld0		at mainbus0	# SD card
+
+pseudo-device	loop	1
+pseudo-device	pty
+pseudo-device	rnd
+pseudo-device	clockctl

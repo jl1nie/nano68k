@@ -1,0 +1,20 @@
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send mount -u -o rw / && echo rw$((1+1))
+expect rw2
+send dd if=/bin/sh of=/tmp/sh bs=8k && sync && cksum </bin/sh && cksum </tmp/sh && echo copied$((1+1))
+expect copied2
+send awk 'BEGIN{printf "%.6f\n", exp(1)*sqrt(2)}'
+expect 3.844231
+send echo a$((1+1)); sleep 3; echo b$((1+1))
+expect a2
+mark
+expect b2
+elapsed 2900 3700
+send sync; mount -u -o ro /; fsck_ffs -fn /dev/rld0a; echo fsck$?.
+expect fsck0.
+send reboot -q
+expect rebooting
+expect nano68k
+expect root file system type: ffs

@@ -72,7 +72,7 @@ Gate: a recorded port decision with the list of devices and interfaces M1 must i
 - [x] Step 1: [MMU additions and bus errors](system/nano.md#results), in simulation and routed.
 - [x] Step 2: interrupts, timer and UART, in simulation and routed.
 - [x] Step 3: SD card and boot ROM, in simulation and routed.
-- [ ] Step 4: nano68k kernel.
+- [x] Step 4: [nano68k kernel](os/nano68k-port.md), to a working shell in simulation.
 - [x] Specify, simulate and route the [SDRAM controller and arbiter](memory/sdram.md).
 - [ ] Check its assumed device timing against the GW2AR data sheet.
 - [x] Connect the TG68K bus and run a [boot program](memory/cpu-bus.md) with translation in simulation.
@@ -86,7 +86,7 @@ Gate: reproducible, fault-correct, deterministic system with full 8 MiB and stab
 
 ## M2 — NetBSD and remote X11
 
-- [ ] Implement the machine-dependent interfaces, boot and storage chosen at the NetBSD platform gate.
+- [x] Implement the machine-dependent interfaces, boot and storage chosen at the NetBSD platform gate, in simulation.
 - [ ] Boot kernel, mount root, run shell, fork/exec/wait, mmap, memory protection and swap stress.
 - [ ] Verify m68k ABI with known programs, including integer and floating-point behavior.
 - [ ] Run xterm and simple X11 applications on a host X server, verifying big-endian protocol and transport.

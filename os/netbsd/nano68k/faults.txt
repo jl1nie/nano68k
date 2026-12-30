@@ -1,0 +1,29 @@
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send r() { dd if=/dev/rld0c bs=512 skip=$1 count=1 2>/dev/null; echo r$?.; }
+send w() { echo $2 | dd of=/dev/rld0c bs=512 conv=sync seek=$1 2>/dev/null; echo w$?.; }
+send r 3000
+expect error 0x4, reading block 3000
+expect r0.
+send r 3001
+expect error 0x8, reading block 3001
+expect error 0x8, reading block 3001
+expect error 0x8, reading block 3001
+expect r1.
+reject
+send w 3003 hel$((2+3))lo
+expect error 0x8, writing block 3003
+expect w0.
+status
+send w 3004 wor$((2+3))ld
+expect programming error 0x4, writing block 3004
+expect w0.
+send r 3003; r 3004
+expect hel5lo
+expect wor5ld
+send r 3002
+expect timeout, block 3002
+expect timeout, block 3002
+expect timeout, block 3002
+expect r1.

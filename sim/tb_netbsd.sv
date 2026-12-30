@@ -1,0 +1,92 @@
+// NetBSD on the simulated system. The card image comes from os/netbsd/nano68k/make-card.py.
+// +card=IMAGE +script=FILE [+out=IMAGE] [+limit=MS]
+// The script holds lines "expect TEXT", "send TEXT" (a carriage return is
+// added), "mark" and "elapsed MIN MAX" (simulated ms since mark),
+// "reject" and "status" (the next written block fails). The console goes to standard output.
+`timescale 1ns/1ps
+module tb_netbsd;
+  parameter int CLK_KHZ = 64800, SECTORS = 16384;
+  logic mem_clk=0, cpu_clk=0, pix_clk=0;
+  always #(2000000.0/CLK_KHZ) cpu_clk=~cpu_clk;
+  initial repeat(200) #7 mem_clk=~mem_clk;       // only for the resets; see fast_memory.sv
+  initial repeat(200) #6.734 pix_clk=~pix_clk;   // the display stays off
+  logic locked=0, uart_rx=1; wire cpu_reset, mem_reset, pix_reset, reset_request, uart_tx;
+  nano_reset resets(.*,.cpu_lock(locked),.vid_lock(locked),.request(reset_request));
+  wire [7:0] progress, gray; wire underrun, halted, de, hsync, vsync;
+  wire cke,cs_n,ras_n,cas_n,we_n; wire [3:0] dqm; wire [1:0] ba; wire [10:0] a; wire [31:0] dq_i,dq_o,dq_oe;
+  nano_system #(.CLK_KHZ(CLK_KHZ)) dut(.short_run(1'b1),.key_mode(1'b0),.key_depth2(1'b0),.*);
+  wire sd_clk, sd_mosi, sd_cs_n, sd_miso;
+  sd_card #(.SECTORS(SECTORS)) card(.sck(sd_clk),.mosi(sd_mosi),.cs_n(sd_cs_n),.miso(sd_miso));
+  assign dq_i=0;
+
+  localparam real BIT=1.0e9/115200; string seen="", image, script, line, arg; logic [7:0] c;
+  int f, n, lo, hi, limit=60000; realtime from=0;
+  always @(negedge uart_tx) if (locked && !cpu_reset) begin
+    #(BIT*1.5); for (int i=0;i<8;i++) begin c[i]=uart_tx; #BIT; end
+    if (!uart_tx) $fatal(1,"serial framing");
+    $write("%c",c); $fflush(); seen={seen,string'(c)};
+  end
+  task key(input [7:0] b);
+    uart_rx=0; #BIT; for (int i=0;i<8;i++) begin uart_rx=b[i]; #BIT; end uart_rx=1; #BIT;
+  endtask
+  // Position after the first occurrence of what in seen, or -1.
+  function automatic int found(string what);
+    for (int i=0;i+what.len()<=seen.len();i++) if (seen.substr(i,i+what.len()-1)==what) return i+what.len();
+    return -1;
+  endfunction
+  always @(progress) $display("[%0.3f ms progress %h]",$realtime/1e6,progress);
+  initial begin
+    if (!$value$plusargs("card=%s",image)) $fatal(1,"no card");
+    void'($value$plusargs("limit=%d",limit));
+    void'($value$plusargs("crc=%d",card.bad_crc)); void'($value$plusargs("token=%d",card.bad_token));
+    void'($value$plusargs("silent=%d",card.silent));
+    #1; for (int i=0;i<2097152;i++) dut.bridge.mem[i]=$urandom;
+    f=$fopen(image,"rb"); n=$fread(card.mem,f); $fclose(f); if (n!=SECTORS*512) $fatal(1,"card image has %0d bytes",n);
+    #100 locked=1;
+    if ($value$plusargs("script=%s",script)) begin
+      f=$fopen(script,"r"); if (f==0) $fatal(1,"no script");
+      while ($fgets(line,f)>0) begin
+        line=line.substr(0,line.len()-2);
+        if (line.len()>7 && line.substr(0,6)=="expect ") begin
+          arg=line.substr(7,line.len()-1); while (found(arg)<0) #1_000_000;
+          n=found(arg); seen= n==seen.len() ? "" : seen.substr(n,seen.len()-1);
+          $display("[%0.3f ms: got \"%s\"]",$realtime/1e6,arg); $fflush();
+        end else if (line=="reject") card.reject=1;
+        else if (line=="status") card.status=8'h04;
+        else if (line=="mark") from=$realtime;
+        else if ($sscanf(line,"elapsed %d %d",lo,hi)==2) begin
+          n=int'(($realtime-from)/1e6); $display("[%0d ms since mark]",n);
+          if (n<lo || n>hi) begin $display("\nFAIL took %0d ms, want %0d to %0d",n,lo,hi); $finish; end
+        end else if (line.len()>=5 && line.substr(0,4)=="send ") begin
+          #5_000_000; for (int i=5;i<line.len();i++) key(line[i]); key(8'h0d);
+        end
+      end
+      $fclose(f);
+      if ($value$plusargs("out=%s",image)) begin
+        f=$fopen(image,"wb"); for (int i=0;i<SECTORS*512;i++) $fwrite(f,"%c",card.mem[i]); $fclose(f);
+      end
+      $display("\nPASS NetBSD at %0d kHz, %0d blocks written, %0.1f simulated seconds",CLK_KHZ/4,card.writes,$realtime/1e9); $finish;
+    end
+  end
+  // Reading dut.pa in a timed process would make Verilator evaluate the CPU twice.
+  logic [31:0] where; always @(posedge cpu_clk) where<=dut.pa;
+  // +profile=FILE: every 100 ms the last fetch address, then the most used 16-byte blocks since.
+  string profile=""; int hist [0:65535], pf, most, at, other=0; logic [31:0] fetch;
+  always @(posedge cpu_clk) if (profile!="") begin
+    if (dut.state==0) fetch<=dut.pa;
+    if (fetch<32'h100000) hist[fetch[19:4]]++; else other++;
+  end
+  initial if ($value$plusargs("profile=%s",profile)) begin
+    pf=$fopen(profile,"w");
+    forever begin
+      #100_000_000; $fwrite(pf,"%0d ms fetch %h user %0d%%:",$realtime/1e6,fetch,other/(CLK_KHZ/4));
+      for (int k=0;k<8;k++) begin
+        most=0; for (int i=0;i<65536;i++) if (hist[i]>most) begin most=hist[i]; at=i; end
+        $fwrite(pf," %h=%0d",20'(at*16),most); hist[at]=0;
+      end
+      $fwrite(pf,"\n"); $fflush(pf); other=0; for (int i=0;i<65536;i++) hist[i]=0;
+    end
+  end
+  always @(posedge cpu_clk) if (halted) $fatal(1,"CPU halted, address %h",dut.pa);
+  initial begin #1; repeat(limit) #1_000_000; $display("\nFAIL timeout after %0d ms, address %h",limit,where); $finish; end
+endmodule

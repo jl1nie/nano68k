@@ -5,7 +5,8 @@ module sd_card(input logic sck, mosi, cs_n, output logic miso);
   bit present=1, v2=1, high_capacity=1;
   int polls=2;                                   // ACMD41 answers before ready
   int bad_crc=-1, bad_token=-1, silent=-1;       // sector to fail once (bad_crc) or always
-  bit reject=0; int busy_bytes=20;
+  bit reject=0;   // the next written block
+  int busy_bytes=20; logic [7:0] status=0;   // second byte of the next CMD13 answer
   logic [7:0] mem [0:SECTORS*512-1];
   logic [7:0] out[$], cmd[$], data[$]; logic [7:0] in, sh; int nbits=0, warm=0, writes=0;
   bit idle=1, ready=0, app=0, crc_on=0, reading=0, writing=0; int wsec; realtime rose=-1e6;
@@ -32,6 +33,15 @@ module sd_card(input logic sck, mosi, cs_n, output logic miso);
     else if (n==58) begin put(8'(idle)); put({ready,high_capacity,6'b0}); put(8'hff); put(8'h80); put(0); end
     else if (n==59) begin crc_on=arg[0]; put(8'(idle)); end
     else if (n==16 && ready) begin if (arg!=512) $fatal(1,"card: block length"); put(0); end
+    else if (n==13 && ready) begin put(0); put(status); status=0; end
+    else if (n==9) begin                         // capacity, from the size of the model
+      logic [127:0] csd; csd=0;
+      if (high_capacity) begin csd[127:126]=1; csd[83:80]=9; csd[69:48]=22'(SECTORS/1024-1); end
+      else begin csd[83:80]=9; csd[73:62]=12'(SECTORS/16-1); csd[49:47]=2; end
+      put(8'(idle)); put(8'hff); put(8'hff); put(8'hfe); d=0;
+      for (int i=15;i>=0;i--) begin put(csd[8*i +: 8]); d=crc16(d,csd[8*i +: 8]); end
+      put(d[15:8]); put(d[7:0]);
+    end
     else if ((n==17 || n==24) && ready) begin
       if (!high_capacity && arg%512!=0) $fatal(1,"card: unaligned address");
       if (sec>=SECTORS) begin put(8'h40); return; end
@@ -56,7 +66,7 @@ module sd_card(input logic sck, mosi, cs_n, output logic miso);
       if (data.size()==515) begin
         logic [15:0] d; d=0; writing=0; for (int i=1;i<=512;i++) d=crc16(d,data[i]);
         if (d!=={data[513],data[514]}) put(8'heb);
-        else if (reject) put(8'hed);
+        else if (reject) begin put(8'hed); reject=0; end
         else begin
           for (int i=0;i<512;i++) mem[wsec*512+i]=data[i+1];
           writes++; put(8'he5); for (int i=0;i<busy_bytes;i++) put(0); put(8'h0f);

@@ -202,7 +202,7 @@ With video on, the top 256 KiB (007C0000) hold the framebuffer and usable RAM is
 
 ## Kernel port
 
-The port `nano68k` starts from luna68k. It keeps its MMU setup, trap code and
+The [port](../os/nano68k-port.md) `nano68k` starts from luna68k. It keeps its MMU setup, trap code and
 RAM at 0, and needs:
 
 - boot information instead of LUNA's ROM data, and no FPU detection;
@@ -343,6 +343,10 @@ earlier notes missed: the serializers' reset release against the 371 MHz clock, 
 could start out of step. Now the serializers and the pixel divider leave reset while their
 clock is stopped. With random start times and lane delays all 8 simulated starts are right; with a
 running clock 7 of 8 are wrong. Both routed builds now have no violated endpoint, with CPU margins of 27% and 11%.
+
+**Step 4, 2026-12-31, simulation:** the NetBSD 1.6.2 kernel starts from the card, mounts
+root and runs a shell. Tests, limits and measurements are in the [port document](../os/nano68k-port.md#results).
+The RTL did not change.
 
     scripts/check-fault.sh ../mini [locore.s of the 1.6.2 luna68k port]
     scripts/check-system.sh ../mini
