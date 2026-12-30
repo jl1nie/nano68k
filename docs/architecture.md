@@ -44,7 +44,7 @@ Before booting NetBSD, test supervisor/user access, address translation, invalid
 
 | Metric | Nano target | Tang Console target |
 |---|---:|---:|
-| CPU operational clock | 32 MHz | 50 MHz |
+| CPU operational clock | 20 MHz | 20 MHz initially, 50 MHz provisional |
 | Sequential memory bandwidth | 60 MB/s | 200 MB/s |
 | Random controller read latency | ≤200 ns | ≤150 ns |
 | Active framebuffer average read at 720p, 8 bpp, 60 Hz | optional | 55.3 MB/s |
@@ -54,7 +54,7 @@ Specify exact test conditions (clock domains, access size, random address distri
 
 ### FPGA budget
 
-Both board families have 20,736 LUT4-class logic units. Aim for a complete design at or below 85% LUT utilization, with independent checks on FF, BSRAM, PLL, I/O and timing. Review architecture rather than simply pushing utilization beyond 90%. Actual CPU utilization is unknown until M0; reserve space for the memory path, interrupts, I/O, video and instrumentation. If the baseline does not fit, reduce configurable optional features only after preserving the exception and MMU contract; do not silently weaken compatibility.
+The Nano 20K has 20,736 LUT4-class logic units. Tang Console has 59,904 (60K) or 138,240 (138K); see [console.md](console.md). Aim for a complete design at or below 85% LUT utilization, with independent checks on FF, BSRAM, PLL, I/O and timing. Review architecture rather than simply pushing utilization beyond 90%. The M0 CPU and MMU probe uses about 10,450 logic units ([measurements](m0/fit.md)), leaving roughly 7,100 on Nano within the 85% budget; reserve space for the memory path, interrupts, I/O, video and instrumentation. If the baseline does not fit, reduce configurable optional features only after preserving the exception and MMU contract; do not silently weaken compatibility.
 
 ## Operating system and devices
 

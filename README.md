@@ -15,7 +15,7 @@ The point is not to reproduce a particular historical workstation. It is to expl
 - Run standard NetBSD/m68k userland and existing X11 applications, first with a host X server and eventually with local TinyX.
 - Port the ku compiler to m68k/NetBSD, preserving the language specification and the 6809 backend.
 - Create an original, native X11 TurboKu IDE with a project tree, editor, semantic navigation, build diagnostics, terminal and debugging support. The final edit–build–run loop does not require a host PC.
-- Deliver a Tang Console configuration targeting a 50 MHz CPU clock, 128 MiB RAM and 1280 × 720 indexed-colour video.
+- Deliver a Tang Console configuration, first at a 20 MHz CPU clock and provisionally targeting 50 MHz, with 128 MiB RAM and 1280 × 720 indexed-colour video.
 
 The 16 MiB historical profile is a system-level footprint challenge, not an artificial limit on the compiler. The full 128 MiB configuration should be available for development.
 

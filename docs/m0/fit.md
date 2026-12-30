@@ -12,6 +12,8 @@ no seed variation was explored. The tool reported no hold violations.
 | board, default effort | 27 | 25.068 | -2.853 | 56 |
 | board, place 2 / route 2 | 27 | 27.398 | +0.538 | 0 |
 | sweep, place 2 / route 2 | 16 | 26.243 | see note | 0 |
+| sweep, default effort | 20.25 | 22.399 | +4.739 | 0 |
+| sweep, place 2 / route 2 | 20.25 | 26.243 | +11.278 | 0 |
 | sweep, place 2 / route 2 | 25 | 26.837 | +2.739 | 0 |
 | sweep, place 2 / route 2 | 32 | 28.161 | -4.260 | 82 |
 | sweep, place 2 / route 2 | 40 | 28.515 | -10.069 | 1887 |
@@ -51,6 +53,7 @@ slow 0.855 V 0 C C1/I0. No external RAM, video or board pins are included.
 
 | Target MHz | Fmax MHz | Worst setup slack ns | Setup violations |
 |---|---|---|---|
+| 20.25 | 26.163 | +11.162 | 0 |
 | 32 | 27.696 | -4.856 | 284 |
 | 40 | 28.144 | -10.531 | 3108 |
 | 50 | 27.297 | -16.633 | 3660 |
@@ -60,8 +63,9 @@ At the 50 MHz target: Logic 10136/138240 (8%), registers 2782/139095,
 CLS 6373/69120, BSRAM 2/340, DSP 4/298. No hold violations were reported.
 
 The larger device adds capacity, not CPU clock speed. The critical path
-follows essentially the same TG68K route as on Nano, about 36 ns. The M3
-32 MHz and M5 50 MHz targets therefore need kernel timing work. Caches and
+follows essentially the same TG68K route as on Nano, about 36 ns. The
+CPU targets above 20 MHz therefore need kernel timing work; see the
+[timing policy](../roadmap.md#timing-policy). Caches and
 a wider bus could use the spare capacity; neither has been evaluated.
 
 To reproduce, in a scratch copy change the set_device part in probe.tcl

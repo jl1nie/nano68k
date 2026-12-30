@@ -13,7 +13,7 @@ bash "$NANO_ROOT/scripts/prepare-tg68.sh" "$1" "$out/build"
 export NANO_IP="$out/build/rtl/tg68k"
 export NANO_MODE=${3:-sweep}
 case "$NANO_MODE" in
-  sweep) clocks=(16 25 32 40 50 64) ;;
+  sweep) clocks=(16 20.25 25 32 40 50 64) ;;
   board) clocks=(27) ;;
   *) echo "Expected sweep or board" >&2; exit 2 ;;
 esac

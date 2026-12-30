@@ -21,7 +21,7 @@ nano68kは、nano6809とTurboKuの次の世代を想像するFPGAワークステ
 |---|---|
 | 最終ボード | Tang Console |
 | CPU | 68030互換＋MMU |
-| CPUクロック | 50 MHz、挑戦目標64 MHz |
+| CPUクロック | 当面20 MHz、暫定目標50 MHz、挑戦目標64 MHz |
 | RAM | 128 MiB（利用目標。搭載容量・規格はモジュール選定後に確認） |
 | OS | NetBSD/m68k |
 | GUI | TinyX、1280×720、8 bppパレット方式 |
@@ -34,12 +34,17 @@ nano68kは、nano6809とTurboKuの次の世代を想像するFPGAワークステ
 | 段階 | ボード | CPU | 使用可能RAM | 到達目標 |
 |---|---|---:|---:|---|
 | M0 | Nano | 16 MHz | BSRAM | CPU/MMU合成・配置配線の成立性 |
-| M1 | Nano | 25 MHz | 8 MiB | CPU/MMU・新規SDRAM検証 |
-| M2 | Nano | 32 MHz | 8 MiB | 最小NetBSD・リモートX11 |
-| M3 | Tang Console | 32 MHz | 16/32 MiB | 外部RAM・安定したNetBSD |
+| M1 | Nano | 20 MHz | 8 MiB | CPU/MMU・新規SDRAM検証 |
+| M2 | Nano | 20 MHz | 8 MiB | 最小NetBSD・リモートX11 |
+| M3 | Tang Console | 20 MHz（努力目標32 MHz） | 16/32 MiB | 外部RAM・安定したNetBSD |
 | M4 | Tang Console | 40 MHz | 32/64 MiB | ローカルTinyX・ネイティブku |
 | M5 | Tang Console | 50 MHz | 128 MiB | 自己完結したTurboKu IDE |
 | M6 | Tang Console | 64 MHz | 128 MiB | 追加性能チューニング |
+
+M3までは両ボードともCPUを約20 MHz（基準は20.25 MHz = 27 MHz×3/4）で動かし、機能の完成を優先する。
+M1以降のタイミング判定では、クロック、リセット、I/O、クロック乗り換えを含む全パスを制約し、
+違反がなく、CPUの最悪セットアップスラックが周期の10%以上あることを条件とする。
+M4以降の周波数は暫定値とし、TG68Kを高速化するかどうかはM3の実測後に判断する。
 
 8MiB上でのNetBSD起動が難しい場合は早期にTang Consoleへ移行する。各クロック、メモリ性能、メモリ容量プロファイルは実機検証に基づいて確定する。現在はNano 20Kを対象にCPU・MMUの検証を進めている。
 
