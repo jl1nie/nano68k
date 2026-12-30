@@ -124,7 +124,7 @@ whole 512-byte blocks with CRC16 and interrupts once per block. No DMA.
 | Offset | | |
 |---|---|---|
 | 00 | w | Bit 0 enable, 1 mode, 2 two bits per pixel |
-| 02 | w | Framebuffer address / 128, within RAM |
+| 02 | w | Framebuffer address / 128, within RAM. A change while the display is on counts from the next frame |
 | 04 | r | Bit 0 underrun |
 
 Modes and pixel format are in [scanout.md](../video/scanout.md).
@@ -190,14 +190,14 @@ violations.
    4E36384B and A0 = 00001000, the address of the boot information.
 
 Boot information, longs: magic, version 1, usable RAM in bytes, CPU clock in Hz, NetBSD
-boothowto flags (now always 0), framebuffer address or 0. For now the ROM leaves video off and
-reports 8 MiB and no framebuffer.
+boothowto flags (now always 0), framebuffer address or 0. The ROM leaves video off and
+reports 8 MiB and no framebuffer; a kernel that wants a display sets it up itself.
 
 The image may use 0000C000 up to the framebuffer; the ROM keeps its data and stack
 below. The first 2 MiB of the card belong to label and boot image, so file systems
 start at sector 4096. A new kernel is installed by writing it there.
 
-With video on, the top 256 KiB (007C0000) hold the framebuffer and usable RAM is
+With its display driver the kernel takes the top 256 KiB (007C0000) as framebuffer and usable RAM is
 7.75 MiB, the size at which [1.6.2 completed the test workload](../os/netbsd-old.md).
 
 ## Kernel port
@@ -358,6 +358,4 @@ The RTL did not change.
   console is the serial port and the display is output only. Level 4 is reserved.
 - **Network** for remote X11: SLIP over the serial port works without new hardware but at
   about 11 KB/s. A faster link is undecided.
-- **X server.** 1.6.2's own X sources contain KDrive (TinyX) of 2001. Its framebuffer driver
-  is for Linux and would have to be written for NetBSD. Not built or tried yet.
 - Whether stale replay-log words in a frame can expose one process's data to another.

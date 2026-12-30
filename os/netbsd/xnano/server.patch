@@ -1,0 +1,260 @@
+--- a/dix/dispatch.c
++++ b/dix/dispatch.c
+@@ -2040,6 +2040,51 @@
+  * Also, we need to make sure that the image is aligned on a 64-bit
+  * boundary, even if the scanlines are padded to our satisfaction.
+  */
++/*
++ * For nano68k: a screen with 2 bits per pixel. The protocol does not allow
++ * that size, so clients see 4 and images are converted here, in place.
++ */
++#define TwoBits(depth)	(BitsPerPixel (depth) == 2)
++#define ProtoBytePad(w, depth) \
++    (TwoBits (depth) ? (((w) * 4 + 31) >> 5) << 2 : PixmapBytePad (w, depth))
++#define ProtoBits(depth) (TwoBits (depth) ? 4 : BitsPerPixel (depth))
++
++static void
++FourToTwo (unsigned char *p, int width, int height, int depth)
++{
++    int		    from = ProtoBytePad (width, depth);
++    int		    to = PixmapBytePad (width, depth);
++    int		    n = (width + 3) >> 2, x, y;
++    unsigned char   *s, *d;
++
++    for (y = 0; y < height; y++)
++    {
++	s = p + y * from;
++	d = p + y * to;
++	for (x = 0; x < n; x++, s += 2)
++	    *d++ = (s[0] & 0x30) << 2 | (s[0] & 3) << 4 |
++		   (s[1] & 0x30) >> 2 | (s[1] & 3);
++    }
++}
++
++static void
++TwoToFour (unsigned char *p, int width, int height, int depth)
++{
++    int		    from = PixmapBytePad (width, depth);
++    int		    to = ProtoBytePad (width, depth);
++    int		    x, y;
++    unsigned char   b, *d;
++
++    for (y = height; --y >= 0; )
++	for (x = to / 2; --x >= 0; )
++	{
++	    b = x < from ? p[y * from + x] : 0;
++	    d = p + y * to + 2 * x;
++	    d[0] = (b >> 2 & 0x30) | (b >> 4 & 3);
++	    d[1] = (b << 2 & 0x30) | (b & 3);
++	}
++}
++
+ int
+ ProcPutImage(client)
+     register ClientPtr client;
+@@ -2072,7 +2117,7 @@
+     {
+         if ((pDraw->depth != stuff->depth) || (stuff->leftPad != 0))
+             return BadMatch;
+-        length      = PixmapBytePad(stuff->width, stuff->depth);
++        length      = ProtoBytePad(stuff->width, stuff->depth);
+     }
+     else
+     {
+@@ -2088,8 +2133,11 @@
+ 	return BadLength;
+ 
+     ReformatImage (tmpImage, lengthProto * stuff->height, 
+-		   stuff->format == ZPixmap ? BitsPerPixel (stuff->depth) : 1,
++		   stuff->format == ZPixmap ? ProtoBits (stuff->depth) : 1,
+ 		   ClientOrder(client));
++    if (stuff->format == ZPixmap && TwoBits (stuff->depth))
++	FourToTwo ((unsigned char *) tmpImage, stuff->width, stuff->height,
++		   stuff->depth);
+     
+     (*pGC->ops->PutImage) (pDraw, pGC, stuff->depth, stuff->dstX, stuff->dstY,
+ 		  stuff->width, stuff->height, 
+@@ -2159,7 +2207,7 @@
+     xgi.depth = pDraw->depth;
+     if(format == ZPixmap)
+     {
+-	widthBytesLine = PixmapBytePad(width, pDraw->depth);
++	widthBytesLine = ProtoBytePad(width, pDraw->depth);
+ 	length = widthBytesLine * height;
+ 
+     }
+@@ -2249,6 +2297,8 @@
+ 				         format,
+ 				         planemask,
+ 				         (pointer) pBuf);
++	    if (TwoBits (pDraw->depth))
++		TwoToFour ((unsigned char *) pBuf, width, nlines, pDraw->depth);
+ #ifdef XCSECURITY
+ 	    if (pVisibleRegion)
+ 		SecurityCensorImage(client, pVisibleRegion, widthBytesLine,
+@@ -2261,7 +2311,7 @@
+ 	    if (!im_return)
+ 	    {
+ 		ReformatImage (pBuf, (int)(nlines * widthBytesLine),
+-			       BitsPerPixel (pDraw->depth),
++			       ProtoBits (pDraw->depth),
+ 			       ClientOrder(client));
+ 
+ /* Don't split me, gcc pukes when you do */
+--- a/dix/main.c
++++ b/dix/main.c
+@@ -166,7 +166,7 @@
+  * of the number of pixels that fit in a scanline pad unit?"
+  * Note that ~0 is an invalid entry (mostly for the benefit of the reader).
+  */
+-static int answer[6][4] = {
++static int answer[7][4] = {
+ 	/* pad   pad   pad     pad*/
+ 	/*  8     16    32    64 */
+ 
+@@ -175,7 +175,8 @@
+ 	{   0,     1,    2 ,   3 },	/* 8 bits per pixel */
+ 	{   ~0,    0,    1 ,   2 },	/* 16 bits per pixel */
+ 	{   ~0,    ~0,   0 ,   1 },	/* 24 bits per pixel */
+-	{   ~0,    ~0,   0 ,   1 }	/* 32 bits per pixel */
++	{   ~0,    ~0,   0 ,   1 },	/* 32 bits per pixel */
++	{   2,     3,    4 ,   5 }	/* 2 bits per pixel, for nano68k */
+ };
+ 
+ /*
+@@ -184,7 +185,7 @@
+  * Note that ~0 is an invalid entry (mostly for the benefit of the reader).
+  */
+ static int indexForBitsPerPixel[ 33 ] = {
+-	~0, 0, ~0, ~0,	/* 1 bit per pixel */
++	~0, 0, 6, ~0,	/* 1, 2 bits per pixel */
+ 	1, ~0, ~0, ~0,	/* 4 bits per pixel */
+ 	2, ~0, ~0, ~0,	/* 8 bits per pixel */
+ 	~0,~0, ~0, ~0,
+@@ -200,7 +201,7 @@
+  * of bits per pixel is a multiple of 8 but not a power of 2.
+  */
+ static int answerBytesPerPixel[ 33 ] = {
+-	~0, 0, ~0, ~0,	/* 1 bit per pixel */
++	~0, 0, 0, ~0,	/* 1, 2 bits per pixel */
+ 	0, ~0, ~0, ~0,	/* 4 bits per pixel */
+ 	0, ~0, ~0, ~0,	/* 8 bits per pixel */
+ 	~0,~0, ~0, ~0,
+@@ -241,7 +242,7 @@
+ #endif
+ 
+ int
+-main(int argc, char *argv[], char *envp[])
++dixMain (int argc, char *argv[], char *envp[])
+ {
+     int		i, j, k, error;
+     char	*xauthfile;
+@@ -546,6 +547,8 @@
+     {
+ 	format.depth = screenInfo.formats[i].depth;
+ 	format.bitsPerPixel = screenInfo.formats[i].bitsPerPixel;
++	if (format.bitsPerPixel == 2)
++	    format.bitsPerPixel = 4;	/* the protocol has no 2; see dispatch.c */
+ 	format.scanLinePad = screenInfo.formats[i].scanlinePad;
+ 	memmove(pBuf, (char *)&format, sizeof(xPixmapFormat));
+ 	pBuf += sizeof(xPixmapFormat);
+--- a/fb/fbbltone.c
++++ b/fb/fbbltone.c
+@@ -289,11 +289,9 @@
+ 	     */
+ 	    if (startmask)
+ 	    {
+-#if FB_UNIT > 32
+ 		if (pixelsPerDst == 16)
+ 		    mask = FbStipple16Bits(FbLeftStipBits(bits,16));
+ 		else
+-#endif
+ 		    mask = fbBits[FbLeftStipBits(bits,pixelsPerDst)];
+ #ifndef FBNOPIXADDR		
+ 		if (fbLane)
+@@ -323,11 +321,9 @@
+ 		{
+ 		    while (n--)
+ 		    {
+-#if FB_UNIT > 32
+ 			if (pixelsPerDst == 16)
+ 			    mask = FbStipple16Bits(FbLeftStipBits(bits,16));
+ 			else
+-#endif
+ 			    mask = fbBits[FbLeftStipBits(bits,pixelsPerDst)];
+ 			*dst = FbOpaqueStipple (mask, fgxor, bgxor);
+ 			dst++;
+@@ -358,7 +354,10 @@
+ 			    left = FbLeftStipBits(bits,pixelsPerDst);
+ 			    if (left || !transparent)
+ 			    {
+-				mask = fbBits[left];
++				if (pixelsPerDst == 16)
++				    mask = FbStipple16Bits(left);
++				else
++				    mask = fbBits[left];
+ 				*dst = FbStippleRRop (*dst, mask,
+ 						      fgand, fgxor, bgand, bgxor);
+ 			    }
+@@ -387,11 +386,9 @@
+ 	    {
+ 		LoadBits;
+ 	    }
+-#if FB_UNIT > 32
+ 	    if (pixelsPerDst == 16)
+ 		mask = FbStipple16Bits(FbLeftStipBits(bits,16));
+ 	    else
+-#endif
+ 		mask = fbBits[FbLeftStipBits(bits,pixelsPerDst)];
+ #ifndef FBNOPIXADDR
+ 	    if (fbLane)
+--- a/fb/fbrop.h
++++ b/fb/fbrop.h
+@@ -99,8 +99,15 @@
+  */
+ 
+ extern const FbBits	fbStipple16Bits[256];	/* half of table */
++#if FB_UNIT > 32
+ #define FbStipple16Bits(b) \
+     (fbStipple16Bits[(b)&0xff] | fbStipple16Bits[(b) >> 8] << FB_HALFUNIT)
++#else
++/* 2 bits per pixel, big-endian bit order; added for nano68k */
++extern const unsigned short fbStipplePairs[256];
++#define FbStipple16Bits(b) \
++    ((FbBits) fbStipplePairs[(b) >> 8] << 16 | fbStipplePairs[(b) & 0xff])
++#endif
+ extern const FbBits	fbStipple8Bits[256];
+ extern const FbBits	fbStipple4Bits[16];
+ extern const FbBits	fbStipple2Bits[4];
+--- a/fb/fbstipple.c
++++ b/fb/fbstipple.c
+@@ -157,11 +157,9 @@
+ 	s += stipStride;
+ 	if (s == stipEnd)
+ 	    s = stip;
+-#if FB_UNIT > 32
+ 	if (pixelsPerDst == 16)
+ 	    mask = FbStipple16Bits(FbLeftStipBits(bits,16));
+ 	else
+-#endif
+ 	    mask = fbBits[FbLeftStipBits(bits,pixelsPerDst)];
+ 	/*
+ 	 * Rotate into position and compute reduced rop values
+--- a/fb/fbutil.c
++++ b/fb/fbutil.c
+@@ -359,3 +359,15 @@
+     0,
+     fbStipple8Bits,
+ };
++
++#if FB_UNIT == 32
++/* Each bit twice, for 2 bits per pixel; added for nano68k */
++#define P4(n)	(((n)&1)*3 | ((n)&2)*6 | ((n)&4)*12 | ((n)&8)*24)
++#define P(n)	(P4((n)>>4) << 8 | P4((n)&15))
++#define P_4(n)	P(n), P((n)+1), P((n)+2), P((n)+3)
++#define P_16(n)	P_4(n), P_4((n)+4), P_4((n)+8), P_4((n)+12)
++#define P_64(n)	P_16(n), P_16((n)+16), P_16((n)+32), P_16((n)+48)
++const unsigned short fbStipplePairs[256] = {
++    P_64(0), P_64(64), P_64(128), P_64(192)
++};
++#endif
