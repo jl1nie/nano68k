@@ -29,6 +29,7 @@ module tb_cpu_link;
       $fflush(tx);
       n=$fscanf(rx,"%h",reply);
       if (n!=1) $finish;
+      if (fault && !reply[16]) $display("held fault %h",va);
       if (fault && reply[16]) $display("fault ack %h",va);
       #1 clk=1; #1 clk=0;
     end

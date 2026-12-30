@@ -20,3 +20,6 @@ if [[ ${TB:-tb_m0} == tb_restart ]]; then
   test "$(grep -c "^fault ack " trace)" = 1
   grep "^fault ack 00001000$" trace
 fi
+if [[ ${2:-} == -gnested=true ]]; then
+  test "$(grep -c '^held fault 00003' trace)" -ge 250
+fi

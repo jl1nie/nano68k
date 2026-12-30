@@ -2,7 +2,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 entity tb_restart is
-  generic (protect, fetch : boolean := false);
+  generic (protect, fetch, movem, discard, nested : boolean := false);
 end;
 architecture test of tb_restart is
   signal clk, rst_n : std_logic := '0';
@@ -32,6 +32,7 @@ begin
     x"F039",x"4C00",x"0000",x"0210", x"F039",x"4000",x"0000",x"0200",
     x"23FC",x"1122",x"3344",x"0000",x"0FFE",
     x"33FC",x"CAFE",x"0000",x"0600",x"60FE");
+  constant multi : rom_type := (x"7011",x"7222",x"48B8",x"0003",x"0FFE");
   constant handler : rom_type := (
     x"33FC",x"4019",x"0000",x"2006",x"F000",x"2400",x"4E73");
   signal a : integer;
@@ -39,42 +40,78 @@ begin
   a <= to_integer(unsigned(addr(15 downto 0)));
   process(all)
   begin
-    case a is
-      when 2 => rd<=x"0E00";
-      when 6 => rd<=x"00F8";
-      when 10 => rd<=x"0300";
-      when 264 to 269 =>
-        if fetch then
-          case a is
-            when 264 => rd<=x"4EF9";
-            when 266 => rd<=x"0000";
-            when others => rd<=x"1000";
-          end case;
-        else rd<=program((a-248)/2); end if;
-      when 16384 to 16393 => rd<=program(13+(a-16384)/2);
-      when 248 to 263 | 270 to 283 => rd<=program((a-248)/2);
-      when 768 to 781 => rd<=handler((a-768)/2);
-      when 512 => rd<=x"80C0";
-      when 514 => rd<=x"AA00";
-      when 528 => rd<=x"7FFF";
-      when 530 => rd<=x"0002";
-      when 534 => rd<=x"1000";
-      when 16#1002# => rd<=x"200A";
-      when 16#2002# => rd<=x"0019";
-      when 16#2006# => rd<=leaf;
-      when 16#200A# => rd<=x"2019";
-      when others => rd<=mem((a/2) mod 2048);
-    end case;
+    if movem and a>=264 and a<274 then rd<=multi((a-264)/2);
+    elsif discard and a=268 then rd<=x"0FFE";
+    elsif discard and a=4094 then rd<=x"60E0";
+    elsif discard and a>=4064 and a<4074 then rd<=program(13+(a-4064)/2);
+    else
+      case a is
+        when 2 => if nested then rd<=x"3E00"; else rd<=x"0E00"; end if;
+        when 6 => rd<=x"00F8";
+        when 10 => rd<=x"0300";
+        when 264 to 269 =>
+          if fetch or discard then
+            case a is
+              when 264 => rd<=x"4EF9";
+              when 266 => rd<=x"0000";
+              when others => rd<=x"1000";
+            end case;
+          else rd<=program((a-248)/2); end if;
+        when 16384 to 16393 => rd<=program(13+(a-16384)/2);
+        when 248 to 263 | 270 to 283 => rd<=program((a-248)/2);
+        when 768 to 781 => rd<=handler((a-768)/2);
+        when 512 => rd<=x"80C0";
+        when 514 => rd<=x"AA00";
+        when 528 => rd<=x"7FFF";
+        when 530 => rd<=x"0002";
+        when 534 => rd<=x"1000";
+        when 16#1002# => rd<=x"200A";
+        when 16#2002# => rd<=x"0019";
+        when 16#2006# => rd<=leaf;
+        when 16#200A# => rd<=x"2019";
+        when others => rd<=mem((a/2) mod 2048);
+      end case;
+    end if;
   end process;
   process
+    variable speculative, second_leaf : boolean := false;
+    variable quiet : natural := 0;
+    variable saved_pc : std_logic_vector(15 downto 0) := x"0108";
+    variable first_word : std_logic_vector(15 downto 0) := x"1122";
+    variable last_word : std_logic_vector(15 downto 0) := x"3344";
     variable phase : natural := 0;
     variable written : std_logic_vector(45 downto 0) := (others=>'0');
     variable slot : integer;
     variable vector_seen, rte_seen : boolean := false;
   begin
+    if movem then
+      saved_pc:=x"010C"; first_word:=x"0011"; last_word:=x"0022";
+    end if;
     if fetch then phase:=1; end if;
     for i in 1 to 3000 loop
       wait until rising_edge(clk);
+      if state="10" and addr=x"00002006" then speculative:=true; end if;
+      if nested and second_leaf then
+        assert state="01" severity failure;
+        quiet:=quiet+1;
+        if quiet=256 then
+          report "PASS nested fault bus quiescence";
+          std.env.finish;
+        end if;
+      end if;
+      if nested and state="10" and addr=x"0000200E" then
+        assert phase=1 and speculative severity failure;
+        second_leaf:=true;
+      end if;
+      if nested and phase=1 then
+        assert state/="11" and addr/=x"00000008" severity failure;
+      end if;
+      if discard and state="11" then
+        assert speculative and addr=x"00000600" and wr=x"CAFE"
+          and uds='0' and lds='0' and nw='0' severity failure;
+        report "PASS discarded fetch";
+        std.env.finish;
+      end if;
       if state="10" and addr=x"00000008" then
         assert phase=1 and not vector_seen severity failure;
         vector_seen := true;
@@ -91,7 +128,7 @@ begin
           and addr(31 downto 16)=x"0000" and addr(0)='0' severity failure;
         case a is
           when 16#FFE# =>
-            assert not fetch and phase=0 and wr=x"1122" severity failure;
+            assert not fetch and phase=0 and wr=first_word severity failure;
             phase := 1;
           when 16#DA4# to 16#DFE# =>
             slot := (a-16#DA4#)/2;
@@ -107,19 +144,19 @@ begin
               assert mem(16#DA6#/2)=x"0000" and mem(16#DA8#/2)=x"1000" severity failure;
               assert mem(16#DAA#/2)=x"B008" and mem(16#DAE#/2)=x"5066" severity failure;
             else
-              assert mem(16#DA6#/2)=x"0000" and mem(16#DA8#/2)=x"0108" severity failure;
+              assert mem(16#DA6#/2)=x"0000" and mem(16#DA8#/2)=saved_pc severity failure;
               assert mem(16#DAA#/2)=x"B008" and mem(16#DAE#/2)=x"0125" severity failure;
-              assert mem(16#DBE#/2)=x"3344" severity failure;
+              assert mem(16#DBE#/2)=last_word severity failure;
             end if;
             assert mem(16#DB4#/2)=x"0000" and mem(16#DB6#/2)=x"1000" severity failure;
             leaf<=wr;
             phase := 2;
           when 16#4000# =>
-            assert not fetch and phase=2 and rte_seen and wr=x"3344" severity failure;
+            assert not fetch and phase=2 and rte_seen and wr=last_word severity failure;
             phase := 3;
           when 16#600# =>
             assert phase=3 and wr=x"CAFE" severity failure;
-            report "PASS restart fetch=" & boolean'image(fetch) & " protect=" & boolean'image(protect);
+            report "PASS restart movem=" & boolean'image(movem) & " fetch=" & boolean'image(fetch) & " protect=" & boolean'image(protect);
             std.env.finish;
           when others => assert false report "unexpected write" severity failure;
         end case;

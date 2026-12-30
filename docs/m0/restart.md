@@ -29,7 +29,7 @@ then jump to unmapped 1000 and require a fetch fault, repair and
 execution of a marker instruction from physical 4000. Check that
 unknown frame words stay confined to the internal replay log.
 
-Run scripts/check-restart.sh ../mini for all six combinations. Both
+Run scripts/check-restart.sh ../mini for all twelve combinations. Both
 paths passed with Icarus 12 and GHDL 5.0.1. The protected descriptor
 401D maps the same destination as the repaired leaf. Fetch uses JMP
 to 1000, stacked PC 1000 and SSW 5066. Require a physical instruction
@@ -42,4 +42,18 @@ A55A made every one of these 14 words A55A on the split store and the
 test still passed. Keep the upstream sources untouched. Reject unknown
 bits in all other frame words. This does not establish that stale log
 contents are harmless across contexts. Review replay bounds and frame
-exposure before OS testing. Speculative fetch cancellation remains open.
+exposure before OS testing. See the branch case below for speculative fetch cancellation.
+
+Edge cases: MOVEM.W D0-D1 must commit one word on each side of the
+boundary. A short branch at 0FFE must discard a speculative 1000 fault
+without taking vector 2. With SSP 3E00, a second invalid page during
+stacking must prevent all further writes. Observe bus inactivity separately
+from architectural HALT.
+
+Both paths passed all six cases. MOVEM.W stores 0011 at 0FFE and 0022
+at 4000 with stacked PC 010C. BRA.S at 0FFE targets 0FE0 and must
+reach CAFE after the invalid leaf read without any frame writes.
+Nested stacking reads the invalid page-three descriptor and leaves
+the bus idle for 256 cycles. The SV trace also requires at least 250
+unacknowledged fault samples on page three. This is a stalled fault
+handshake. Explicit CPU HALT and reset recovery remain unverified.

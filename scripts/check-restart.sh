@@ -7,4 +7,7 @@ for path in m0 cpu; do
   "./check-$path.sh" "$1"
   "./check-$path.sh" "$1" -gprotect=true
   "./check-$path.sh" "$1" -gfetch=true
+  "./check-$path.sh" "$1" -gmovem=true
+  "./check-$path.sh" "$1" -gdiscard=true
+  "./check-$path.sh" "$1" -gnested=true
 done
