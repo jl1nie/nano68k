@@ -41,7 +41,7 @@ nano68kは、nano6809とTurboKuの次の世代を想像するFPGAワークステ
 | M5 | Tang Console | 50 MHz | 128 MiB | 自己完結したTurboKu IDE |
 | M6 | Tang Console | 64 MHz | 128 MiB | 追加性能チューニング |
 
-8MiB上でのNetBSD起動が難しい場合は早期にTang Consoleへ移行する。各クロック、メモリ性能、メモリ容量プロファイルは実機検証に基づいて確定する。現段階ではRTL未導入、未合成、未検証。
+8MiB上でのNetBSD起動が難しい場合は早期にTang Consoleへ移行する。各クロック、メモリ性能、メモリ容量プロファイルは実機検証に基づいて確定する。現在はNano 20Kを対象にCPU・MMUの検証を進めている。
 
 ## 詳細文書
 

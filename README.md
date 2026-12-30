@@ -21,7 +21,7 @@ The 16 MiB historical profile is a system-level footprint challenge, not an arti
 
 ## Status
 
-Design only. No nano68k RTL has been imported, synthesized or tested. The candidate CPU, memory controller, target frequencies, and operating-system port still need validation.
+M0 simulation is in progress. The [Nano 20K CPU and MMU probe](docs/m0/native.md) passes a translated-netlist simulation. Gowin fit, timing and board operation remain unverified.
 
 ## Documentation
 
