@@ -13,3 +13,6 @@ iverilog -g2012 -tnull -s tg68_bridge "$root"/rtl/mmu/*.sv
 iverilog -g2012 -s tb_probe -o "$tmp/probe" "$tmp/kernel.v" "$root"/rtl/mmu/*.sv \
   "$root/rtl/m0/m0_probe.sv" "$root/sim/tb_probe.sv"
 timeout 8 vvp "$tmp/probe"
+iverilog -g2012 -s tb_nano -o "$tmp/nano" "$tmp/kernel.v" "$root"/rtl/mmu/*.sv \
+  "$root/rtl/m0/m0_probe.sv" "$root/boards/nano20k/nano_m0.sv" "$root/sim/tb_nano.sv"
+timeout 15 vvp "$tmp/nano"

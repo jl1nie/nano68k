@@ -1,0 +1,47 @@
+# Nano 20K board smoke test
+
+Use the default 27 MHz oscillator on pin 4. This is a separate hardware
+experiment from the 16 MHz M0 timing gate. Use active-low LEDs on
+pins 15 through 20. Pin reference: [LiteX Nano 20K platform](https://github.com/litex-hub/litex-boards/blob/master/litex_boards/platforms/sipeed_tang_nano_20k.py).
+No PLL or external bus. Hold reset low for 32 clocks after configuration.
+Start automatically. Reload to retry.
+
+| Pin | Lit when |
+|---|---|
+| 15 | Heartbeat (counter bit 24) |
+| 16 | Reset released |
+| 17 | Running |
+| 18 | PMOVE passed |
+| 19 | Unexpected write |
+| 20 | No result after 2048 clocks |
+
+Require exclusive sticky terminal indications until reconfiguration.
+Test reset, heartbeat, both error indications and the actual CPU path.
+
+## Run
+
+Use Bash and the pinned clone described in [upstream.md](upstream.md).
+From the repository root use a different, new output directory per build.
+
+    scripts/check-native.sh ../mini
+    GW_SH=tclsh scripts/nano-probe.sh ../mini ../board-check board
+    GW_SH=/absolute/path/to/IDE/bin/gw_sh scripts/nano-probe.sh ../mini ../board-run board
+
+The last command requests synthesis and routing in board-run/27.
+No programmer is invoked. Omitting board selects the [timing sweep](native.md)
+with unconstrained pins. Never load sweep output onto a board.
+
+Before programming, check the board revision, 27 MHz oscillator setting,
+power-up zero initialization of startup and ticks, the pin report, no
+unresolved components, and nonnegative post-route slack at 27 MHz.
+A failure at 27 MHz does not settle the separate 16 MHz feasibility gate.
+Only use the board build with matching pins and verified timing.
+For a successful run expect a blinking pin 15 and steady pins 16 and 18.
+Check bitstream generation separately in the IDE if needed.
+
+GHDL 5.0.1 and Icarus 12 passed the CPU ROM test with a shortened
+heartbeat divider. Standalone status tests checked failure priority over
+later success and timeout persistence. Tcl input checks passed for both
+modes. Vendor synthesis, routing and physical LEDs are unverified.
+The fixed ROM and unused trace may enable more optimization than the
+timing probe. Do not infer full MMU retention from the LEDs.

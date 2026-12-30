@@ -1,4 +1,4 @@
-# Timing experiment only. No board-specific pinout or programming.
+# Board mode and unconstrained timing probe share the CPU source list.
 set root $::env(NANO_ROOT)
 set ip $::env(NANO_IP)
 set mhz $::env(NANO_MHZ)
@@ -13,7 +13,14 @@ foreach src [list $ip/TG68K_Pack.vhd $ip/TG68K_ALU.vhd $ip/entity.vhd \
     add_file $src
 }
 add_file probe.sdc
-set_option -top_module m0_probe
+if {$::env(NANO_MODE) eq "board"} {
+    if {$mhz != 27} {error "Board requires 27 MHz"}
+    add_file $root/boards/nano20k/nano_m0.sv
+    add_file $root/boards/nano20k/nano.cst
+    set_option -top_module nano_m0
+} else {
+    set_option -top_module m0_probe
+}
 set_option -verilog_std sysv2017
 set_option -vhdl_std vhd2008
 run syn
