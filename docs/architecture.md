@@ -8,7 +8,7 @@ The historical reference is the 1989–1993 personal UNIX workstation (Sun-3, Ne
 
 ## System boundary
 
-The Nano 20K is a feasibility platform. The Primer 20K Dock is the final target. Share architectural contracts and tests between boards; implement board-specific PHY, pin constraints, clocking and initialization separately. Do not inherit nano6809 hardware RTL, memory map, ICE or assumptions. Upstream reusable IP may be evaluated on its own merits, not adopted without provenance, licensing and performance review.
+The Nano 20K is a feasibility platform. Tang Console is the final target. Share architectural contracts and tests between boards; implement board-specific PHY, pin constraints, clocking and initialization separately. Do not inherit nano6809 hardware RTL, memory map, ICE or assumptions. Upstream reusable IP may be evaluated on its own merits, not adopted without provenance, licensing and performance review.
 
 ```text
   68030-compatible execution core + MMU/ATC
@@ -35,14 +35,14 @@ Before booting NetBSD, test supervisor/user access, address translation, invalid
 ## Memory and arbitration
 
 - Nano: 8 MiB, 32-bit SDR SDRAM.
-- Primer: 128 MiB DDR3; implement independently of Nano memory PHY assumptions.
+- Tang Console: target 128 MiB accessible RAM. Confirm module, memory type, width, capacity, pinout and clocks before PHY selection; implement independently of Nano memory PHY assumptions.
 - 32-bit physical interconnect; aligned and unaligned access handling at the defined boundary.
 - Prioritize random read latency for the CPU and page-table walks, efficient sequential bursts for DMA, and bounded service under contention.
 - Define uncached MMIO and framebuffer mappings, memory ordering, and maintenance/coherence rules before adding caches.
 - Measure random read latency, sequential bandwidth, mixed CPU and DMA workloads, refresh overhead and stalls, not just peak clock.
-- Prototype or review third-party DDR3 PHY/controller IP against the new interface and resource budget.
+- Prototype or review third-party external memory PHY/controller IP against the new interface and resource budget.
 
-| Metric | Nano target | Primer target |
+| Metric | Nano target | Tang Console target |
 |---|---:|---:|
 | CPU operational clock | 32 MHz | 50 MHz |
 | Sequential memory bandwidth | 60 MB/s | 200 MB/s |
@@ -81,9 +81,7 @@ The IDE is a native, original X11 application, not a copy of a proprietary inter
 ## References
 
 - [Tang Nano 20K board specifications](https://wiki.sipeed.com/hardware/en/tang/tang-nano-20k/nano-20k.html)
-- [Tang Primer 20K board specifications](https://wiki.sipeed.com/primer20k)
 - [Minimig-AGA_MiSTer upstream](https://github.com/MiSTer-devel/Minimig-AGA_MiSTer/tree/master/rtl/tg68k)
-- [Example DDR3 PHY/controller for Primer 20K](https://github.com/nand2mario/ddr3-tang-primer-20k) (benchmark, not adopted)
 - [NetBSD/sun3 installation requirements](https://cdn.netbsd.org/pub/NetBSD/NetBSD-11.0/sun3/INSTALL.html) (historical-size reference, not our port's measured requirements)
 - [tinyx-wscons](https://ftp.netbsd.org/pub/pkgsrc/current/pkgsrc/x11/tinyx-wscons/index.html)
 - [X11R1, September 1987](https://www.x.org/X11R1/)

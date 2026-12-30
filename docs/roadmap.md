@@ -7,12 +7,12 @@ Status: proposed. Frequencies are operating CPU clock targets; RAM values are ac
 | M0 | Nano 20K | 16 MHz | on-chip test memory | CPU/MMU feasibility |
 | M1 | Nano 20K | 25 MHz | 8 MiB | CPU/MMU and new SDRAM subsystem |
 | M2 | Nano 20K | 32 MHz | 8 MiB | Minimal NetBSD and remote X11 |
-| M3 | Primer 20K Dock | 32 MHz | 16/32 MiB | DDR3, stable NetBSD |
-| M4 | Primer 20K Dock | 40 MHz | 32/64 MiB | Native TinyX, on-target ku |
-| M5 | Primer 20K Dock | 50 MHz | 128 MiB | Standalone TurboKu IDE and self-hosting |
-| M6 | Primer 20K Dock | 64 MHz | 128 MiB | Optional tuning/stretch |
+| M3 | Tang Console | 32 MHz | 16/32 MiB | external RAM, stable NetBSD |
+| M4 | Tang Console | 40 MHz | 32/64 MiB | Native TinyX, on-target ku |
+| M5 | Tang Console | 50 MHz | 128 MiB | Standalone TurboKu IDE and self-hosting |
+| M6 | Tang Console | 64 MHz | 128 MiB | Optional tuning/stretch |
 
-The Primer's physical RAM is 128 MiB throughout; the smaller profiles intentionally restrict accessible RAM for measurements. If an 8 MiB kernel cannot boot after reasonable footprint tuning, move M2 to Primer without weakening the MMU or delaying the project. Do not treat M6 as a release blocker.
+RAM profiles are test targets. Verify installed capacity and memory interface on the selected Tang Console module before M3. If an 8 MiB kernel cannot boot after reasonable footprint tuning, move M2 to Tang Console without weakening the MMU or delaying the project. Do not treat M6 as a release blocker.
 
 ## M0 — CPU/MMU feasibility
 
@@ -46,11 +46,11 @@ Gate: reproducible, fault-correct, deterministic system with full 8 MiB and stab
 
 Gate: successful userland execution and remote X11; no requirement to force a modern full NetBSD distribution into 8 MiB.
 
-## M3 — Primer and DDR3
+## M3 — Tang Console and external RAM
 
 - [ ] Implement a board-specific memory PHY/controller and interconnect adapter.
-- [ ] Qualify initialization, read/write calibration, refresh, clock crossing, temperature/time stability and full 128 MiB addressability.
-- [ ] Boot/test with 16, 32, 64 and full 128 MiB accessible RAM profiles.
+- [ ] Qualify initialization, read/write calibration, refresh, clock crossing, temperature/time stability and 128 MiB addressability.
+- [ ] Boot/test with 16, 32, 64 and 128 MiB accessible RAM profiles.
 - [ ] Measure bandwidth/latency; close timing at 32 MHz before tuning CPU frequency.
 
 Gate: stable NetBSD, with measured memory scaling and documented performance.
@@ -70,7 +70,7 @@ Gate: local X desktop and native compiler successfully build and execute a nontr
 
 - [ ] Native TurboKu IDE with file tree, editor, tabs, syntax highlighting, source-linked diagnostics, F9 build, F4 run and terminal.
 - [ ] Add semantic navigation and a usable debug workflow; no host is required to edit, compile, test, run or diagnose a program.
-- [ ] Full 128 MiB available; prove memory integrity, protected process behavior and stable display at the 50 MHz target.
+- [ ] 128 MiB available; prove memory integrity, protected process behavior and stable display at the 50 MHz target.
 - [ ] Demonstrate compiler self-hosting and an end-to-end edit/build/run session on real hardware.
 - [ ] Target 100 ms p95 key-to-display latency under normal interactive load and a 120 s compiler self-rebuild as provisional goals; record controls and revise explicitly if the first baseline disproves them.
 - [ ] Record peak RSS, real time, page faults and swap activity; normal full-RAM development should not depend on continuous swap.

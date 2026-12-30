@@ -19,15 +19,15 @@ nano68kは、nano6809とTurboKuの次の世代を想像するFPGAワークステ
 
 | 項目 | 目標 |
 |---|---|
-| FPGA | Tang Primer 20K Dock |
+| 最終ボード | Tang Console |
 | CPU | 68030互換＋MMU |
 | CPUクロック | 50 MHz、挑戦目標64 MHz |
-| RAM | 128 MiB DDR3 |
+| RAM | 128 MiB（利用目標。搭載容量・規格はモジュール選定後に確認） |
 | OS | NetBSD/m68k |
 | GUI | TinyX、1280×720、8 bppパレット方式 |
 | 開発環境 | 自己ホストkuコンパイラ＋TurboKu IDE |
 
-128MiBは現代のボードが備える余裕であり、16MiBは当時のワークステーションを意識したシステム全体の最小動作目標。コンパイラには人為的なメモリ制約を課さない。
+128MiBは最終的な利用目標であり、16MiBは当時のワークステーションを意識したシステム全体の最小動作目標。コンパイラには人為的なメモリ制約を課さない。
 
 ## マイルストーン
 
@@ -36,12 +36,12 @@ nano68kは、nano6809とTurboKuの次の世代を想像するFPGAワークステ
 | M0 | Nano | 16 MHz | BSRAM | CPU/MMU合成・配置配線の成立性 |
 | M1 | Nano | 25 MHz | 8 MiB | CPU/MMU・新規SDRAM検証 |
 | M2 | Nano | 32 MHz | 8 MiB | 最小NetBSD・リモートX11 |
-| M3 | Primer | 32 MHz | 16/32 MiB | DDR3・安定したNetBSD |
-| M4 | Primer | 40 MHz | 32/64 MiB | ローカルTinyX・ネイティブku |
-| M5 | Primer | 50 MHz | 128 MiB | 自己完結したTurboKu IDE |
-| M6 | Primer | 64 MHz | 128 MiB | 追加性能チューニング |
+| M3 | Tang Console | 32 MHz | 16/32 MiB | 外部RAM・安定したNetBSD |
+| M4 | Tang Console | 40 MHz | 32/64 MiB | ローカルTinyX・ネイティブku |
+| M5 | Tang Console | 50 MHz | 128 MiB | 自己完結したTurboKu IDE |
+| M6 | Tang Console | 64 MHz | 128 MiB | 追加性能チューニング |
 
-8MiB上でのNetBSD起動が難しい場合は早期にPrimerへ移行する。各クロック、メモリ性能、メモリ容量プロファイルは実機検証に基づいて確定する。現段階ではRTL未導入、未合成、未検証。
+8MiB上でのNetBSD起動が難しい場合は早期にTang Consoleへ移行する。各クロック、メモリ性能、メモリ容量プロファイルは実機検証に基づいて確定する。現段階ではRTL未導入、未合成、未検証。
 
 ## 詳細文書
 
