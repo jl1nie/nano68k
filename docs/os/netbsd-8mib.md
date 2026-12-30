@@ -85,7 +85,8 @@ Read from the NetBSD 11.1 m68k and virt68k sources for the 68030:
 
 ## Options
 
-1. **Measure an older NetBSD release first** (recommended). Releases of the 1.x era
+1. **Measure an older NetBSD release first** (recommended; done, see
+   [older releases](netbsd-old.md)). Releases of the 1.x era
    listed 4 to 8 MB as usable on m68k. They need an emulated machine they support.
 2. Keep 11.1 with the reduced kernel, static programs and a minimal start-up script.
    Workable as a demonstration, slow in use.
