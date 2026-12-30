@@ -6,6 +6,8 @@ module tb_atc;
   logic wp=0, modified=0;
   wire response, hit, allow, violation, update_m;
   wire [31:0] pa;
+  logic ci=0;
+  wire pa_ci;
   atc dut(.*);
   always #5 clk = ~clk;
 

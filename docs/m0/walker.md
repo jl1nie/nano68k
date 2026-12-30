@@ -19,4 +19,4 @@ Skip unchanged stores. Reject a protected leaf write before leaf updates.
 Earlier root updates persist on later failure. Check wait states, indices,
 writeback data, WP inheritance, fault termination and reset with
 scripts/check-walker.sh. Fault side effects need Motorola conformance
-review before integration. The ATC will need cache inhibit propagation.
+review before integration. The ATC retains CI on fill.

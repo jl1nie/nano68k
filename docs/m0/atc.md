@@ -24,5 +24,5 @@ Masked address output is zero otherwise.
 Run scripts/check-atc.sh with Icarus Verilog. Check cold misses, offset
 boundaries, function code isolation, collisions, write protection,
 modified state, flush priority and reset. No claim of 68030 compatibility.
-Selective invalidation, cache inhibition, variable pages, fault frames,
+Selective invalidation, variable pages, fault frames,
 restart, the walker and CPU integration are separate work.
