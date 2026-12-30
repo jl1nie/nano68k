@@ -96,6 +96,6 @@ need a restructured kernel.
 ## Before import
 
 1. Run fault restart, nested fault, bus error and privilege cases of our own,
-   on RTL and on the routed netlist.
+   on RTL and on the routed netlist. RTL: [passed](ap68040-acceptance.md#results) 2026-12-31; netlist open.
 2. Specify and test the bus adapter to the SDRAM/DDR3 arbiter.
 3. Offer the Gowin adaptation upstream or carry it as a recorded patch.

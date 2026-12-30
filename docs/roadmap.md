@@ -42,7 +42,7 @@ Result: conditional go. See the [M0 report](m0/report.md). Board tests remain op
 
 ## CPU selection gate
 
-Passed 2026-12-30: AP68040 on the 138K, TG68K with the original MMU on the Nano. Do not restructure the TG68K kernel. AP68040 import waits for our own restart, fault and privilege tests.
+Passed 2026-12-30: AP68040 on the 138K, TG68K with the original MMU on the Nano. Do not restructure the TG68K kernel. Our own restart, fault and privilege tests [passed](m0/ap68040-acceptance.md#results) on RTL 2026-12-31.
 
 - [x] Compare TG68K as is, TG68K with timing changes, other open cores and an original core on MMU, fault restart, clock ceiling, licence and effort. See the [comparison and proposal](m0/cpu-selection.md).
 - [x] Measure how far local TG68K patches move Fmax (about 30 MHz; equivalence not verified, not pursued).
@@ -57,7 +57,10 @@ This follows CPU selection and precedes the M1 memory map and peripheral specs, 
 
 - [x] Nano: NetBSD 1.6.2 with a new port `nano68k` based on luna68k, decided 2026-12-30.
 - [x] Nano: list the devices and interfaces in the [hardware specification](system/nano.md).
-- [ ] 138K: select the NetBSD version and port strategy: follow an existing NetBSD/m68k platform contract, with virt68k as a candidate to evaluate, or write a minimal custom port.
+- [x] 138K: order of candidates, decided 2026-12-31. First NetBSD 11.1 following the virt68k platform; if it is too slow at 25 MHz or fails on the AP68040, 1.6.2 with nano68k moved to the 68040. A 1995 release (1.1) only if period fidelity matters more than the existing work.
+- [x] 138K: [AP68040 acceptance tests](m0/ap68040-acceptance.md#results), on RTL.
+- [x] 138K: [devices virt68k needs](system/m138k.md), with a proposal for the board.
+- [ ] 138K: NetBSD 11.1 on the AP68040 in simulation, with a speed estimate.
 - [x] Nano: measure a reduced NetBSD 11.1 in 8 MiB on an emulator. [Result](os/netbsd-8mib.md): it runs with swap but at the limit, and a full boot is estimated at 8 to 16 minutes.
 - [x] Nano: measure older releases the same way. [Result](os/netbsd-old.md): the stock NetBSD 1.6.2 kernel completes the workload in 7.75 MiB without swap.
 - [x] Nano: build the NetBSD 1.6.2 tools and a luna68k kernel on a current host. [Result](os/netbsd-1.6.2-build.md): it builds and a kernel boots; the FPU emulator must be replaced by the newer one.
@@ -73,6 +76,8 @@ Gate: a recorded port decision with the list of devices and interfaces M1 must i
 - [x] Step 2: interrupts, timer and UART, in simulation and routed.
 - [x] Step 3: SD card and boot ROM, in simulation and routed.
 - [x] Step 4: [nano68k kernel](os/nano68k-port.md), to a working shell in simulation.
+- [x] Step 5: [text display](os/nano68k-port.md#display), in simulation.
+- [x] Step 6: [X server](os/xserver.md) with the official xterm and twm, in simulation; keys come over the serial port.
 - [x] Specify, simulate and route the [SDRAM controller and arbiter](memory/sdram.md).
 - [ ] Check its assumed device timing against the GW2AR data sheet.
 - [x] Connect the TG68K bus and run a [boot program](memory/cpu-bus.md) with translation in simulation.
@@ -100,7 +105,7 @@ Gate: successful userland execution and remote X11; no requirement to force a mo
 - [ ] Qualify initialization, read/write calibration, refresh, clock crossing, temperature/time stability and 128 MiB addressability.
 - [ ] Boot/test with 16, 32, 64 and 128 MiB accessible RAM profiles.
 - [ ] Measure bandwidth/latency; close timing at 25 MHz under the timing policy. Treat 33.75 MHz as a stretch target, not a gate.
-- [ ] Qualify AP68040 with our own restart, fault, bus error and privilege tests before import.
+- [ ] Qualify AP68040 with our own restart, fault, bus error and privilege tests before import. RTL [passed](m0/ap68040-acceptance.md#results); the routed netlist waits for the 138K top level.
 
 Gate: stable NetBSD, with measured memory scaling and documented performance.
 
