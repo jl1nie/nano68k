@@ -1,0 +1,42 @@
+# nano68k
+
+[日本語 (Japanese)](docs/ja/README.md)
+
+**What if a small m68k UNIX workstation had had a memory-safe language and a modern integrated development environment in 1990?**
+
+nano68k is an experimental FPGA-based personal development workstation: a clean-sheet 68030-class machine with virtual memory, NetBSD, X11 and a native TurboKu IDE. It continues the idea behind [nano6809](https://github.com/jl1nie/nano6809) and [TurboKu](https://github.com/jl1nie/turboku), but imagines the next generation of personal computing, around 1989–1993.
+
+The point is not to reproduce a particular historical workstation. It is to explore how much of a complete, self-hosted development environment can fit into a modest FPGA, with today's knowledge of type safety, memory safety and software design.
+
+## Goals
+
+- Evaluate a 68030-compatible CPU with an MMU on Tang Nano 20K.
+- Build a new hardware architecture tuned for protected memory, low latency and concurrent display DMA. Do not carry forward nano6809's peripheral RTL or memory architecture.
+- Run standard NetBSD/m68k userland and existing X11 applications, first with a host X server and eventually with local TinyX.
+- Port the ku compiler to m68k/NetBSD, preserving the language specification and the 6809 backend.
+- Create an original, native X11 TurboKu IDE with a project tree, editor, semantic navigation, build diagnostics, terminal and debugging support. The final edit–build–run loop does not require a host PC.
+- Deliver a Tang Primer 20K Dock configuration targeting a 50 MHz CPU clock, 128 MiB RAM and 1280 × 720 indexed-colour video.
+
+The 16 MiB historical profile is a system-level footprint challenge, not an artificial limit on the compiler. The full 128 MiB configuration should be available for development.
+
+## Status
+
+Design only. No nano68k RTL has been imported, synthesized or tested. The candidate CPU, memory controller, target frequencies, and operating-system port still need validation.
+
+## Documentation
+
+- [Architecture and engineering requirements](docs/architecture.md)
+- [Milestones and acceptance criteria](docs/roadmap.md)
+- [M0 implementation feasibility issue draft](docs/issues/0001-m0-feasibility.md)
+- [Japanese overview](docs/ja/README.md)
+
+English is the canonical project language. Japanese translations are provided as supporting documentation; in a conflict, the English specification governs.
+
+## Related projects and prior art
+
+- [nano6809](https://github.com/jl1nie/nano6809), the preceding 6809 project
+- [TurboKu](https://github.com/jl1nie/turboku), the ku language, compiler and development environment
+- [Minimig-AGA_MiSTer](https://github.com/MiSTer-devel/Minimig-AGA_MiSTer), candidate upstream 68030-compatible core
+- [NetBSD](https://www.netbsd.org/) and [tinyx-wscons](https://ftp.netbsd.org/pub/pkgsrc/current/pkgsrc/x11/tinyx-wscons/index.html)
+
+No third-party RTL is included at this stage. Select and document compatible licensing and upstream provenance before importing any code; GPL-3.0-compatible licensing is the proposed direction, not an adopted license yet.
