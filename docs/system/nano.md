@@ -302,12 +302,16 @@ Post-route estimate of nano_video after step 2, Gowin V1.9.11.03 Education, GW2A
 | Logic of 20,736 | 11,887 (57%) | 11,848 (57%) |
 | BSRAM of 46 | 9 | 9 |
 
-Setup and hold paths meet the timing policy, 20.25 MHz only just. The tool also counts four
-violated endpoints in every build since step 1 at least, which earlier notes missed: the release of
-the HDMI serializers' reset against the 371 MHz clock, 3.1 ns late in the worst case. CPU Fmax moves by several MHz between
+Setup and hold paths meet the timing policy, 20.25 MHz only just. CPU Fmax moves by several MHz between
 similar builds: an earlier form of the acknowledge fix, one gate in the MMU bridge, gave
 21.9 MHz and missed the policy. 20.25 MHz needs checking again after every step. Nothing has
 run on hardware.
+
+**HDMI reset release, fixed 2026-12-30.** Every build up to here had four violated endpoints that
+earlier notes missed: the serializers' reset release against the 371 MHz clock, up to 3.4 ns late. Lanes
+could start out of step. Now the serializers and the pixel divider leave reset while their
+clock is stopped. With random start times and lane delays all 8 simulated starts are right; with a
+running clock 7 of 8 are wrong. Both routed builds now have no violated endpoint, with CPU margins of 27% and 11%.
 
     scripts/check-fault.sh ../mini [locore.s of the 1.6.2 luna68k port]
     scripts/check-system.sh ../mini
@@ -319,8 +323,6 @@ run on hardware.
   console is the serial port and the display is output only. Level 4 is reserved.
 - **Network** for remote X11: SLIP over the serial port works without new hardware but at
   about 11 KB/s. A faster link is undecided.
-- **HDMI reset release** misses its recovery time (see [Results](#results)). The lanes might
-  start out of step with each other; to be solved before the display is trusted on a board.
 - **X server.** 1.6.2's own X sources contain KDrive (TinyX) of 2001. Its framebuffer driver
   is for Linux and would have to be written for NetBSD. Not built or tried yet.
 - Whether stale replay-log words in a frame can expose one process's data to another.

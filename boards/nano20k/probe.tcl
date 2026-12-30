@@ -38,7 +38,7 @@ if {$::env(NANO_MODE) eq "board"} {
     set fd [open probe.sdc w]
     puts $fd {create_clock -name clk27 -period 37.037 [get_ports {clk}]}
     puts $fd {create_generated_clock -name ser_clk -source [get_ports {clk}] -master_clock clk27 -multiply_by 55 -divide_by 4 [get_pins {vid_pll/CLKOUT}]}
-    puts $fd {create_generated_clock -name pix_clk -source [get_pins {vid_pll/CLKOUT}] -master_clock ser_clk -divide_by 5 [get_pins {pix_div/CLKOUT}]}
+    puts $fd {create_generated_clock -name pix_clk -source [get_pins {vid_pll/CLKOUT}] -master_clock ser_clk -divide_by 5 [get_pins {video_clock/pix_div/CLKOUT}]}
     puts $fd "create_generated_clock -name mem_clk -source \[get_ports {clk}\] -master_clock clk27 -multiply_by $mul -divide_by $div \[get_pins {cpu_pll/CLKOUT}\]"
     puts $fd {create_generated_clock -name cpu_clk -source [get_pins {cpu_pll/CLKOUT}] -master_clock mem_clk -divide_by 4 [get_pins {cpu_pll/CLKOUTD}]}
     puts $fd "create_generated_clock -name sdram_clk -source \[get_ports {clk}\] -master_clock clk27 -multiply_by $mul -divide_by $div -phase $phase \[get_pins {cpu_pll/CLKOUTP}\]"
@@ -69,7 +69,7 @@ if {$::env(NANO_MODE) eq "board"} {
     foreach src {rtl/video/tmds_encoder.sv rtl/video/scanout.sv rtl/memory/sdram_ctl.sv
                  rtl/memory/cpu_cache.sv rtl/memory/cpu_sdram.sv rtl/system/boot_rom.sv
                  rtl/system/timer.sv rtl/system/uart.sv rtl/system/nano_reset.sv
-                 rtl/system/nano_system.sv boards/nano20k/hdmi_out.sv
+                 rtl/system/nano_system.sv boards/nano20k/hdmi_clock.sv boards/nano20k/hdmi_out.sv
                  boards/nano20k/nano_video.sv boards/nano20k/video.cst} {
         add_file $root/$src
     }

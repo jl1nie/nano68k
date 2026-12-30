@@ -1,12 +1,17 @@
-// Decode the serial lanes produced by the Gowin OSER10 model.
+// Decode the serial lanes produced by the Gowin OSER10 model, started at a random time
+// with a different reset delay to each lane.
 module tb_hdmi;
   GSR GSR(.GSRI(1'b1));
-  logic pix_clk=0, ser_clk=0, reset=1, de=0, hsync=0, vsync=0; logic [7:0] gray=0;
+  wire pix_clk, ser_clk, ser_reset; logic clk=0, fast=0, lock=0, reset=1, de=0, hsync=0, vsync=0; logic [7:0] gray=0;
   wire tmds_clk_p, tmds_clk_n; wire [2:0] tmds_d_p, tmds_d_n;
-  // Rising edges aligned, ratio five, as from CLKDIV.
-  int phase=0;
-  always #1 begin ser_clk=~ser_clk; if (ser_clk) begin if (phase==0) pix_clk=1; if (phase==3) pix_clk=0; phase=(phase+1)%5; end end
-  hdmi_out dut(.*);
+  always #1 fast=~fast;
+  always #13.75 clk=~clk;
+  hdmi_clock clocks(.*);
+  int seed=1; real late [0:3]; logic [3:0] lane_reset=15;
+  for (genvar i=0;i<4;i++) begin : g_late
+    always @(ser_reset) lane_reset[i] <= #(late[i]) ser_reset;
+  end
+  hdmi_out dut(.*,.ser_reset(lane_reset));
   logic [9:0] sh [0:3]; int bitpos=0; bit aligned=0;
   logic [7:0] sent [$]; int good=0; int n=0;
   function automatic bit is_ctl(input logic [9:0] s);
@@ -36,10 +41,14 @@ module tb_hdmi;
     end
   end
   initial begin
+    void'($value$plusargs("seed=%d",seed)); void'($urandom(seed));
+    for (int i=0;i<4;i++) late[i]=($urandom%300)/100.0;
+    #(100+($urandom%2000)/100.0) lock=1;
     repeat(20) @(negedge pix_clk); reset=0; repeat(40) @(negedge pix_clk);
     for (n=0;n<300;n++) begin de=1; gray=n*37; sent.push_back(gray); @(negedge pix_clk); end
     de=0; repeat(20) @(negedge pix_clk);
     if (good!=300) $fatal(1,"%0d bytes",good);
     $display("PASS HDMI serial lanes"); $finish;
   end
+  initial begin #50000 $fatal(1,"timeout, step %0d, reset %b, %0d bytes",clocks.step,ser_reset,good); end
 endmodule
