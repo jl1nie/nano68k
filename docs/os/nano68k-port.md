@@ -62,22 +62,31 @@ binaries. It requires:
 7. `regress.c`, a user program without libc, passes: TAS and CAS on copy-on-write pages, stores
    and MOVEM across new pages, load, store and TAS restarted after a signal handler supplied the
    page, protection of pages, text and registers, illegal and privileged instructions,
-   division by zero, and FPU results, also in three processes at once.
+   division by zero, and FPU results, also in three processes at once;
+8. swap: `swap.c` fills 6.5 MiB, more than is free, checks every word in both directions, then
+   shares it with a child while both check and the child changes some pages. The counters
+   must show pages written to and read from swap;
+9. swap that cannot be read: the program gets a signal, never wrong data;
+10. a normal start, run separately with `scripts/check-netbsd-full.sh`: the complete official base and etc
+   sets, default services, login on the serial line, commands, `shutdown` to single user
+   and a clean `fsck_ffs`.
 
 Memory timing in these runs is approximate: a [simple model](../../sim/fast_memory.sv) replaces the
 SDRAM controller, whose own tests are elsewhere.
 
     FPE_SETS=SETS_11.1 tools/netbsd/release-1.6.2/build.sh SETS_DIR WORK_DIR
-    os/netbsd/nano68k/build.sh WORK_DIR BASE.tgz card.img
+    os/netbsd/nano68k/build.sh WORK_DIR BASE.tgz card.img ETC.tgz full.img
     scripts/check-netbsd.sh ../mini card.img
+    scripts/check-netbsd-full.sh ../mini full.img
 
-`card.img` holds a small test root without start-up scripts. To write it to a real card, use
+`card.img` holds a small test root without start-up scripts, `full.img` the complete base
+and etc sets. The first check takes about an hour, the second about two and a half. To write it to a real card, use
 `dd`; nothing has been tried on hardware yet.
 
 ## Results
 
 **2026-12-31, simulation only.** All tests above pass: the shell session with a 16.2 MHz CPU
-clock, card errors and `regress.c` with 20.25 MHz.
+clock, card errors and `regress.c` with 20.25 MHz; swap and the normal start are below.
 
 | | |
 |---|---|
@@ -102,6 +111,34 @@ printed nothing, not even its first check, a TAS on a copy-on-write page, before
 was stopped at 9.5 s; with the corrected macro all checks had passed by 8.9 s. The place where it
 hung was not traced.
 
-Not tested: the normal start-up scripts and multi-user operation, swapping, long runs, crash dumps, the
-network code, and anything on hardware. There is no framebuffer driver yet. The card
+### Swap
+
+`swap.c` used 6.5 MiB with 5.0 MiB free, alone and shared with a child. At 20.25 MHz it
+wrote 3,138 pages to swap and read swap 3,648 times; every word was right. It took 67 s.
+
+With the second MiB of the swap partition unreadable, the program got SIGSEGV at the first bad
+page and the shell went on. A first attempt with one bad sector at the start of swap
+never met it; the pages there probably belong to sleeping processes such as init. What happens when
+init's own pages cannot be read was not tested. 1.6.2 never counts `pgswapin`, so tools
+report 0 pages swapped in; the test uses `nswget`.
+
+### Normal start
+
+Official base and etc sets, default services, 16.2 MHz, run once:
+
+| | |
+|---|---|
+| Login prompt after reset | 146 s |
+| Running services | syslogd, inetd, cron |
+| Free pages after login, of 1,813 managed | 200 (0.8 MiB), and no swap in use |
+| `ls -lR /usr/share`, 3,056 lines | 43 s |
+| `shutdown now` to the single-user prompt | about 42 s |
+| `fsck_ffs -fn` afterwards | clean, 2,632 files |
+
+The estimate from [emulation](netbsd-old.md) was 2 to 5 minutes. Most of the time goes to
+about 60 service scripts, most of them for services that are off. The option
+`rc_fast_and_loose=YES` gives the prompt after 124 s, but the start ended after inetd, without
+cron. It is not used; the cause was not traced.
+
+Not tested: long runs, crash dumps, the network beyond the loopback interface, and anything on hardware. There is no framebuffer driver yet. The card
 driver has only met our card model.

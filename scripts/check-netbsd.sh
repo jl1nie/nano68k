@@ -1,32 +1,28 @@
 #!/bin/bash
 # check-netbsd.sh MINIMIG CARD.img [LOG_DIR]: boot NetBSD 1.6.2 on the simulated system.
-# CARD.img comes from os/netbsd/nano68k/build.sh. Needs GHDL and Verilator. Three runs
-# side by side, about fifteen minutes: a shell session, card errors, and the regression
-# program. Memory timing is approximate here; see sim/fast_memory.sv.
+# CARD.img comes from os/netbsd/nano68k/build.sh. Needs GHDL and Verilator. Five runs
+# side by side, about an hour: a shell session, card errors, the regression program, swap
+# and unreadable swap. Memory timing is approximate here; see sim/fast_memory.sv.
 set -euo pipefail
 mini=$(cd "${1:?pass a Minimig clone}" && pwd); card=$(realpath "${2:?pass a card image}"); logs=${3:-}
 [ -z "$logs" ] || { mkdir -p "$logs"; logs=$(cd "$logs" && pwd); }
 cd "$(dirname "$0")/.."; root=$PWD; port=$root/os/netbsd/nano68k
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-scripts/prepare-tg68.sh "$mini" "$tmp/build"
-( cd "$tmp/build/rtl/tg68k"
-  ghdl -a --std=08 -fsynopsys TG68K_Pack.vhd TG68K_ALU.vhd entity.vhd "$root/rtl/mmu/tg68_native.vhd" TG68KdotC_Kernel.vhd
-  ghdl synth --std=08 -fsynopsys --latches --out=verilog TG68KdotC_Kernel >"$tmp/kernel.v" ) 2>"$tmp/ghdl.log" || { cat "$tmp/ghdl.log" >&2; exit 1; }
-sectors=$(( $(stat -c %s "$card") / 512 ))
-build() { # KHZ
-  verilator --binary --timing -j 8 -O3 --x-assign fast --x-initial fast --noassert -CFLAGS -O3 -Wno-fatal -Wno-lint -Wno-style \
-    --top-module tb_netbsd "-GCLK_KHZ=$1" "-GSECTORS=$sectors" --Mdir "$tmp/v$1" "$tmp/kernel.v" rtl/mmu/*.sv \
-    rtl/system/{boot_rom,timer,uart,sd_spi,nano_reset,nano_system}.sv rtl/memory/cpu_cache.sv rtl/video/scanout.sv \
-    sim/{fast_memory,sd_card,tb_netbsd}.sv >"$tmp/build$1.log" 2>&1 || { grep -A4 Error "$tmp/build$1.log" >&2; return 1; }; }
-build 64800 & a=$!; build 81000 & b=$!; wait $a; wait $b
+. scripts/netbsd-sim.sh
+netbsd_sim "$mini" "$card" "$tmp" 64800 81000
 pids=(); names=()
 start() { # NAME KHZ ARGUMENTS
   local n=$1 k=$2; shift 2
-  timeout 1500 stdbuf -oL "$tmp/v$k/Vtb_netbsd" "+card=$card" "+script=$port/$n.txt" +limit=60000 "$@" >"$tmp/$n.log" 2>&1 & pids+=($!); names+=("$n")
+  netbsd_run "$tmp" "$card" "$n" "$k" "$port/$n.txt" "+limit=${LIMIT:-60000}" "$@" & pids+=($!); names+=("$n")
 }
 start session 64800 "+out=$tmp/after.img"
 start faults 81000 +crc=3000 +token=3001 +silent=3002
 start regress 81000
+export WALL=5400; LIMIT=200000
+start swap 81000
+# Unreadable: the second MiB of swap, which holds pages of the test program. The first
+# holds pages of init and sh.
+start swapfault 64800 +token=18432 +tokens=2048
 bad=0
 for i in "${!pids[@]}"; do
   n=${names[$i]}; wait "${pids[$i]}" || true

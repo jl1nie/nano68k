@@ -1,0 +1,7 @@
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send swapctl -a /dev/ld0b && swap; echo done$?.
+expect filled
+expect reading block
+expect done139.

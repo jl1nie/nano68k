@@ -1,6 +1,7 @@
 #!/bin/bash
-# build.sh WORK_DIR BASE.tgz OUT.img: build the nano68k kernel and a card image for
-# scripts/check-netbsd.sh. WORK_DIR is the one that tools/netbsd/release-1.6.2/build.sh
+# build.sh WORK_DIR BASE.tgz OUT.img [ETC.tgz FULL.img]: build the nano68k kernel and a card
+# image for scripts/check-netbsd.sh. With ETC.tgz, from the same directory as BASE.tgz, also make
+# FULL.img for scripts/check-netbsd-full.sh. Both have 16 MiB of swap. WORK_DIR is the one that tools/netbsd/release-1.6.2/build.sh
 # filled, with FPE_SETS. BASE.tgz is an m68k base set of 1.6.2, such as NetBSD/atari's.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); tools=$here/../../../tools/netbsd/release-1.6.2
@@ -15,6 +16,13 @@ nb() { docker run --rm --user "$1" -e HOME=/tmp -e LC_ALL=C -e MKMAN=no -e MACHI
 me=$(id -u):$(id -g); o=/usr/nb/obj/nano68k-NANO68K; m="/usr/nb/tools/bin/nbmake MACHINE=nano68k MACHINE_ARCH=m68k"
 nb "$me" "mkdir -p $o && cd /usr/nb/src/sys/arch/nano68k/conf && /usr/nb/tools/bin/nbconfig -s /usr/nb/src/sys -b $o NANO68K && cd $o && $m depend && $m -j$(nproc)" \
   > "$work/nano68k-NANO68K.log" 2>&1 || { tail -20 "$work/nano68k-NANO68K.log" >&2; exit 1; }
-nb "$me" "/usr/nb/tools/bin/m68k--netbsdelf-gcc -O -Wall -Wno-uninitialized -nostdlib -nostdinc -ffreestanding -static -o /out/regress /port/regress.c"
-nb 0:0 "bash /port/test-root.sh /sets/$(basename "$base") /out/root.img /out/regress && chmod 644 /out/root.img" >/dev/null
-python3 "$here/make-card.py" "$work/usr/obj/nano68k-NANO68K/netbsd" "$out" "$tmp/root.img"
+for p in regress swap; do
+  nb "$me" "/usr/nb/tools/bin/m68k--netbsdelf-gcc -O -Wall -Wno-uninitialized -nostdlib -nostdinc -ffreestanding -static -o /out/$p /port/$p.c"
+done
+kernel=nano68k-NANO68K/netbsd
+nb 0:0 "bash /port/test-root.sh /sets/$(basename "$base") /out/root.img /out/regress /out/swap && chmod 644 /out/root.img" >/dev/null
+python3 "$here/make-card.py" "$work/usr/obj/$kernel" "$out" "$tmp/root.img" 16
+[ $# -ge 5 ] || exit 0
+[ "$(dirname "$(realpath "$4")")" = "$(dirname "$base")" ] || { echo "ETC.tgz must be beside BASE.tgz" >&2; exit 1; }
+nb 0:0 "bash /port/full-root.sh /sets/$(basename "$base") /sets/$(basename "$4") /usr/nb/obj/$kernel /out/full.img && chmod 644 /out/full.img" >/dev/null
+python3 "$here/make-card.py" "$work/usr/obj/$kernel" "$(realpath -m "$5")" "$tmp/full.img" 16

@@ -1,5 +1,6 @@
 // NetBSD on the simulated system. The card image comes from os/netbsd/nano68k/make-card.py.
 // +card=IMAGE +script=FILE [+out=IMAGE] [+limit=MS]
+// [+times=FILE: the console with the simulated time of each line]
 // The script holds lines "expect TEXT", "send TEXT" (a carriage return is
 // added), "mark" and "elapsed MIN MAX" (simulated ms since mark),
 // "reject" and "status" (the next written block fails). The console goes to standard output.
@@ -20,11 +21,15 @@ module tb_netbsd;
   assign dq_i=0;
 
   localparam real BIT=1.0e9/115200; string seen="", image, script, line, arg; logic [7:0] c;
-  int f, n, lo, hi, limit=60000; realtime from=0;
+  int f, n, lo, hi, limit=60000, times=0; bit first=1; realtime from=0;
   always @(negedge uart_tx) if (locked && !cpu_reset) begin
     #(BIT*1.5); for (int i=0;i<8;i++) begin c[i]=uart_tx; #BIT; end
     if (!uart_tx) $fatal(1,"serial framing");
-    $write("%c",c); $fflush(); seen={seen,string'(c)};
+    $write("%c",c); $fflush();
+    if (times!=0) begin
+      if (first) $fwrite(times,"%0.3f ",$realtime/1e9);
+      first=c==8'h0a; $fwrite(times,"%c",c); if (first) $fflush(times);
+    end seen={seen,string'(c)};
   end
   task key(input [7:0] b);
     uart_rx=0; #BIT; for (int i=0;i<8;i++) begin uart_rx=b[i]; #BIT; end uart_rx=1; #BIT;
@@ -38,7 +43,9 @@ module tb_netbsd;
   initial begin
     if (!$value$plusargs("card=%s",image)) $fatal(1,"no card");
     void'($value$plusargs("limit=%d",limit));
+    if ($value$plusargs("times=%s",line)) times=$fopen(line,"w");
     void'($value$plusargs("crc=%d",card.bad_crc)); void'($value$plusargs("token=%d",card.bad_token));
+    void'($value$plusargs("tokens=%d",card.bad_tokens));
     void'($value$plusargs("silent=%d",card.silent));
     #1; for (int i=0;i<2097152;i++) dut.bridge.mem[i]=$urandom;
     f=$fopen(image,"rb"); n=$fread(card.mem,f); $fclose(f); if (n!=SECTORS*512) $fatal(1,"card image has %0d bytes",n);
@@ -48,7 +55,8 @@ module tb_netbsd;
       while ($fgets(line,f)>0) begin
         line=line.substr(0,line.len()-2);
         if (line.len()>7 && line.substr(0,6)=="expect ") begin
-          arg=line.substr(7,line.len()-1); while (found(arg)<0) #1_000_000;
+          arg=line.substr(7,line.len()-1); n=-1;
+          while (found(arg)<0) begin n=seen.len(); while (seen.len()==n) #1_000_000; end
           n=found(arg); seen= n==seen.len() ? "" : seen.substr(n,seen.len()-1);
           $display("[%0.3f ms: got \"%s\"]",$realtime/1e6,arg); $fflush();
         end else if (line=="reject") card.reject=1;

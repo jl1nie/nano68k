@@ -87,7 +87,7 @@ Gate: reproducible, fault-correct, deterministic system with full 8 MiB and stab
 ## M2 — NetBSD and remote X11
 
 - [x] Implement the machine-dependent interfaces, boot and storage chosen at the NetBSD platform gate, in simulation.
-- [ ] Boot kernel, mount root, run shell, fork/exec/wait, mmap, memory protection and swap stress.
+- [ ] Boot kernel, mount root, run shell, fork/exec/wait, mmap, memory protection and swap stress. Done [in simulation](os/nano68k-port.md#results), with a normal multi-user start; hardware is open.
 - [ ] Verify m68k ABI with known programs, including integer and floating-point behavior.
 - [ ] Run xterm and simple X11 applications on a host X server, verifying big-endian protocol and transport.
 - [ ] Target 20 MHz; record working set and timing. If RAM is insufficient, move to M3 and revisit the 8 MiB profile later.

@@ -5,6 +5,7 @@ module sd_card(input logic sck, mosi, cs_n, output logic miso);
   bit present=1, v2=1, high_capacity=1;
   int polls=2;                                   // ACMD41 answers before ready
   int bad_crc=-1, bad_token=-1, silent=-1;       // sector to fail once (bad_crc) or always
+  int bad_tokens=1;                              // consecutive sectors from bad_token
   bit reject=0;   // the next written block
   int busy_bytes=20; logic [7:0] status=0;   // second byte of the next CMD13 answer
   logic [7:0] mem [0:SECTORS*512-1];
@@ -50,7 +51,7 @@ module sd_card(input logic sck, mosi, cs_n, output logic miso);
       else if (sec==silent) ;
       else begin
         for (int i=0;i<5;i++) put(8'hff);
-        if (sec==bad_token) begin put(8'h08); return; end
+        if (bad_token>=0 && sec>=bad_token && sec<bad_token+bad_tokens) begin put(8'h08); return; end
         put(8'hfe); d=0;
         for (int i=0;i<512;i++) begin put(mem[sec*512+i]); d=crc16(d,mem[sec*512+i]); end
         if (sec==bad_crc) begin d^=16'h0100; bad_crc=-1; end
