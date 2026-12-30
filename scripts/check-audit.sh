@@ -22,6 +22,12 @@ for t in none protect fetch movem discard nested; do
   timeout 100 vvp "$tmp/test" "+$t" >"$tmp/$t.log" 2>&1 &
   pids+=($!)
 done
+if [[ -d $1 ]]; then   # RTL only: the same cases with memory wait states
+  for w in 1 2 3 4; do for t in none protect fetch movem discard nested; do
+    timeout 100 vvp "$tmp/test" "+$t" "+waits=$w" >"$tmp/$t.w$w.log" 2>&1 &
+    pids+=($!)
+  done; done
+fi
 timeout 100 vvp "$tmp/test" +norepair >"$tmp/norepair.log" 2>&1 & control=$!
 bad=0
 for p in "${pids[@]}"; do wait "$p" || bad=1; done

@@ -1,0 +1,77 @@
+// The boot program on the real CPU, MMU, bridge, controller and scanout, with the
+// SDRAM model. Every displayed pixel is compared with the memory contents.
+`timescale 1ns/1ps
+module tb_system;
+  parameter int CLK_KHZ = 64800;
+  logic mem_clk=0, cpu_clk=0, pix_clk=0; int ph=0;
+  always #(500000.0/CLK_KHZ) begin
+    mem_clk=~mem_clk;
+    if (mem_clk) begin if (ph==0) cpu_clk=1; if (ph==2) cpu_clk=0; ph=(ph+1)%4; end
+  end
+  always #6.734 pix_clk=~pix_clk;
+  logic cpu_reset=1, mem_reset=1, pix_reset=1, key_mode=1, key_depth2=1;
+  wire [7:0] progress, gray; wire underrun, de, hsync, vsync;
+  wire cke,cs_n,ras_n,cas_n,we_n; wire [3:0] dqm; wire [1:0] ba; wire [10:0] a; wire [31:0] dq_i,dq_o,dq_oe;
+  nano_system #(.CLK_KHZ(CLK_KHZ)) dut(.short_run(1'b1),.*);
+  sdram_fast ram(.clk(mem_clk),.*);
+
+  localparam int FB = 'h100000/4;
+  int x=0,y=0,good=0,px,py,pw,ph_; logic was_de=0, check=0, expect_fail=0;
+  always @(negedge pix_clk) begin
+    if (de) begin
+      if (check) begin
+        logic [7:0] want; int b, bits; logic [31:0] w; b=x-px; bits=key_depth2?2:1; want=0;
+        if (b>=0 && b<pw && y>=py && y<py+ph_) begin
+          w=ram.mem[FB+(y-py)*pw*bits/32+b*bits/32]; w=w<<((b*bits)%32);
+          want=key_depth2 ? {4{w[31:30]}} : {8{w[31]}}; good++;
+        end
+        if (gray!==want) $fatal(1,"pixel %0d,%0d is %h, want %h",x,y,gray,want);
+      end
+      x++;
+    end else if (was_de) begin x=0; y++; end
+    if (vsync) begin x=0; y=0; end
+    was_de=de;
+  end
+  always @(progress) begin
+    $display("%0t ns: progress %h",$time/1000,progress);
+    if (progress[6] && !expect_fail) $fatal(1,"program failed at step %0d pc-side address %h",progress[5:0],dut.pa);
+  end
+  task size;
+    px=key_mode?400:0; py=key_mode?124:0; pw=key_mode?1120:1280; ph_=key_mode?832:720;
+  endtask
+  // The picture the program should have drawn: bars, inverted from line 32.
+  task picture;
+    int words; logic [1:0] s;
+    words=pw*(key_depth2?2:1)/32;
+    for (int l=0;l<40;l++) for (int w=0;w<words;w++) begin
+      s=w[4:3]^{2{l>=32}};
+      if (ram.mem[FB+l*words+w]!=={16{s}}) $fatal(1,"line %0d word %0d is %h",l,w,ram.mem[FB+l*words+w]);
+    end
+  endtask
+  task frame;
+    wait(dut.video[0]); picture; good=0;
+    @(posedge vsync); @(posedge pix_clk); check=1; @(negedge vsync); @(posedge vsync); check=0;
+    if (good!=pw*ph_) $fatal(1,"%0d pixels",good);
+    if (underrun) $fatal(1,"underrun");
+  endtask
+  initial begin
+    void'($value$plusargs("mode=%b",key_mode)); void'($value$plusargs("depth2=%b",key_depth2));
+    size; #1; for (int i=0;i<2097152;i++) ram.mem[i]=$urandom;
+    repeat(8) @(posedge mem_clk); #1 mem_reset=0; @(posedge cpu_clk) #1 cpu_reset=0; @(posedge pix_clk) #1 pix_reset=0;
+    fork
+      frame;
+      wait(progress==8'h87);
+    join
+    for (int i=0;i<3;i++) $display("CYCLES %0d kHz %s: loop %0.1f, store %0.1f, copy %0.1f",CLK_KHZ/4,
+      i==0?"ROM, translated":i==1?"SDRAM, translated":"SDRAM, untranslated",
+      ram.mem['h8000/4+3*i]/256.0,ram.mem['h8000/4+3*i+1]/256.0,ram.mem['h8000/4+3*i+2]/256.0);
+    // A key change must redraw in the other depth, and the soak must notice bad memory.
+    if ($test$plusargs("keys")) begin
+      key_depth2=!key_depth2; wait(!dut.video[0]); frame;
+      wait(progress==8'h87); expect_fail=1; ram.stuck=1; wait(progress==8'h47);
+    end
+    $display("PASS system mode=%0d depth2=%0d at %0d kHz",key_mode,key_depth2,CLK_KHZ);
+    $finish;
+  end
+  initial begin #250_000_000 $fatal(1,"timeout at progress %h, address %h",progress,dut.pa); end
+endmodule

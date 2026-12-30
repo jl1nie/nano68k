@@ -24,7 +24,7 @@ broken bad_fair 's/turn_video <= .*;/turn_video <= 0;/'
 # Display path with the CPU port saturated, one configuration per speed and mode.
 for c in "64800 1 1 +slow" "64800 0 1 +fast" "81000 1 0 +fast" "81000 0 0 +slow"; do
   read -r khz mode depth corner <<<"$c"; n=good_video$khz$mode$depth
-  iverilog -g2012 -s tb_mem_video -P "tb_mem_video.CLK_KHZ=$khz" -o "$tmp/$n" $rtl rtl/memory/mem_test.sv \
+  iverilog -g2012 -s tb_mem_video -P "tb_mem_video.CLK_KHZ=$khz" -o "$tmp/$n" $rtl sim/mem_test.sv \
     rtl/video/scanout.sv sim/sdram_model.sv sim/sdram_board.sv sim/tb_mem_video.sv
   timeout 110 vvp "$tmp/$n" "+mode=$mode" "+depth2=$depth" "$corner" >"$tmp/$n.log" 2>&1 & pids+=($!); names+=("$n")
 done

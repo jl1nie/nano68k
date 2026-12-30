@@ -57,11 +57,17 @@ if {$::env(NANO_MODE) eq "board"} {
         puts $fd "report_timing -$check -from_clock \[get_clocks {sdram_clk}\] -to_clock \[get_clocks {mem_clk}\] -max_paths 5 -max_common_paths 1"
         puts $fd "report_timing -$check -from_clock \[get_clocks {mem_clk}\] -to_clock \[get_clocks {sdram_clk}\] -max_paths 5 -max_common_paths 1"
     }
+    # CPU bridge: ordinary synchronous paths of one memory clock.
+    puts $fd {report_timing -setup -from_clock [get_clocks {cpu_clk}] -to_clock [get_clocks {mem_clk}] -max_paths 5 -max_common_paths 1}
+    puts $fd {report_timing -setup -from_clock [get_clocks {mem_clk}] -to_clock [get_clocks {cpu_clk}] -max_paths 5 -max_common_paths 1}
+    puts $fd {report_timing -hold -from_clock [get_clocks {cpu_clk}] -to_clock [get_clocks {mem_clk}] -max_paths 5 -max_common_paths 1}
+    puts $fd {report_timing -hold -from_clock [get_clocks {mem_clk}] -to_clock [get_clocks {cpu_clk}] -max_paths 5 -max_common_paths 1}
     puts $fd {set_clock_groups -asynchronous -group [get_clocks {clk27}] -group [get_clocks {ser_clk pix_clk}] -group [get_clocks {mem_clk cpu_clk sdram_clk}]}
     close $fd
     foreach src {rtl/video/tmds_encoder.sv rtl/video/scanout.sv rtl/memory/sdram_ctl.sv
-                 rtl/memory/mem_test.sv boards/nano20k/hdmi_out.sv
-                 boards/nano20k/nano_m0.sv boards/nano20k/nano_video.sv boards/nano20k/video.cst} {
+                 rtl/memory/cpu_sdram.sv rtl/system/boot_rom.sv
+                 rtl/system/nano_system.sv boards/nano20k/hdmi_out.sv
+                 boards/nano20k/nano_video.sv boards/nano20k/video.cst} {
         add_file $root/$src
     }
     set_option -top_module nano_video

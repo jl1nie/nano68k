@@ -18,6 +18,7 @@ module tg68_bridge (
   logic [4:0] sel;
   logic low;
   logic [15:0] upper;
+  logic [1:0] ls_q, lanes_q;               // the accepted access; ls itself settles late
   wire ready, cfg_ready, done, req, we;
   wire [2:0] status;
   wire [31:0] translated, addr, desc;
@@ -43,10 +44,15 @@ module tg68_bridge (
   assign double_halt = state==DOUBLE_FAULT;
   assign stall = !reset && state!=ISSUE &&
                  (state!=IDLE || configure || (cmd && cmd_op!=1) || ls!=1);
-  assign ps = req ? (we ? 2'b11 : 2'b10) : state==ISSUE ? ls : 2'b01;
+  assign ps = req ? (we ? 2'b11 : 2'b10) : state==ISSUE ? ls_q : 2'b01;
   assign pa = req ? {addr[31:2],low,1'b0} : state==ISSUE ? physical : 0;
   assign data = req ? (low ? desc[15:0] : desc[31:16]) : wd;
-  assign strobes = req ? 2'b00 : state==ISSUE ? lanes : 2'b11;
+  assign strobes = req ? 2'b00 : state==ISSUE ? lanes_q : 2'b11;
+
+  // synthesis translate_off
+  always @(posedge clk) if (!reset && state==ISSUE && {ls,lanes}!=={ls_q,lanes_q})
+    $fatal(1,"CPU changed an issued access: %b to %b",{ls_q,lanes_q},{ls,lanes});
+  // synthesis translate_on
 
   always_ff @(posedge clk) begin
     if (reset) begin
@@ -69,7 +75,7 @@ module tg68_bridge (
               3: tt1_q<=tt1;
               default: ;
             endcase
-          end else if (valid && ready) state<=TRANSLATE;
+          end else if (valid && ready) begin ls_q<=ls; lanes_q<=lanes; state<=TRANSLATE; end
         TRANSLATE: if (done) begin
           physical<=translated;
           if (status==0) state<=ISSUE;

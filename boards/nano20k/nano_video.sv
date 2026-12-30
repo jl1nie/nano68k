@@ -1,5 +1,5 @@
-// Fit prototype: the M0 CPU and MMU probe beside SDRAM, scanout and HDMI. A memory
-// exerciser stands in for the CPU bus adapter, so the CPU cannot draw yet.
+// Nano 20K top: clocks, resets, SDRAM pins and HDMI around nano_system, whose boot
+// program tests memory and the MMU, draws a picture and keeps testing memory.
 // nano_speed::FAST selects 81/20.25 MHz instead of 64.8/16.2 MHz (probe.tcl writes it).
 module nano_video(
   input logic clk, key_mode, key_depth,          // 27 MHz; keys are active high
@@ -40,45 +40,18 @@ module nano_video(
   always_ff @(posedge mem_clk or negedge cpu_lock)
     if (!cpu_lock) mem_rst <= 0; else mem_rst <= {mem_rst[2:0], 1'b1};
 
-  wire passed, failed; wire [3:0] status_n;
-  m0_probe probe(.clk(cpu_clk), .reset_n(cpu_rst[3]), .external_data(16'h4e71),
-                 .trace(), .passed(passed), .failed(failed));
-  nano_status status(.clk(cpu_clk), .reset_n(cpu_rst[3]), .passed(passed),
-                     .failed(failed), .status_n(status_n));
-
-  // A mode change disables scanout, waits for it to drain, redraws, then enables.
-  logic [1:0] mode_s, depth_s; logic [8:0] quiet; logic mode, depth2, enable, redraw;
-  wire drawn, mem_failed, soaked, ready;
-  always_ff @(posedge mem_clk) begin
-    mode_s <= {mode_s[0], key_mode}; depth_s <= {depth_s[0], !key_depth};
-    redraw <= !(&quiet);
-    enable <= (&quiet) && !redraw && drawn;
-    if (!mem_rst[3] || (enable && (mode != mode_s[1] || depth2 != depth_s[1]))) quiet <= 0;
-    else if (!(&quiet)) quiet <= quiet + 1'b1;
-    if (quiet == 9'd255) begin mode <= mode_s[1]; depth2 <= depth_s[1]; end
-  end
-
-  wire c_req, c_we, c_gnt, c_rvalid; wire [20:0] c_addr; wire [3:0] c_be; wire [31:0] c_wdata, c_rdata;
-  mem_test exerciser(.clk(mem_clk), .reset(!mem_rst[3]), .ready, .redraw,
-    .words(mode ? (depth2 ? 7'd70 : 7'd35) : (depth2 ? 7'd80 : 7'd40)), .lines(mode ? 10'd832 : 10'd720),
-    .drawn, .failed(mem_failed), .soaked, .req(c_req), .we(c_we), .addr(c_addr), .be(c_be),
-    .wdata(c_wdata), .gnt(c_gnt), .rvalid(c_rvalid), .rdata(c_rdata));
-
-  wire req, gnt, rvalid, underrun, de, hsync, vsync; wire [20:0] addr; wire [3:0] len;
-  wire [31:0] rdata, dq_o, dq_oe; wire [7:0] gray;
-  sdram_ctl #(.CLK_KHZ(nano_speed::FAST ? 81000 : 64800)) sdram(.clk(mem_clk), .reset(!mem_rst[3]), .ready,
-    .c_req, .c_we, .c_addr, .c_be, .c_wdata, .c_gnt, .c_rvalid, .c_rdata,
-    .v_req(req), .v_addr(addr), .v_len(len), .v_gnt(gnt), .v_rvalid(rvalid), .v_rdata(rdata),
+  wire underrun, de, hsync, vsync; wire [7:0] gray, progress; wire [31:0] dq_o, dq_oe;
+  nano_system #(.CLK_KHZ(nano_speed::FAST ? 81000 : 64800)) system(
+    .cpu_clk, .mem_clk, .pix_clk, .cpu_reset(!cpu_rst[3]), .mem_reset(!mem_rst[3]), .pix_reset(!pix_rst[3]),
+    .key_mode, .key_depth2(!key_depth), .short_run(1'b0), .progress, .underrun,
     .cke(O_sdram_cke), .cs_n(O_sdram_cs_n), .ras_n(O_sdram_ras_n), .cas_n(O_sdram_cas_n), .we_n(O_sdram_wen_n),
-    .dqm(O_sdram_dqm), .ba(O_sdram_ba), .a(O_sdram_addr), .dq_i(IO_sdram_dq), .dq_o, .dq_oe);
+    .dqm(O_sdram_dqm), .ba(O_sdram_ba), .a(O_sdram_addr), .dq_i(IO_sdram_dq), .dq_o, .dq_oe,
+    .de, .hsync, .vsync, .gray);
   for (genvar i = 0; i < 32; i++) begin : g_dq
     assign IO_sdram_dq[i] = dq_oe[i] ? dq_o[i] : 1'bz;
   end
-  scanout video(.pix_clk, .pix_reset(!pix_rst[3]), .mem_clk, .mem_reset(!mem_rst[3]),
-                .enable, .mode, .depth2, .base(21'd0), .palette(32'hff_aa_55_00), .underrun,
-                .req, .gnt, .addr, .len, .rvalid, .rdata, .de, .hsync, .vsync, .gray);
   hdmi_out hdmi(.pix_clk, .ser_clk, .reset(!pix_rst[3]), .de, .hsync, .vsync, .gray,
                 .tmds_clk_p, .tmds_clk_n, .tmds_d_p, .tmds_d_n);
-  // LED on: memory failure or underrun, then memory verified. LEDs 2-5 show the CPU.
-  assign led_n = {status_n, !soaked, !(mem_failed || underrun)};
+  // LED 0 on: failure or underrun. LED 1 on: every test passed. LEDs 2-5: step number.
+  assign led_n = ~{progress[3:0], progress[7], progress[6] || underrun};
 endmodule

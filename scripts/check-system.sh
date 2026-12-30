@@ -1,0 +1,45 @@
+#!/bin/bash
+# check-system.sh MINIMIG: CPU bridge, then the boot program on the whole system.
+# Needs GHDL, Icarus and Verilator. With m68k binutils the ROM is compared too.
+set -euo pipefail
+mini=$(cd "${1:?pass a Minimig clone}" && pwd)
+cd "$(dirname "$0")/.."; root=$PWD
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+if command -v "${CROSS:-m68k-linux-gnu-}as" >/dev/null; then scripts/build-rom.sh check; else echo "SKIP ROM comparison: no m68k assembler"; fi
+pids=(); names=()
+start() { local n=$1; shift; timeout 110 "$@" >"$tmp/$n.log" 2>&1 & pids+=($!); names+=("$n"); }
+bridge() { # NAME RTL KHZ [+fast]
+  iverilog -g2012 -s tb_cpu_sdram -P "tb_cpu_sdram.CLK_KHZ=$3" -o "$tmp/$1" "$2" rtl/memory/sdram_ctl.sv \
+    sim/sdram_model.sv sim/sdram_board.sv sim/tb_cpu_sdram.sv
+  start "$1" vvp "$tmp/$1" ${4:-}
+}
+rtl=rtl/memory/cpu_sdram.sv
+bridge good64 $rtl 64800; bridge good64f $rtl 64800 +fast; bridge good81 $rtl 81000; bridge good81f $rtl 81000 +fast
+broken() { sed "$2" $rtl >"$tmp/$1.sv"; if cmp -s "$tmp/$1.sv" $rtl; then echo "Control $1 did not apply" >&2; exit 1; fi; bridge "$1" "$tmp/$1.sv" 81000; }
+broken bad_stale 's/if (write \&\& hit) valid <= 0;//'
+broken bad_half 's/half <= addr\[1\]/half <= 0/'
+broken bad_lanes 's/{!uds_n, !lds_n, 2/{!lds_n, !uds_n, 2/'
+broken bad_early 's/@(negedge cpu_clk)/@(posedge mem_clk) if (first)/'
+broken bad_repeat 's/ \&\& !done;/;/'
+scripts/prepare-tg68.sh "$mini" "$tmp/build"
+( cd "$tmp/build/rtl/tg68k"
+  ghdl -a --std=08 -fsynopsys TG68K_Pack.vhd TG68K_ALU.vhd entity.vhd "$root/rtl/mmu/tg68_native.vhd" TG68KdotC_Kernel.vhd
+  ghdl synth --std=08 -fsynopsys --latches --out=verilog TG68KdotC_Kernel >"$tmp/kernel.v" ) 2>"$tmp/ghdl.log" || { cat "$tmp/ghdl.log" >&2; exit 1; }
+build() { verilator --binary --timing -j 4 -Wno-fatal -Wno-lint -Wno-style --top-module tb_system "-GCLK_KHZ=$1" --Mdir "$tmp/v$1" \
+  "$tmp/kernel.v" rtl/mmu/*.sv rtl/system/*.sv rtl/memory/*.sv rtl/video/scanout.sv sim/sdram_fast.sv sim/tb_system.sv \
+  >"$tmp/build$1.log" 2>&1 || { grep -A4 Error "$tmp/build$1.log" >&2; return 1; }; }
+build 64800 & one=$!; build 81000 & two=$!; wait $one; wait $two
+start good_sys64a "$tmp/v64800/Vtb_system" +mode=1 +depth2=1 +keys
+start good_sys64b "$tmp/v64800/Vtb_system" +mode=0 +depth2=1
+start good_sys81a "$tmp/v81000/Vtb_system" +mode=1 +depth2=0
+start good_sys81b "$tmp/v81000/Vtb_system" +mode=0 +depth2=0 +keys
+bad=0
+for i in "${!pids[@]}"; do
+  n=${names[$i]}; ok=0; wait "${pids[$i]}" && ok=1
+  grep -q '^PASS' "$tmp/$n.log" || ok=0
+  if [[ $n == good* ]]; then
+    grep -hE '^(PASS|CYCLES|FATAL)|%Fatal' "$tmp/$n.log" || true; (( ok )) || { echo "FAILED $n" >&2; bad=1; }
+  elif (( ok )); then echo "Control $n was not caught" >&2; bad=1
+  else echo "Caught $n: $(grep -m1 FATAL "$tmp/$n.log" | sed 's/^[^ ]* [^ ]* //')"; fi
+done
+exit $bad

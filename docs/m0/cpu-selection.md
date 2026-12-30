@@ -11,7 +11,7 @@ upstream project that we have not reproduced.
    pinned to commit b16aa6a, with 25 MHz required and 33.75 MHz as a stretch.
 2. **Nano 20K: keep TG68K** with the original MMU bridge at 20.25 MHz, as a
    small grayscale workstation. Nothing else we measured fits. The CPU and HDMI
-   prototype [routes](../video/scanout.md#fit) with SDRAM; the bus adapter is missing.
+   prototype [routes](../video/scanout.md#fit) with SDRAM, and in simulation the CPU [draws through it](../memory/cpu-bus.md).
 3. Reject AP68030, WF68K30L and an original core for now.
 
 Import of AP68040 waits for the checks at the end of this page. If maintaining

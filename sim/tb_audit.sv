@@ -1,6 +1,7 @@
 `timescale 1ns/1ps
 // Same programs and assertions as tb_restart.vhd, for RTL or a Gowin netlist.
 // Select a case with +protect, +fetch, +movem, +discard or +nested.
+// +waits=SEED holds each memory cycle for 0 to 5 clocks; idle cycles never wait.
 // +norepair is a negative control: the repaired leaf is not stored.
 module tb_audit;
   logic clk=0, rst_n=0, reboot=0;
@@ -10,10 +11,17 @@ module tb_audit;
   logic [15:0] rd, leaf;
   logic [15:0] mem [0:2047];
   bit protect, fetch, movem, discard, nested, norepair;
-  m0_audit dut(.clk(clk), .reset_n(rst_n), .ena(1'b1), .berr(1'b0),
+  m0_audit dut(.clk(clk), .reset_n(rst_n), .ena(ena), .berr(1'b0),
                .ipl(3'b111), .rd(rd), .addr(a), .wr(wr),
                .high(high), .nw(nw), .uds(uds), .lds(lds), .bus_state(state));
   always #31.25 clk=~clk;
+  bit waits; int seed, delay=0, waited=0;
+  wire ena = !waits || state==1 || delay==0;
+  initial waits=$value$plusargs("waits=%d",seed);
+  always @(posedge clk) if (waits) begin
+    if (ena) delay <= #1 $urandom(seed)%6; else begin delay <= #1 delay-1; waited++; end
+  end
+  final if (waits && waited<50) $fatal(1,"only %0d wait clocks",waited);
 
   function automatic [15:0] prog(input int i);
     case (i)
@@ -94,10 +102,11 @@ module tb_audit;
     #500 rst_n=1;
   end
   initial begin
-    repeat(3000) begin
+    repeat(waits ? 12000 : 3000) begin
       // Settled bus values just before the edge that commits them.
       @(negedge clk); #30;
-      if (reboot) begin
+      if (!ena) check(!$isunknown(state),"unknown bus");
+      else if (reboot) begin
         if (rst_n && state==0 && !high && a=='h500) fetched=1;
         if (rst_n && state==3) begin
           check(fetched && !high && a=='h602 && wr=='hbeef && {nw,uds,lds}==0,"reboot write");

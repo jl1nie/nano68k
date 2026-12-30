@@ -51,10 +51,8 @@ serial lanes of the Nano output stage.
 
 ## Fit
 
-nano_video routes this path beside the M0 CPU and MMU probe, the SDRAM controller
-and both PLLs: 11,252 of 20,736 logic units, 3 BSRAM, no violations. The pixel
-clock reaches 122 MHz against 74.25 MHz. See the
-[SDRAM results](../memory/sdram.md#results) for the full table and limits. Without
-SDRAM the same design used 10,794 units, and the board probe alone 10,231.
+nano_video routes this path beside the CPU, MMU, SDRAM controller and both PLLs.
+The slower of two builds reaches a 116 MHz pixel clock against 74.25 MHz. See the
+[system results](../memory/cpu-bus.md#results) for the full table and limits.
 
     scripts/check-video.sh IDE/simlib/gw2a/prim_sim.v

@@ -71,27 +71,9 @@ SDRAM model with the CPU port saturated: every pixel must match with no underrun
 | Worst CPU wait for grant, both ports busy | 386 ns | 346 ns |
 | Longest refresh gap | 15.15 us | 15.16 us |
 
-Post-route estimate of nano_video, Gowin V1.9.11.03 Education, GW2AR-18C C8/I7:
-
-| | 64.8 / 16.2 MHz | 81 / 20.25 MHz |
-|---|---:|---:|
-| Memory clock Fmax | 106.0 MHz | 119.7 MHz |
-| CPU Fmax, setup margin | 21.8 MHz, 25.8% | 22.1 MHz, **8.2%** |
-| Pixel clock Fmax (74.25 needed) | 122.3 MHz | 114.7 MHz |
-| Read data setup / hold slack | 8.4 / 1.1 ns | 5.2 / 1.3 ns |
-| Command and write data setup / hold slack | 8.1 / 2.1 ns | 5.2 / 1.9 ns |
-| Logic of 20,736 | 11,252 (54%) | 11,097 (54%) |
-
-There are no violations, but 81 / 20.25 MHz misses the 10% CPU margin of the
-[timing policy](../roadmap.md#timing-policy). Pin slacks depend on the assumed
-device limits. The Gowin summary tables omit pin paths: an earlier build reported
-zero violations while its outputs missed by 4.7 ns. Read the sdram_clk sections
-of the timing report.
-
-nano_video uses rtl/memory/mem_test.sv in place of the CPU bus adapter. It
-verifies all 8 MiB, draws a picture and keeps testing the upper half. The complete
-board top has not been simulated and nothing has run on hardware.
+Routed results for the board prototype are in [cpu-bus.md](cpu-bus.md#results). Pin
+slacks there depend on the assumed device limits above. The Gowin summary tables
+omit pin paths: an early build reported zero violations while its outputs missed
+by 4.7 ns. Read the sdram_clk sections of the timing report.
 
     scripts/check-sdram.sh
-    scripts/nano-probe.sh ../mini ../video video      # 64.8 / 16.2 MHz
-    scripts/nano-probe.sh ../mini ../video81 video81  # 81 / 20.25 MHz

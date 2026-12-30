@@ -9,7 +9,7 @@ module sdram_ctl #(parameter int CLK_KHZ = 64800) (
   // One register per pin, kept separate so each can sit in its I/O block.
   (* syn_preserve = 1 *) output logic [3:0] dqm,
   output logic [1:0] ba, output logic [10:0] a,
-  input logic [31:0] dq_i, output logic [31:0] dq_o,
+  input logic [31:0] dq_i, (* syn_preserve = 1 *) output logic [31:0] dq_o,
   (* syn_preserve = 1 *) output logic [31:0] dq_oe
 );
   // Clocks needed to cover a time in nanoseconds.
