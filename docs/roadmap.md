@@ -56,7 +56,8 @@ Gate: a reviewed decision before CPU-dependent M1 work.
 This follows CPU selection and precedes the M1 memory map and peripheral specs, because an existing platform contract would fix the interrupt controller, timer, console and storage interfaces.
 
 - [ ] Select the NetBSD version and port strategy: follow an existing NetBSD/m68k platform contract, with virt68k as a candidate to evaluate, or write a minimal custom port.
-- [ ] Nano: NetBSD in a reduced configuration is the first candidate. Measure its working set in 8 MiB on an emulator first. Fall back to an older release, then to a monitor and light environment with NetBSD on the 138K only.
+- [x] Nano: measure a reduced NetBSD 11.1 in 8 MiB on an emulator. [Result](os/netbsd-8mib.md): it runs with swap but at the limit, and a full boot is estimated at 8 to 16 minutes.
+- [ ] Nano: measure an older, smaller release the same way, then choose between it, a cut-down 11.1, and a monitor with a light environment and NetBSD on the 138K only.
 - [ ] Verify the candidate's CPU, MMU and FPU support, required devices, boot protocol and licence from primary sources.
 - [ ] Where an emulator exists, boot the candidate there to obtain a reference before RTL work.
 

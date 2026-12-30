@@ -1,0 +1,37 @@
+# Size experiment for nano68k: what a dedicated 8 MB kernel could look like.
+include "arch/virt68k/conf/std.virt68k"
+makeoptions	COPTS="-Os -fno-reorder-blocks -fno-asynchronous-unwind-tables -fno-unwind-tables"
+options 	M68040
+options 	FPSP
+maxusers	2
+options 	NKMEMPAGES_MIN=256
+options 	BUFCACHE=5
+options 	NVNODE=160
+options 	NMBCLUSTERS=128
+options 	UBC_NWINS=32
+options 	PIPE_NODIRECT
+no options 	EXEC_AOUT
+no options 	COREDUMP
+no options 	PTRACE
+no options 	PTRACE_HOOKS
+no options 	SYSCTL_INCLUDE_DESCR
+no options 	MEMORY_DISK_DYNAMIC
+no options 	MEMORY_DISK_HOOKS
+no pseudo-device md
+file-system	FFS
+options 	FFS_NO_SNAPSHOT
+file-system	PTYFS
+file-system	KERNFS
+options 	INET
+config		netbsd	root on ? type ?
+pseudo-device	loop
+pseudo-device	pty
+pseudo-device	clockctl
+mainbus0 at root
+gfpic*		at mainbus? addr ?
+gftty*		at mainbus? addr ?
+gfrtc*		at mainbus? addr ?
+virtctrl*	at mainbus? addr ?
+virtio* 	at mainbus? addr ?
+ld*		at virtio?
+vioif*		at virtio?
