@@ -5,23 +5,25 @@ module mmu_control (
   output logic idle, lookup, start, fill, done, direct,
   output logic [2:0] status
 );
-  typedef enum logic [2:0] {IDLE, ROUTE, CHECK, WALK, RETRY} state_t;
+  typedef enum logic [1:0] {IDLE, CHECK, WALK, RETRY} state_t;
   state_t state;
   assign idle = state == IDLE;
-  assign direct = state == ROUTE && bypass;
-  assign lookup = (state == ROUTE && !bypass && supported) || state == RETRY;
-  assign start = state == CHECK && response && !allow && !violation;
+  // The translation cache is read while the request is accepted. In CHECK its
+  // answer is used unless the access bypasses translation or cannot be translated.
+  wire translate = !bypass && supported;
+  assign direct = state == CHECK && bypass;
+  assign lookup = (accept && !reset) || state == RETRY;
+  assign start = state == CHECK && translate && response && !allow && !violation;
   assign fill = state == WALK && walk_done && walk_status == 0;
 
   always_comb begin
     done = 0;
     status = 0;
     case (state)
-      ROUTE: begin
-        done = bypass || !supported;
-        if (!bypass && !supported) status = 4;
-      end
-      CHECK: begin
+      CHECK: if (!translate) begin
+        done = 1;
+        if (!bypass) status = 4;
+      end else begin
         done = response && (allow || violation);
         if (violation) status = 2;
       end
@@ -36,8 +38,8 @@ module mmu_control (
   always_ff @(posedge clk) begin
     if (reset || done) state <= IDLE;
     else case (state)
-      IDLE: if (accept) state <= ROUTE;
-      ROUTE, RETRY: state <= CHECK;
+      IDLE: if (accept) state <= CHECK;
+      RETRY: state <= CHECK;
       CHECK: if (start) state <= WALK;
       WALK: if (fill) state <= RETRY;
       default: state <= IDLE;

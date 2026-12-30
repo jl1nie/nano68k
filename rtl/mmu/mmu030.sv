@@ -56,8 +56,8 @@ module mmu030 (
     .walk_done, .walk_status, .idle, .lookup, .start, .fill, .done, .direct, .status);
   atc cache (
     .clk, .reset, .flush(cfg_flush || (flush && cfg_ready)), .fill, .lookup,
-    .wr(wr_q), .va(va_q), .fc(fc_q), .ppn, .wp, .modified, .ci(page_ci),
-    .response, .hit(), .allow, .violation, .update_m(),
+    .wr(accept ? wr : wr_q), .va(accept ? va : va_q), .fc(accept ? fc : fc_q),
+    .ppn, .wp, .modified, .ci(page_ci), .response, .hit(), .allow, .violation, .update_m(),
     .pa(cached_pa), .pa_ci(cached_ci));
   table_walker walker (
     .clk, .reset, .start, .wr(wr_q), .va(va_q), .root(crp[31:0]),

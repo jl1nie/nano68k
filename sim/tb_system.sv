@@ -3,6 +3,7 @@
 `timescale 1ns/1ps
 module tb_system;
   parameter int CLK_KHZ = 64800;
+  parameter bit CACHE = 1;
   logic mem_clk=0, cpu_clk=0, pix_clk=0; int ph=0;
   always #(500000.0/CLK_KHZ) begin
     mem_clk=~mem_clk;
@@ -12,7 +13,7 @@ module tb_system;
   logic cpu_reset=1, mem_reset=1, pix_reset=1, key_mode=1, key_depth2=1;
   wire [7:0] progress, gray; wire underrun, de, hsync, vsync;
   wire cke,cs_n,ras_n,cas_n,we_n; wire [3:0] dqm; wire [1:0] ba; wire [10:0] a; wire [31:0] dq_i,dq_o,dq_oe;
-  nano_system #(.CLK_KHZ(CLK_KHZ)) dut(.short_run(1'b1),.*);
+  nano_system #(.CLK_KHZ(CLK_KHZ),.CACHE(CACHE)) dut(.short_run(1'b1),.*);
   sdram_fast ram(.clk(mem_clk),.*);
 
   localparam int FB = 'h100000/4;
@@ -32,6 +33,8 @@ module tb_system;
     if (vsync) begin x=0; y=0; end
     was_de=de;
   end
+  // A register write may take effect only after every earlier memory write was granted.
+  always @(posedge cpu_clk) if (!cpu_reset && dut.local_done && dut.m_state==2'b11) $fatal(1,"register access passed a memory write");
   always @(progress) begin
     $display("%0t ns: progress %h",$time/1000,progress);
     if (progress[6] && !expect_fail) $fatal(1,"program failed at step %0d pc-side address %h",progress[5:0],dut.pa);
@@ -62,15 +65,16 @@ module tb_system;
       frame;
       wait(progress==8'h87);
     join
-    for (int i=0;i<3;i++) $display("CYCLES %0d kHz %s: loop %0.1f, store %0.1f, copy %0.1f",CLK_KHZ/4,
+    for (int i=0;i<3;i++) $display("CYCLES %0d kHz %s: loop %0.1f, store %0.1f, copy %0.1f, call %0.1f (cache %0d)",CLK_KHZ/4,
       i==0?"ROM, translated":i==1?"SDRAM, translated":"SDRAM, untranslated",
-      ram.mem['h8000/4+3*i]/256.0,ram.mem['h8000/4+3*i+1]/256.0,ram.mem['h8000/4+3*i+2]/256.0);
+      ram.mem['h8000/4+4*i]/256.0,ram.mem['h8000/4+4*i+1]/256.0,ram.mem['h8000/4+4*i+2]/256.0,
+      ram.mem['h8000/4+4*i+3]/256.0,CACHE);
     // A key change must redraw in the other depth, and the soak must notice bad memory.
     if ($test$plusargs("keys")) begin
       key_depth2=!key_depth2; wait(!dut.video[0]); frame;
       wait(progress==8'h87); expect_fail=1; ram.stuck=1; wait(progress==8'h47);
     end
-    $display("PASS system mode=%0d depth2=%0d at %0d kHz",key_mode,key_depth2,CLK_KHZ);
+    $display("PASS system mode=%0d depth2=%0d at %0d kHz, cache %0d",key_mode,key_depth2,CLK_KHZ,CACHE);
     $finish;
   end
   initial begin #250_000_000 $fatal(1,"timeout at progress %h, address %h",progress,dut.pa); end

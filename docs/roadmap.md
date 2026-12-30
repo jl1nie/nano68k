@@ -16,7 +16,7 @@ RAM profiles are test targets. Verify installed capacity and memory interface on
 
 ## Timing policy
 
-On the Nano the CPU runs at a nominal 20 MHz. SDRAM bring-up starts at 16.2 MHz with 64.8 MHz memory; the latest [prototype](memory/cpu-bus.md#results) has 15% margin at 20.25 MHz. Function comes before clock speed. The reference frequency is 20.25 MHz (27 MHz x 3/4). The CPU and MMU probe alone has about 11 ns of slack there on both devices; see [fit and timing](m0/fit.md). SDRAM and video use separate clock domains sized for their own bandwidth.
+On the Nano the CPU runs at a nominal 20 MHz. SDRAM bring-up starts at 16.2 MHz with 64.8 MHz memory; the latest [prototype](memory/cpu-bus.md#results) has 9.6% margin at 20.25 MHz, just short of the policy. Function comes before clock speed. The reference frequency is 20.25 MHz (27 MHz x 3/4). The CPU and MMU probe alone has about 11 ns of slack there on both devices; see [fit and timing](m0/fit.md). SDRAM and video use separate clock domains sized for their own bandwidth.
 
 From M1 every timing gate requires, post-route:
 
@@ -68,7 +68,7 @@ Gate: a recorded port decision with the list of devices and interfaces M1 must i
 - [x] Specify, simulate and route the [SDRAM controller and arbiter](memory/sdram.md).
 - [ ] Check its assumed device timing against the GW2AR data sheet.
 - [x] Connect the TG68K bus and run a [boot program](memory/cpu-bus.md) with translation in simulation.
-- [ ] Reduce the cycles spent per CPU transfer. A long copy runs at only 1.5 MB/s.
+- [x] Reduce the cycles spent per CPU transfer with a [cache](memory/cache.md): long copy from 1.5 to 4.0 MB/s in simulation.
 - [ ] On hardware, verify address/byte lanes, refresh, reset, CDC, random/burst transfers and all 8 MiB with hardware stress tests.
 - [ ] Differential test CPU and MMU, including fault frames, exception return, and multi-access instruction replay. 
 - [ ] Execute fault/restart, supervisor/user isolation and ATC invalidation hardware tests.

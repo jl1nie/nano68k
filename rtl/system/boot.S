@@ -250,7 +250,7 @@ show:   moveq   #5,%d4
         rts
 bars:   .long   0,0x55555555,0xaaaaaaaa,0xffffffff
 
-| 256 passes each: empty loop, long store, long copy. Cycle counts go to (a4)+.
+| 256 passes each: empty loop, long store, long copy, call saving four registers. Cycle counts go to (a4)+.
 loops:  move.w  #255,%d0
         move.l  8(%a5),%d1
 1:      dbra    %d0,1b
@@ -274,6 +274,18 @@ loops:  move.w  #255,%d0
         move.l  8(%a5),%d2
         sub.l   %d1,%d2
         move.l  %d2,(%a4)+
+        move.w  #255,%d0
+        move.l  8(%a5),%d1
+1:      bsr.s   2f
+        dbra    %d0,1b
+        move.l  8(%a5),%d2
+        sub.l   %d1,%d2
+        move.l  %d2,(%a4)+
+        rts
+2:      movem.l %d2-%d3/%a0-%a1,-(%sp)
+        move.l  20(%sp),%d2
+        add.l   %d0,%d2
+        movem.l (%sp)+,%d2-%d3/%a0-%a1
         rts
 loops_end:
 crp_on: .long   0x7fff0002,ROOT

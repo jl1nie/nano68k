@@ -1,7 +1,8 @@
 # TG68K to SDRAM
 
 rtl/memory/cpu_sdram.sv joins the 16-bit physical bus of the TG68K and MMU to the
-32-bit CPU port of the [SDRAM controller](sdram.md). rtl/system/nano_system.sv
+32-bit CPU port of the [SDRAM controller](sdram.md). Its master is the
+[cache](cache.md), which drives the bus from registers. rtl/system/nano_system.sv
 adds a boot ROM and a few registers so programs can run and draw.
 
 ## Bus contract
@@ -11,20 +12,17 @@ adds a boot ROM and a few registers so programs can run and draw.
 - A cycle with state other than 01 (idle) and sel high is an access. The CPU holds
   state, address, strobes and write data until the clock edge where done is high.
 - State, address and strobes settle within the first mem_clk period of a CPU cycle.
-  The MMU bridge drives them from registers for this reason. Write data may take
+  The cache drives everything from registers. The bridge would allow write data to take
   until the falling edge of cpu_clk, half a CPU cycle, and is captured there.
-- done lasts one CPU cycle. rdata is valid throughout that cycle.
+- done lasts one CPU cycle. rword is valid throughout that cycle.
 - Idle cycles must not be stalled: the enable is state==01 or done.
 - An access following directly after done is a new access.
 - Bytes are big-endian. uds_n selects the even address, bits 15:8.
 - A write is acknowledged once the controller grants it. Later reads by either port
   see it.
-- The last 32-bit word read is kept, and a read of its other half, or a repeat, is
-  answered from it. Any CPU write to that word discards it. No other master writes
-  memory; a DMA master would have to invalidate it.
+- A read returns the whole 32-bit word in rword.
 
-Best case, in CPU cycles including the acknowledging one: 3 for a read from SDRAM,
-2 for a buffered read, 2 for a write.
+Best case, in CPU cycles including the acknowledging one: 3 for a read, 2 for a write.
 
 ## Prototype system map
 
@@ -57,43 +55,32 @@ scripts/check-system.sh checks the first and third, scripts/check-audit.sh the s
 
 ## Results
 
-2026-12-30. Simulation at 64.8/16.2 and 81/20.25 MHz: all checks pass, five broken
+2026-12-30. Simulation at 64.8/16.2 and 81/20.25 MHz: all checks pass, three broken
 bridges are caught, and 24 restart runs with random wait states pass. The boot
 program draws through translation tables in SDRAM and takes one split-store and
 one fetch fault. Every pixel of a full frame matches memory with no underrun, and
 an injected stuck bit is reported. The system test shortens the memory sweep and
 the drawing, and uses a clock-level SDRAM model.
 
-CPU cycles per iteration of the measured loops, including the closing DBRA, with
-video on:
-
-| Code in | DBRA only | Long store | Long copy |
-|---|---:|---:|---:|
-| ROM, translated | 15.2 | 30.2 | 41.2 |
-| SDRAM, translated | 17.1 | 33.1 | 43.1 |
-| SDRAM, untranslated | 14.1 | 27.0 | 35.1 |
-
-A translated long copy at 16.2 MHz is therefore 1.5 MB/s. An 8 MHz 68000 needs 30
-clocks for the same loop by its instruction timing tables, so this system is only
-about 1.4 times as fast. SDRAM accounts for little of it: running from SDRAM
-instead of ROM costs 5 to 13%. Each 16-bit transfer spends several cycles in
-translation and hand-over, and there is no instruction cache.
+Measured loop times and the effect of the cache are in [cache.md](cache.md#results).
 
 Post-route estimate of nano_video, Gowin V1.9.11.03 Education, GW2AR-18C C8/I7:
 
 | | 64.8 / 16.2 MHz | 81 / 20.25 MHz |
 |---|---:|---:|
-| CPU Fmax, setup margin | 23.7 MHz, 46% | 23.3 MHz, 15% |
-| Memory clock Fmax | 114.1 MHz | 134.2 MHz |
-| Pixel clock Fmax (74.25 needed) | 131.1 MHz | 115.9 MHz |
-| CPU to memory clock setup slack | 3.6 of 15.4 ns | 2.5 of 12.3 ns |
-| Memory to CPU clock setup slack | 9.4 ns | 7.9 ns |
+| CPU Fmax, setup margin | 22.6 MHz, 40% | 22.2 MHz, **9.6%** |
+| Memory clock Fmax | 119.0 MHz | 121.4 MHz |
+| Pixel clock Fmax (74.25 needed) | 116.4 MHz | 104.0 MHz |
+| CPU to memory clock setup slack | 9.7 of 15.4 ns | 7.3 of 12.3 ns |
+| Memory to CPU clock setup slack | 10.3 ns | 8.1 ns |
 | Read data pins, setup / hold slack | 8.4 / 1.1 ns | 5.2 / 1.3 ns |
 | Command and write data pins, setup / hold slack | 8.1 / 2.1 ns | 5.2 / 1.9 ns |
-| Logic of 20,736 | 10,951 (53%) | 11,187 (54%) |
-| BSRAM of 46 | 4 | 4 |
+| Logic of 20,736 | 11,234 (54%) | 11,238 (54%) |
+| BSRAM of 46 | 9 | 9 |
 
-Both meet the 10% policy, but CPU Fmax moves by 1 to 3 MHz between similar builds,
+There are no violations. 16.2 MHz meets the 10% policy; 20.25 MHz narrowly misses
+it. The slowest path is inside the CPU, from a register read through the ALU back
+to the register file, not in the cache. CPU Fmax moves by 1 to 3 MHz between similar builds,
 so 20.25 MHz must be checked again after every change. The Gowin summary tables
 also leave out paths between clocks: two earlier builds reported zero violations
 while the CPU missed the bridge by 1.3 to 3.0 ns. The build script now reports
