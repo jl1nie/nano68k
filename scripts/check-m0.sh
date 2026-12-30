@@ -8,5 +8,5 @@ git -C "${1:?pass a Minimig-AGA_MiSTer clone}" archive "$rev" rtl/tg68k | tar -x
 cd "$tmp"
 g=${GHDL:-ghdl}
 "$g" --version
-"$g" -a --std=08 -fsynopsys rtl/tg68k/{TG68K_Pack,TG68K_ALU,TG68K_MMU030,TG68KdotC_Kernel}.vhd "$root/sim/tb_m0.vhd"
-"$g" --elab-run --std=08 -fsynopsys tb_m0 --ieee-asserts=disable-at-0 --assert-level=error
+"$g" -a --std=08 -fsynopsys rtl/tg68k/{TG68K_Pack,TG68K_ALU,TG68K_MMU030,TG68KdotC_Kernel}.vhd "$root/sim/${TB:-tb_m0}.vhd"
+"$g" --elab-run --std=08 -fsynopsys "${TB:-tb_m0}" --ieee-asserts=disable-at-0 --assert-level=error

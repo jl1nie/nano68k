@@ -11,8 +11,8 @@ The synthesizable SV bridge mirrors stable CRP, TT0/1 and TC changes
 while holding the kernel. Disable paired transfers. Transfer descriptor
 high word first, advancing only on p_ack. Hold the translated beat until
 ack. Assume no bus errors and exclusive memory. Halt on unsupported
-commands or translation errors. Reset both sides together.
-The FIFO shim is simulation-only. Global flush only. No PTEST or selective PFLUSH, FD, RMW, exception
+commands or unsupported translation errors. Reset both sides together.
+The FIFO shim is simulation-only. Global flush only. No PTEST or selective PFLUSH, FD, RMW, general exception
 delivery or restart support. Do not use this path for OS execution.
 
 GHDL 5.0.1 and Icarus 12.0 passed with descriptor read 2004 and writes
@@ -24,3 +24,4 @@ per cycle. It assumes stable logical signals during stall and a 62.5 ns
 test clock. This establishes functional evidence for the fixture only.
 Native mixed-language elaboration, physical timing and CPU wait states
 remain unverified. The bridge treats a held global flush as one request.
+See [restart](restart.md) for the additional data fault fixture.
