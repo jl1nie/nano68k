@@ -13,7 +13,7 @@ iverilog -g2012 -s tb_cpu_link -o link "$root"/rtl/mmu/*.sv "$root/sim/tb_cpu_li
 mkfifo cpu.tx cpu.rx
 timeout 15 vvp link >trace &
 pid=$!
-timeout 15 "$g" --elab-run --std=08 -fsynopsys "${TB:-tb_m0}" --ieee-asserts=disable-at-0 --assert-level=error
+timeout 15 "$g" --elab-run --std=08 -fsynopsys "${TB:-tb_m0}" --ieee-asserts=disable-at-0 --assert-level=error "${@:2}"
 wait "$pid"
 grep "descriptor 00002004" trace
 if [[ ${TB:-tb_m0} == tb_restart ]]; then

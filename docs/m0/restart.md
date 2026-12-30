@@ -12,7 +12,7 @@ with the pinned reference and the SV bridge.
     TB=tb_restart scripts/check-cpu.sh ../mini
 
 GHDL 5.0.1 and Icarus 12 passed both paths. The SV bridge holds fault
-and stall until f_ack for invalid/protected data accesses. The trace
+and stall until f_ack for invalid or protected data and fetch accesses. The trace
 requires a single acknowledgement at 1000. All 46 frame words must be
 written once. Checked SR 2700, PC 0108, format/vector B008, SSW 0125,
 fault address 1000 and pending word 3344. After handler repair and
@@ -22,4 +22,24 @@ write guard. The initial reference trace had X words at DE4 through DFE.
 Preserve unknown write data in the FIFO. Arithmetic warnings remain.
 This fixture checks selected fields against TG68K behavior. Motorola
 conformance, deferred fetch faults, nested faults, external bus errors
-and actual hardware remain open. Only the invalid data case was exercised.
+and actual hardware remain open. The original baseline exercised invalid data only.
+
+Additional gates: repeat the split store with a valid read-only leaf,
+then jump to unmapped 1000 and require a fetch fault, repair and
+execution of a marker instruction from physical 4000. Check that
+unknown frame words stay confined to the internal replay log.
+
+Run scripts/check-restart.sh ../mini for all six combinations. Both
+paths passed with Icarus 12 and GHDL 5.0.1. The protected descriptor
+401D maps the same destination as the repaired leaf. Fetch uses JMP
+to 1000, stacked PC 1000 and SSW 5066. Require a physical instruction
+fetch at 4000 after reading the frame and before the marker.
+
+The pinned kernel declares rp_log without initialization (lines 501–502)
+and serializes all 18 entries via fb_long (5235–5243). DE4–DFE hold
+entries 4–17. In a temporary reference build, initializing rp_log to
+A55A made every one of these 14 words A55A on the split store and the
+test still passed. Keep the upstream sources untouched. Reject unknown
+bits in all other frame words. This does not establish that stale log
+contents are harmless across contexts. Review replay bounds and frame
+exposure before OS testing. Speculative fetch cancellation remains open.

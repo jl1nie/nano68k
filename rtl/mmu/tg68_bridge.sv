@@ -72,7 +72,7 @@ module tg68_bridge (
         TRANSLATE: if (done) begin
           physical<=translated;
           if (status==0) state<=ISSUE;
-          else if ((status==1 || status==2) && ls[1]) state<=FAULT_WAIT;
+          else if ((status==1 || status==2) && ls!=1) state<=FAULT_WAIT;
           else state<=HALT;
         end
         ISSUE: if (ack) state<=IDLE;

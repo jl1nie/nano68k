@@ -9,4 +9,4 @@ cd "$tmp"
 g=${GHDL:-ghdl}
 "$g" --version
 "$g" -a --std=08 -fsynopsys rtl/tg68k/{TG68K_Pack,TG68K_ALU,TG68K_MMU030,TG68KdotC_Kernel}.vhd "$root/sim/${TB:-tb_m0}.vhd"
-"$g" --elab-run --std=08 -fsynopsys "${TB:-tb_m0}" --ieee-asserts=disable-at-0 --assert-level=error
+"$g" --elab-run --std=08 -fsynopsys "${TB:-tb_m0}" --ieee-asserts=disable-at-0 --assert-level=error "${@:2}"
