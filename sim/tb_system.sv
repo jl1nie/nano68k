@@ -10,7 +10,9 @@ module tb_system;
     if (mem_clk) begin if (ph==0) cpu_clk=1; if (ph==2) cpu_clk=0; ph=(ph+1)%4; end
   end
   always #6.734 pix_clk=~pix_clk;
-  logic cpu_reset=1, mem_reset=1, pix_reset=1, key_mode=1, key_depth2=1;
+  logic locked=0, uart_rx=1; wire cpu_reset, mem_reset, pix_reset, reset_request, uart_tx;
+  nano_reset resets(.*,.cpu_lock(locked),.vid_lock(locked),.request(reset_request));
+  logic key_mode=1, key_depth2=1;
   wire [7:0] progress, gray; wire underrun, halted, de, hsync, vsync;
   wire cke,cs_n,ras_n,cas_n,we_n; wire [3:0] dqm; wire [1:0] ba; wire [10:0] a; wire [31:0] dq_i,dq_o,dq_oe;
   nano_system #(.CLK_KHZ(CLK_KHZ),.CACHE(CACHE)) dut(.short_run(1'b1),.*);
@@ -39,6 +41,17 @@ module tb_system;
     $display("%0t ns: progress %h",$time/1000,progress);
     if (progress[6] && !expect_fail) $fatal(1,"program failed at step %0d pc-side address %h",progress[5:0],dut.pa);
   end
+  // Terminal at a true 115200 baud.
+  localparam real BIT=1.0e9/115200; string text=""; logic [7:0] line;
+  always @(negedge uart_tx) if (locked && !cpu_reset) begin
+    #(BIT*1.5); for (int i=0;i<8;i++) begin line[i]=uart_tx; #BIT; end
+    if (!uart_tx) $fatal(1,"serial framing");
+    text={text,string'(line)};
+  end
+  task key(input [7:0] b);
+    uart_rx=0; #BIT; for (int i=0;i<8;i++) begin uart_rx=b[i]; #BIT; end uart_rx=1; #BIT;
+  endtask
+  always @(posedge cpu_clk) if (dut.device_reset) begin @(negedge cpu_clk); if (dut.vctl!=0) $fatal(1,"RESET left the display on"); end
   task size;
     px=key_mode?400:0; py=key_mode?124:0; pw=key_mode?1120:1280; ph_=key_mode?832:720;
   endtask
@@ -60,7 +73,7 @@ module tb_system;
   initial begin
     void'($value$plusargs("mode=%b",key_mode)); void'($value$plusargs("depth2=%b",key_depth2));
     size; #1; for (int i=0;i<2097152;i++) ram.mem[i]=$urandom;
-    repeat(8) @(posedge mem_clk); #1 mem_reset=0; @(posedge cpu_clk) #1 cpu_reset=0; @(posedge pix_clk) #1 pix_reset=0;
+    repeat(8) @(posedge mem_clk); #1 locked=1;
     fork
       frame;
       wait(progress==8'h87);
@@ -69,6 +82,12 @@ module tb_system;
       i==0?"ROM, translated":i==1?"SDRAM, translated":"SDRAM, untranslated",
       ram.mem['h8000/4+4*i]/256.0,ram.mem['h8000/4+4*i+1]/256.0,ram.mem['h8000/4+4*i+2]/256.0,
       ram.mem['h8000/4+4*i+3]/256.0,CACHE);
+    wait(text.len()==9); if (text!="nano68k\r\n") $fatal(1,"serial text %s",text);
+    if ($test$plusargs("keys")) begin       // echo, then restart from the terminal
+      key("x"); wait(text.len()==10); if (text[9]!="x") $fatal(1,"echo");
+      key(8'h12); wait(cpu_reset); wait(progress==1); wait(progress==8'h87); wait(text.len()==20);
+      if (text.substr(11,19)!="nano68k\r\n") $fatal(1,"text after restart %s",text);
+    end
     // A key change must redraw in the other depth, and the soak must notice bad memory.
     if ($test$plusargs("keys")) begin
       key_depth2=!key_depth2; wait(!dut.vctl[0]); frame;

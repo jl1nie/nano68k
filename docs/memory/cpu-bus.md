@@ -68,7 +68,7 @@ Post-route estimate of nano_video, Gowin V1.9.11.03 Education, GW2AR-18C C8/I7:
 | BSRAM of 46 | 9 | 9 |
 
 These are the numbers before the MMU additions; newer ones are in the [specification](../system/nano.md#results).
-There are no violations. 16.2 MHz meets the 10% policy; 20.25 MHz narrowly misses
+There are no setup or hold violations; for reset release see [the Nano results](../system/nano.md#results). 16.2 MHz meets the 10% policy; 20.25 MHz narrowly misses
 it. The slowest path is inside the CPU, from a register read through the ALU back
 to the register file, not in the cache. CPU Fmax moves by 1 to 3 MHz between similar builds,
 so 20.25 MHz must be checked again after every change. The Gowin summary tables

@@ -70,7 +70,7 @@ Gate: a recorded port decision with the list of devices and interfaces M1 must i
 
 - [x] Define memory map, timer, IRQ, boot ROM, UART and SD card before coding: [Nano hardware specification](system/nano.md).
 - [x] Step 1: [MMU additions and bus errors](system/nano.md#results), in simulation and routed.
-- [ ] Step 2: interrupts, timer and UART.
+- [x] Step 2: interrupts, timer and UART, in simulation and routed.
 - [ ] Step 3: SD card and boot ROM.
 - [ ] Step 4: nano68k kernel.
 - [x] Specify, simulate and route the [SDRAM controller and arbiter](memory/sdram.md).

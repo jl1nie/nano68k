@@ -66,7 +66,8 @@ module tg68_bridge (
   assign strobes = req ? 2'b00 : issue ? lanes_q : 2'b11;
 
   // synthesis translate_off
-  always @(posedge clk) if (!reset && issue && {ls,lanes}!=={ls_q,lanes_q})
+  logic was_reset = 0;                     // before it, registers hold anything
+  always @(posedge clk) if (reset) was_reset <= 1; else if (was_reset && issue && {ls,lanes}!=={ls_q,lanes_q})
     $fatal(1,"CPU changed an issued access: %b to %b",{ls_q,lanes_q},{ls,lanes});
   // synthesis translate_on
 

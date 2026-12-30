@@ -2,9 +2,9 @@
 
 What software sees on the Nano 20K: the common basis for the RTL and the NetBSD
 1.6.2 port. **Status 2026-12-30:** the memory map, bus errors, MMU additions, system and
-video registers and the cycle counter exist and pass in simulation ([step 1](#results)).
-Interrupts, the rest of the timer, serial port, SD card, RESET instruction and the 8 KiB boot
-ROM do not exist yet; their addresses give bus errors or read zero.
+video registers, interrupts, timer, serial port and RESET instruction exist and pass in
+simulation ([steps 1 and 2](#results)). The SD card and the 8 KiB boot ROM do not exist yet;
+the card's addresses give bus errors.
 Pins and clock rates are listed separately [below](#board-values-nano-20k).
 
 ## Machine
@@ -47,7 +47,7 @@ ROM are ignored.
 ## Interrupts
 
 Autovectored and level-sensitive: a request stays until the device condition is
-cleared. All enables are off after reset.
+cleared. All enables are off after reset. The acknowledge makes no bus cycle.
 
 | Level | Source | NetBSD 1.6.2 level |
 |---:|---|---|
@@ -131,7 +131,7 @@ whole 512-byte blocks with CRC16 and interrupts once per block. No DMA.
 Modes and pixel format are in [scanout.md](../video/scanout.md).
 
 The RESET instruction returns timer, serial port, SD and video to their reset state. It
-does not touch RAM, the MMU or the ROM overlay.
+does not touch RAM, the MMU, the ROM overlay or the free-running cycle count.
 
 ## MMU and exceptions
 
@@ -228,7 +228,7 @@ examples. They have not been checked against the schematic or a board.
 **Size.** Before step 1 the design used 11,234 of 20,736 logic units; the 85% ceiling leaves
 about 6,400. The [M0 plan](../m0/report.md#nano-headroom) allots 1,000 to the MMU
 additions, 800 to ROM, serial port, timer and interrupts and 700 to storage: about
-13,700 or 66%. These are allocations, not measurements; step 1 took about 230 to 380. The buffer and larger ROM need
+13,700 or 66%. These are allocations, not measurements; step 1 took about 230 to 380 and step 2 about 280 to 380. The buffer and larger ROM need
 about 4 of the 37 free BSRAM.
 
 ## Acceptance
@@ -274,23 +274,44 @@ build that meets the [timing policy](../roadmap.md#timing-policy).
 - The boot program runs on the new map with separate supervisor root, TT0 and bus errors, at
   both clock settings. The earlier restart, audit, cache and bridge suites still pass.
 
-Post-route estimate of nano_video, Gowin V1.9.11.03 Education, GW2AR-18C C8/I7:
+**Step 2, 2026-12-30, simulation:** all its checks pass.
+
+- Every level from 1 to 6 is tried against every mask, and STOP sleeps through a masked
+  request. Then a user program crosses pages with read-modify-write, MOVEM, CAS, bit
+  field and stack accesses and device reads. Meanwhile handlers on six levels take
+  its pages away or write-protect them at random moments, and one handler faults itself. Every
+  write, device read and interrupt must happen exactly once: six random runs, about
+  400,000 clocks each. Not covered: level 7 and the M bit's second frame, which 1.6.2 does not use.
+- This found a defect: TG68K acknowledged an interrupt with a bus cycle at FFFFFFFx, which our
+  MMU answered with a bus error. The build copy now makes no bus cycle there.
+- Timer and serial port pass their own bench. The boot program uses both through interrupts, checks
+  RESET, prints a banner, echoes input and restarts the machine on Ctrl-R, at both clocks.
+- All 14 deliberate defects are caught: 3 in restart under interrupts, 9 in the devices,
+  2 in priority and RESET.
+
+Post-route estimate of nano_video after step 2, Gowin V1.9.11.03 Education, GW2AR-18C C8/I7:
 
 | | 64.8 / 16.2 MHz | 81 / 20.25 MHz |
 |---|---:|---:|
-| CPU Fmax, setup margin | 20.8 MHz, 22% | 25.4 MHz, 20% |
-| Memory clock Fmax | 119.0 MHz | 138.8 MHz |
-| Pixel clock Fmax (74.25 needed) | 119.2 MHz | 116.4 MHz |
-| Worst setup slack between CPU and memory clocks | 9.6 ns | 6.3 ns |
+| CPU Fmax, setup margin | 22.2 MHz, 27% | 22.9 MHz, 11.6% |
+| The same after step 1 | 20.8 MHz, 22% | 25.4 MHz, 20% |
+| Memory clock Fmax | 129.2 MHz | 139.7 MHz |
+| Pixel clock Fmax (74.25 needed) | 123.0 MHz | 121.1 MHz |
+| Worst setup slack between CPU and memory clocks | 10.2 ns | 6.0 ns |
 | Read data pins, setup / hold slack | 8.4 / 1.1 ns | 5.2 / 1.3 ns |
-| Logic of 20,736 | 11,611 (56%) | 11,467 (55%) |
+| Logic of 20,736 | 11,887 (57%) | 11,848 (57%) |
 | BSRAM of 46 | 9 | 9 |
 
-Both meet the timing policy. CPU Fmax moves by several MHz between similar builds, so
-20.25 MHz needs checking again after every step. Nothing has run on hardware.
+Setup and hold paths meet the timing policy, 20.25 MHz only just. The tool also counts four
+violated endpoints in every build since step 1 at least, which earlier notes missed: the release of
+the HDMI serializers' reset against the 371 MHz clock, 3.1 ns late in the worst case. CPU Fmax moves by several MHz between
+similar builds: an earlier form of the acknowledge fix, one gate in the MMU bridge, gave
+21.9 MHz and missed the policy. 20.25 MHz needs checking again after every step. Nothing has
+run on hardware.
 
     scripts/check-fault.sh ../mini [locore.s of the 1.6.2 luna68k port]
     scripts/check-system.sh ../mini
+    scripts/check-devices.sh
 
 ## Open
 
@@ -298,5 +319,8 @@ Both meet the timing policy. CPU Fmax moves by several MHz between similar build
   console is the serial port and the display is output only. Level 4 is reserved.
 - **Network** for remote X11: SLIP over the serial port works without new hardware but at
   about 11 KB/s. A faster link is undecided.
-- TG68K's interrupt entry and its frame contents have not been tested with this MMU.
+- **HDMI reset release** misses its recovery time (see [Results](#results)). The lanes might
+  start out of step with each other; to be solved before the display is trusted on a board.
+- **X server.** 1.6.2's own X sources contain KDrive (TinyX) of 2001. Its framebuffer driver
+  is for Linux and would have to be written for NetBSD. Not built or tried yet.
 - Whether stale replay-log words in a frame can expose one process's data to another.

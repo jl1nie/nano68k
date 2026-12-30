@@ -3,7 +3,8 @@
 module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
   input logic cpu_clk, mem_clk, pix_clk, cpu_reset, mem_reset, pix_reset,
   input logic key_mode, key_depth2, short_run,
-  output logic [7:0] progress, output logic underrun, halted,
+  output logic [7:0] progress, output logic underrun, halted, reset_request,
+  input logic uart_rx, output logic uart_tx,
   output logic cke, cs_n, ras_n, cas_n, we_n, output logic [3:0] dqm, output logic [1:0] ba,
   output logic [10:0] a, input logic [31:0] dq_i, output logic [31:0] dq_o, dq_oe,
   output logic de, hsync, vsync, output logic [7:0] gray
@@ -13,9 +14,14 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
   wire ram_done, drained; logic local_done, from_rom, bus_error;
   wire [15:0] rom_q; logic [15:0] reg_q;
   wire [15:0] rdata = ram_done ? ram_q : from_rom ? rom_q : reg_q;
+  wire n_reset_out, timer_irq, serial_irq; logic device_reset;
+  // Level 6 serial, 5 timer. Registered here, so that the CPU sees one level per clock.
+  logic [2:0] ipl;
+  always_ff @(posedge cpu_clk) ipl <= device_reset ? 3'd7 : serial_irq ? ~3'd6 : timer_irq ? ~3'd5 : 3'd7;
+  always_ff @(posedge cpu_clk) device_reset <= cpu_reset || !n_reset_out;   // RESET instruction
   TG68KdotC_Kernel cpu(
     .clk(cpu_clk), .nReset(!cpu_reset), .clkena_in(state == 2'b01 || ram_done || local_done),
-    .data_in(rdata), .IPL(3'b111), .IPL_autovector(1'b1), .berr(bus_error && local_done), .halted,
+    .data_in(rdata), .IPL(ipl), .IPL_autovector(1'b1), .berr(bus_error && local_done), .halted, .nResetOut(n_reset_out),
     .CPU(2'b11), .CPU030(1'b1), .EC030(1'b0), .s21_en(1'b0), .long_ack(1'b0), .data_in_hi(16'b0),
     .addr_out(pa), .data_write(wdata), .busstate(state), .nWr(), .nUDS(uds_n), .nLDS(lds_n));
 
@@ -26,26 +32,34 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
   wire low = pa[31:23] == 0;
   wire ram = (low && !(overlay && !write)) || pa[31:23] == 9'h088;    // 44000000: RAM again
   wire regs = pa[31:19] == 13'h0800 && pa[15:12] == 0;                 // blocks at 4000x000
-  wire sys = regs && pa[18:16] == 0, timer = regs && pa[18:16] == 1, video = regs && pa[18:16] == 4;
+  wire sys = regs && pa[18:16] == 0, timer = regs && pa[18:16] == 1, serial = regs && pa[18:16] == 2,
+       video = regs && pa[18:16] == 4;
   wire top = pa[31:24] == 8'h41;
   wire local_go = access && !ram && !local_done && drained;
   wire rom = low || (top && pa[23:13] == 0);
   localparam logic [31:0] HZ = CLK_KHZ * 250;   // CPU clock is a quarter of the memory clock
-  logic [31:0] cycles; logic [15:0] low_q;
+  wire device_go = local_go && pa[11:4] == 0 && !(write && (uds_n || lds_n));
+  wire [15:0] timer_q, serial_q;
+  timer #(.HZ(HZ)) tick(.clk(cpu_clk), .reset(device_reset), .go(device_go && timer), .we(write),
+    .a(pa[3:1]), .d(wdata), .q(timer_q), .irq(timer_irq));
+  uart #(.DIVISOR(16'((HZ + 57600) / 115200))) port(.clk(cpu_clk), .reset(device_reset),
+    .go(device_go && serial), .we(write), .a(pa[3:1]), .d(wdata), .q(serial_q), .irq(serial_irq),
+    .rxd(uart_rx), .txd(uart_tx));
   logic [2:0] vctl; logic [15:0] base;
   logic [1:0] mode_s, depth_s, under_s;
   boot_rom boot(.clk(cpu_clk), .a(pa[10:1]), .q(rom_q));
   always_ff @(posedge cpu_clk) begin
-    cycles <= cycles + 1'b1;
+    reset_request <= 0;
     mode_s <= {mode_s[0], key_mode}; depth_s <= {depth_s[0], key_depth2}; under_s <= {under_s[0], underrun};
     local_done <= local_go;
-    bus_error <= !(rom || sys || timer || video) || (regs && write && (uds_n || lds_n));
+    bus_error <= !(rom || sys || timer || serial || video) || (regs && write && (uds_n || lds_n));
     from_rom <= rom;
     reg_q <= 0;
     if (local_go) begin
       if (top) overlay <= 0;
       // Registers take whole words only. ROM ignores writes.
       if (sys && write && !uds_n && !lds_n && pa[11:0] == 'h006) progress <= wdata[7:0];
+      if (sys && write && !uds_n && !lds_n && pa[11:0] == 'h008) reset_request <= wdata == 16'h5253;
       if (video && write && !uds_n && !lds_n) case (pa[11:0])
         'h000: vctl <= wdata[2:0];
         'h002: base <= wdata;
@@ -53,18 +67,18 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
       endcase
       if (!write) case (pa[11:0])
         'h000: if (sys) reg_q <= 16'h4e32;
-               else if (timer) begin reg_q <= cycles[31:16]; low_q <= cycles[15:0]; end
-        'h002: if (sys) reg_q <= 1; else if (timer) reg_q <= low_q;
-        'h004: if (video) reg_q <= {15'b0, under_s[1]}; else if (timer) reg_q <= HZ[31:16];
-        'h006: if (sys) reg_q <= {8'b0, progress}; else if (timer) reg_q <= HZ[15:0];
+        'h002: if (sys) reg_q <= 1;
+        'h004: if (sys) reg_q <= {9'b0, serial_irq, timer_irq, 5'b0}; else if (video) reg_q <= {15'b0, under_s[1]};
+        'h006: if (sys) reg_q <= {8'b0, progress};
         'h00a: if (sys) reg_q <= 8;
         'h00c: if (sys) reg_q <= {short_run, 13'b0, depth_s[1], mode_s[1]};
         default: ;
       endcase
+      if (device_go && !write && timer) reg_q <= timer_q;
+      if (device_go && !write && serial) reg_q <= serial_q;
     end
-    if (cpu_reset) begin
-      overlay <= 1; local_done <= 0; vctl <= 0; base <= 0; progress <= 0; cycles <= 0;
-    end
+    if (device_reset) begin vctl <= 0; base <= 0; end
+    if (cpu_reset) begin overlay <= 1; local_done <= 0; progress <= 0; reset_request <= 0; end
   end
 
   // ---- memory and display ----

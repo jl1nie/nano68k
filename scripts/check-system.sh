@@ -36,21 +36,26 @@ scripts/prepare-tg68.sh "$mini" "$tmp/build"
 ( cd "$tmp/build/rtl/tg68k"
   ghdl -a --std=08 -fsynopsys TG68K_Pack.vhd TG68K_ALU.vhd entity.vhd "$root/rtl/mmu/tg68_native.vhd" TG68KdotC_Kernel.vhd
   ghdl synth --std=08 -fsynopsys --latches --out=verilog TG68KdotC_Kernel >"$tmp/kernel.v" ) 2>"$tmp/ghdl.log" || { cat "$tmp/ghdl.log" >&2; exit 1; }
-build() { # KHZ CACHE [SYSTEM]
-  verilator --binary --timing -j 4 -Wno-fatal -Wno-lint -Wno-style --top-module tb_system "-GCLK_KHZ=$1" "-GCACHE=$2" --Mdir "$tmp/v$1$2${3:+x}" \
-  "$tmp/kernel.v" rtl/mmu/*.sv rtl/system/boot_rom.sv "${3:-rtl/system/nano_system.sv}" rtl/memory/*.sv rtl/video/scanout.sv sim/sdram_fast.sv sim/tb_system.sv \
-  >"$tmp/build$1$2${3:+x}.log" 2>&1 || { grep -A4 Error "$tmp/build$1$2${3:+x}.log" >&2; return 1; }; }
+build() { # KHZ CACHE [SYSTEM NAME]
+  verilator --binary --timing -j 4 -Wno-fatal -Wno-lint -Wno-style --top-module tb_system "-GCLK_KHZ=$1" "-GCACHE=$2" --Mdir "$tmp/v$1$2${4:-}" \
+  "$tmp/kernel.v" rtl/mmu/*.sv rtl/system/{boot_rom,timer,uart,nano_reset}.sv "${3:-rtl/system/nano_system.sv}" rtl/memory/*.sv rtl/video/scanout.sv sim/sdram_fast.sv sim/tb_system.sv \
+  >"$tmp/build$1$2${4:-}.log" 2>&1 || { grep -A4 Error "$tmp/build$1$2${4:-}.log" >&2; return 1; }; }
 builds=(); for c in "64800 1" "81000 1" "64800 0"; do build $c & builds+=($!); done
-sed 's/ \&\& drained;/;/' rtl/system/nano_system.sv >"$tmp/order.sv"
-if cmp -s "$tmp/order.sv" rtl/system/nano_system.sv; then echo "Control bad_order did not apply" >&2; exit 1; fi
-build 64800 1 "$tmp/order.sv" & builds+=($!)
+wrong() { # NAME SED
+  sed "$2" rtl/system/nano_system.sv >"$tmp/$1.sv"
+  if cmp -s "$tmp/$1.sv" rtl/system/nano_system.sv; then echo "Control $1 did not apply" >&2; exit 1; fi
+  build 64800 1 "$tmp/$1.sv" "$1" & builds+=($!)
+}
+wrong bad_order 's/ \&\& drained;/;/'
+wrong bad_priority "s/serial_irq ? ~3'd6 : timer_irq ? ~3'd5/timer_irq ? ~3'd5 : serial_irq ? ~3'd6/"
+wrong bad_reset 's/cpu_reset || !n_reset_out/cpu_reset/'
 for b in "${builds[@]}"; do wait "$b"; done
 start good_sys64a "$tmp/v648001/Vtb_system" +mode=1 +depth2=1 +keys
 start good_sys64b "$tmp/v648001/Vtb_system" +mode=0 +depth2=1
 start good_sys81a "$tmp/v810001/Vtb_system" +mode=1 +depth2=0
 start good_sys81b "$tmp/v810001/Vtb_system" +mode=0 +depth2=0 +keys
 start good_sys64n "$tmp/v648000/Vtb_system" +mode=1 +depth2=1
-start bad_order "$tmp/v648001x/Vtb_system" +mode=1 +depth2=1
+for n in bad_order bad_priority bad_reset; do start $n "$tmp/v648001$n/Vtb_system" +mode=1 +depth2=1; done
 bad=0
 for i in "${!pids[@]}"; do
   n=${names[$i]}; ok=0; wait "${pids[$i]}" && ok=1

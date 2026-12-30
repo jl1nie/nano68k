@@ -5,6 +5,9 @@
         .equ PROG,6                     | from a5 = SYS
         .equ KEYS,12
         .equ CYCLES,0x40010000
+        .equ TIMER,0x40010000
+        .equ SERIAL,0x40020000
+        .equ COUNTS,0x3010
         .equ VIDEO,0x40040000
         .equ WINDOW,0x44000000          | RAM again, untranslated for the kernel
         .equ ROOT,0x10000
@@ -131,6 +134,51 @@ pass:   suba.l  %a0,%a0
         cmpi.w  #4,PROG(%a5)
         bne     fail
 
+        moveq   #8,%d4                  | 8: timer, serial port, interrupts, RESET
+        move.w  %d4,PROG(%a5)
+        lea     tick(%pc),%a0
+        move.l  %a0,0x74
+        lea     room(%pc),%a0
+        move.l  %a0,0x78
+        lea     TIMER,%a2
+        lea     SERIAL,%a3
+        lea     COUNTS,%a1              | ticks, serial interrupts
+        clr.l   (%a1)
+        move.l  #3000,8(%a2)
+        move.w  #1,14(%a2)
+        move.w  #2,4(%a3)               | the send FIFO has room
+1:      btst    #0,13(%a2)
+        beq.s   1b
+        cmpi.w  #0x60,4(%a5)            | both are waiting
+        bne     fail
+        move.w  #0x2500,%sr             | lets only the serial port in
+        nop
+        cmpi.l  #1,(%a1)
+        bne     fail
+1:      move.w  #0x2700,%sr
+        cmpi.w  #4,(%a1)
+        beq.s   1f
+        stop    #0x2000
+        bra.s   1b
+1:      btst    #1,13(%a2)              | none was missed
+        bne     fail
+        move.w  #1,4(%a3)
+        reset
+        tst.l   8(%a2)
+        bne     fail
+        tst.w   14(%a2)
+        bne     fail
+        tst.w   4(%a3)
+        bne     fail
+        lea     fail(%pc),%a0           | RAM is still at 0
+        cmpa.l  0,%a0
+        bne     fail
+        lea     hello(%pc),%a0
+1:      move.b  (%a0)+,%d0
+        beq.s   1f
+        move.w  %d0,(%a3)
+        bra.s   1b
+1:
         bsr     show
         moveq   #6,%d4                  | 6: measured loops
         move.w  %d4,PROG(%a5)
@@ -168,6 +216,15 @@ soak:   movea.l %a3,%a0
         bne.s   1f
         movea.l #0x400000,%a3
         not.l   %d5
+1:      btst    #0,SERIAL+3             | echo; Ctrl-R restarts the machine
+        beq.s   1f
+        move.w  SERIAL,%d0
+        move.w  %d0,SERIAL
+        cmpi.w  #18,%d0
+        bne.s   1f
+2:      btst    #2,SERIAL+3
+        beq.s   2b
+        move.w  #0x5253,8(%a5)
 1:      move.w  KEYS(%a5),%d0
         eor.w   %d7,%d0
         andi.w  #3,%d0
@@ -175,7 +232,7 @@ soak:   movea.l %a3,%a0
         move.w  KEYS(%a5),%d7
         bsr     show
         moveq   #7,%d4
-        bra.s   soak
+        bra     soak
 
 | Pattern (swapped address xor d5) + address, from a0 up to d6. Returns through a6.
 fill:   move.l  %a0,%d0
@@ -268,6 +325,14 @@ show:   moveq   #5,%d4
         addq.w  #1,%d0
         move.w  %d0,(%a1)
         rts
+tick:   addq.w  #1,(%a1)
+        move.w  #1,12(%a2)
+        rte
+room:   addq.w  #1,2(%a1)
+        clr.w   4(%a3)
+        rte
+hello:  .asciz  "nano68k\r\n"
+        .balign 2
 bars:   .long   0,0x55555555,0xaaaaaaaa,0xffffffff
 
 | 256 passes each: empty loop, long store, long copy, call saving four registers. Cycle counts go to (a4)+.

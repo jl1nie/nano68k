@@ -31,3 +31,5 @@ edit $k "/^[[:space:]]*mmu_busy <= clk_hold;/i\\
 	                     (opcode(15 downto 6)=\"0100101011\" OR (opcode(15 downto 11)=\"00001\" AND opcode(10 downto 9)/=\"00\" AND\\
 	                      opcode(8 downto 6)=\"011\")) ELSE '0';"
 edit $k "s/^\([[:space:]]*\)f_ssw(6) <= NOT state(0);/&\n\1f_ssw(7) <= rmw_read;/"
+# Interrupts are autovectored, so their acknowledge needs no bus cycle. The MMU would translate it.
+edit $k "/interrupt='1' AND trap_interrupt='1'THEN/,/END IF/s/setstate <= \"10\"/setstate <= \"01\"/"
