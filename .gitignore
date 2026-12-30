@@ -1,0 +1,11 @@
+/build/
+/impl/
+/out/
+/target/
+*.vcd
+*.fst
+*.log
+*.fs
+*.bit
+*.rbf
+*.img

@@ -1,0 +1,97 @@
+# Roadmap and acceptance criteria
+
+Status: proposed. Frequencies are operating CPU clock targets; RAM values are accessible physical RAM for the test profile, not a guarantee of a working OS.
+
+| Milestone | Platform | CPU target | RAM profile | Result |
+|---|---|---:|---:|---|
+| M0 | Nano 20K | 16 MHz | on-chip test memory | CPU/MMU feasibility |
+| M1 | Nano 20K | 25 MHz | 8 MiB | CPU/MMU and new SDRAM subsystem |
+| M2 | Nano 20K | 32 MHz | 8 MiB | Minimal NetBSD and remote X11 |
+| M3 | Primer 20K Dock | 32 MHz | 16/32 MiB | DDR3, stable NetBSD |
+| M4 | Primer 20K Dock | 40 MHz | 32/64 MiB | Native TinyX, on-target ku |
+| M5 | Primer 20K Dock | 50 MHz | 128 MiB | Standalone TurboKu IDE and self-hosting |
+| M6 | Primer 20K Dock | 64 MHz | 128 MiB | Optional tuning/stretch |
+
+The Primer's physical RAM is 128 MiB throughout; the smaller profiles intentionally restrict accessible RAM for measurements. If an 8 MiB kernel cannot boot after reasonable footprint tuning, move M2 to Primer without weakening the MMU or delaying the project. Do not treat M6 as a release blocker.
+
+## M0 — CPU/MMU feasibility
+
+- [ ] Pin the exact upstream MiSTer core commit and licensing/provenance.
+- [ ] Identify VHDL files, dependencies, generics, memory and interface contracts.
+- [ ] Build a minimal 68030-mode wrapper with observable CPU and fault paths; avoid optimized-away logic.
+- [ ] Run Gowin Education synthesis and place/route for GW2AR-LV18QN88C8/I7.
+- [ ] Record tool version, configuration, warning list, LUT/FF/BSRAM/DSP/PLL/I/O, timing and critical paths.
+- [ ] Produce a repeatable script, simulation smoke test and go/no-go report. Measure clock sweep; do not claim timing based on synthesis only.
+- [ ] Decide whether enough capacity remains for memory, I/O and video. If not, evaluate compatibility-preserving optimization or revised hardware scope.
+
+Gate: minimal configuration runs a CPU/MMU smoke test and meets 16 MHz post-route timing with a credible resource path to the complete system.
+
+## M1 — Verified CPU/MMU and SDRAM on Nano
+
+- [ ] Define CPU/physical memory bus, timer, IRQ, boot ROM and UART specs before coding.
+- [ ] Design new SDRAM controller and arbiter. Verify address/byte lanes, refresh, reset, CDC, random/burst transfers and all 8 MiB with hardware stress tests.
+- [ ] Differential test CPU and MMU, including fault frames, exception return, and multi-access instruction replay. 
+- [ ] Execute fault/restart, supervisor/user isolation and ATC invalidation hardware tests.
+- [ ] Close timing at 25 MHz and measure latency/throughput.
+
+Gate: reproducible, fault-correct, deterministic system with full 8 MiB and stable serial test access.
+
+## M2 — NetBSD and remote X11
+
+- [ ] Select NetBSD version/port strategy; define machine-dependent interfaces, boot and storage.
+- [ ] Boot kernel, mount root, run shell, fork/exec/wait, mmap, memory protection and swap stress.
+- [ ] Verify m68k ABI with known programs, including integer and floating-point behavior.
+- [ ] Run xterm and simple X11 applications on a host X server, verifying big-endian protocol and transport.
+- [ ] Target 32 MHz; record working set and timing. If RAM is insufficient, move to M3 and revisit the 8 MiB profile later.
+
+Gate: successful userland execution and remote X11; no requirement to force a modern full NetBSD distribution into 8 MiB.
+
+## M3 — Primer and DDR3
+
+- [ ] Implement a board-specific memory PHY/controller and interconnect adapter.
+- [ ] Qualify initialization, read/write calibration, refresh, clock crossing, temperature/time stability and full 128 MiB addressability.
+- [ ] Boot/test with 16, 32, 64 and full 128 MiB accessible RAM profiles.
+- [ ] Measure bandwidth/latency; close timing at 32 MHz before tuning CPU frequency.
+
+Gate: stable NetBSD, with measured memory scaling and documented performance.
+
+## M4 — Native graphics and compiler
+
+- [ ] Implement 720p video DMA, indexed palette, line buffers and framebuffer mapping; prove no display underrun with CPU stress.
+- [ ] Validate wsdisplay + TinyX with an 8 bpp framebuffer and existing X11 applications.
+- [ ] Add input, keyboard and mouse; the final desktop must not require a host.
+- [ ] Port ku backend and NetBSD ABI/ELF target; run common language conformance and differential tests against the host compiler.
+- [ ] Bootstrap and run ku on the target; validate deterministic self-hosting (compare normalized build artifacts if timestamps or paths differ).
+- [ ] Close timing at 40 MHz; measure desktop and compiler workloads in the 16/32/64 MiB profiles.
+
+Gate: local X desktop and native compiler successfully build and execute a nontrivial ku project.
+
+## M5 — Personal development workstation
+
+- [ ] Native TurboKu IDE with file tree, editor, tabs, syntax highlighting, source-linked diagnostics, F9 build, F4 run and terminal.
+- [ ] Add semantic navigation and a usable debug workflow; no host is required to edit, compile, test, run or diagnose a program.
+- [ ] Full 128 MiB available; prove memory integrity, protected process behavior and stable display at the 50 MHz target.
+- [ ] Demonstrate compiler self-hosting and an end-to-end edit/build/run session on real hardware.
+- [ ] Target 100 ms p95 key-to-display latency under normal interactive load and a 120 s compiler self-rebuild as provisional goals; record controls and revise explicitly if the first baseline disproves them.
+- [ ] Record peak RSS, real time, page faults and swap activity; normal full-RAM development should not depend on continuous swap.
+- [ ] Publish reproducible build scripts, boot image instructions, pin/clock specs, test results and any open limitations.
+
+Gate: standalone development workstation, not merely a screenshot or successful boot.
+
+## M6 — Optional performance tuning
+
+- [ ] Characterize the post-route clock sweep toward 64 MHz; tune measured critical paths and cache/memory stalls.
+- [ ] Re-run complete regressions and mixed video/CPU stress after each optimization.
+- [ ] Only claim achieved operating frequency after stable hardware tests with timing closure.
+
+## Historical memory profiles
+
+| Profile | Objective |
+|---|---|
+| 8 MiB | Minimal UNIX or recovery/headless configuration |
+| 16 MiB | Aim to open and operate a local X11 desktop and TurboKu editor; measure, do not force compiler phase partitioning |
+| 32 MiB | Aim for normal compiler/IDE operation |
+| 64 MiB | Comfortable compilation + other applications |
+| 128 MiB | Full workstation, no artificial ku compiler limits |
+
+The 16 and 32 MiB profiles reflect the era, not a compatibility promise. Preserve correctness first. If the contemporary kernel and X server require more RAM, report the actual minimum and keep the full configuration available.

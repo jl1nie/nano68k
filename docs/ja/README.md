@@ -1,0 +1,52 @@
+# nano68k
+
+[English (canonical)](../../README.md)
+
+**もし1990年に、小さなm68k UNIXワークステーションで型・メモリ安全な言語と現代的なIDEが使えていたら。**
+
+nano68kは、nano6809とTurboKuの次の世代を想像するFPGAワークステーションです。1989〜1993年頃のNeXT、Sun、Oberon、Pink/Taligentの時代を背景としつつ、現代の言語安全性と開発体験を取り入れます。特定の歴史的な機種を再現するのではなく、小規模なハードウェアで標準的なUNIXと自己完結型開発環境をどこまで実現できるかを探ります。
+
+## 設計の原則
+
+- 68030互換CPUとMMUを採用候補とし、まずGowin Educationで合成・配置配線できるか実測する。
+- nano6809の周辺RTL、メモリアーキテクチャ、ICEを流用せず、CPU/MMUとNetBSDの要件を起点に新規設計する。
+- NetBSD・X11の標準インターフェースを優先する。初期のXサーバはホスト上でもよい。最終的にTinyXをローカル動作させる。
+- kuの6809版と言語仕様・テストを共有し、m68k/NetBSDバックエンドを追加する。
+- ネイティブX11の独自TurboKu IDEを実現し、ホストPCなしで編集・コンパイル・テスト・デバッグ・実行できるようにする。
+- 英語版を正本とし、日本語版は補助文書とする。
+
+## 最終構成（設計目標）
+
+| 項目 | 目標 |
+|---|---|
+| FPGA | Tang Primer 20K Dock |
+| CPU | 68030互換＋MMU |
+| CPUクロック | 50 MHz、挑戦目標64 MHz |
+| RAM | 128 MiB DDR3 |
+| OS | NetBSD/m68k |
+| GUI | TinyX、1280×720、8 bppパレット方式 |
+| 開発環境 | 自己ホストkuコンパイラ＋TurboKu IDE |
+
+128MiBは現代のボードが備える余裕であり、16MiBは当時のワークステーションを意識したシステム全体の最小動作目標。コンパイラには人為的なメモリ制約を課さない。
+
+## マイルストーン
+
+| 段階 | ボード | CPU | 使用可能RAM | 到達目標 |
+|---|---|---:|---:|---|
+| M0 | Nano | 16 MHz | BSRAM | CPU/MMU合成・配置配線の成立性 |
+| M1 | Nano | 25 MHz | 8 MiB | CPU/MMU・新規SDRAM検証 |
+| M2 | Nano | 32 MHz | 8 MiB | 最小NetBSD・リモートX11 |
+| M3 | Primer | 32 MHz | 16/32 MiB | DDR3・安定したNetBSD |
+| M4 | Primer | 40 MHz | 32/64 MiB | ローカルTinyX・ネイティブku |
+| M5 | Primer | 50 MHz | 128 MiB | 自己完結したTurboKu IDE |
+| M6 | Primer | 64 MHz | 128 MiB | 追加性能チューニング |
+
+8MiB上でのNetBSD起動が難しい場合は早期にPrimerへ移行する。各クロック、メモリ性能、メモリ容量プロファイルは実機検証に基づいて確定する。現段階ではRTL未導入、未合成、未検証。
+
+## 詳細文書
+
+- [Architecture（英語正本）](../architecture.md)
+- [Roadmap & acceptance criteria（英語正本）](../roadmap.md)
+- [M0 Issue原稿（英語主体・日本語要約）](../issues/0001-m0-feasibility.md)
+
+第三者のRTLはまだ取り込んでいない。ライセンスと出典を確認した上で、GPL-3.0互換の方針を検討する。
