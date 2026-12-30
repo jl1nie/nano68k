@@ -37,6 +37,8 @@ module tb_scanout;
   end
 
   int x=-1,y=-1; bit locked=0, was_vs=0, was_hs=0; int black_from=-1, black_lines=0;
+  // The start address counts from the scanline before the picture.
+  logic [20:0] shown=base; always @(posedge pix_clk) if (y==(py+vt-1)%vt && x==0) shown=base;
   int off=0; always @(posedge pix_clk) off = enable ? 0 : off+1;
   bit compare=0, tolerate=0, is_black=0; int checked=0, late_black=0;
   // Lock to vsync's leading edge, then predict every output.
@@ -51,7 +53,7 @@ module tb_scanout;
           if (gray!==0) $fatal(1,"border at %0d,%0d",x,y);
         end else if (compare || tolerate) begin
           int n; logic [31:0] w; logic [1:0] v;
-          n=x-px; w=word_at(base+(y-py)*wpl+(depth2?n/16:n/32));
+          n=x-px; w=word_at(shown+(y-py)*wpl+(depth2?n/16:n/32));
           v=depth2 ? w[31-2*(n%16) -: 2] : {2{w[31-n%32]}};
           // tolerate: a late line may be black, but then entirely.
           if (x==px) is_black = tolerate && gray===0;
@@ -103,6 +105,15 @@ module tb_scanout;
     if (checked!=pw*ph) $fatal(1,"checked %0d",checked);
     if (served!=wpl*ph) $fatal(1,"served %0d words",served);
     if (underrun) $fatal(1,"false underrun");
+    // Move the picture at any time: each frame is entirely old or new.
+    if ($test$plusargs("pan")) begin
+      for (int k=0;k<4;k++) begin
+        while (y!=(k*233)%va) @(posedge pix_clk); repeat($urandom(seed)%ht) @(posedge pix_clk);
+        @(negedge mem_clk) base=$urandom(seed); frame_end;
+      end
+      if (underrun || checked!=5*pw*ph) $fatal(1,"panning: %0d pixels",checked);
+      $display("PASS scanout panning mode=%0d",mode); $finish;
+    end
     // Starve part of a frame: black whole lines, sticky flag, later recovery.
     compare=0; black_lines=0;
     while (y!=py+100) @(posedge pix_clk);

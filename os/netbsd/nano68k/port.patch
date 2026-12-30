@@ -1,6 +1,6 @@
 diff -ruN a/conf/files.nano68k b/conf/files.nano68k
 --- a/conf/files.nano68k	2026-12-31 00:36:17.662152256 +0900
-+++ b/conf/files.nano68k	2026-12-31 01:13:56.184475721 +0900
++++ b/conf/files.nano68k	2026-12-31 05:41:31.174003056 +0900
 @@ -19,9 +19,7 @@
  file arch/nano68k/nano68k/trap.c
  file arch/nano68k/nano68k/vm_machdep.c
@@ -11,7 +11,7 @@ diff -ruN a/conf/files.nano68k b/conf/files.nano68k
  
  device mainbus {}
  attach mainbus at root
-@@ -29,36 +27,19 @@
+@@ -29,36 +27,27 @@
  
  device clock
  attach clock at mainbus
@@ -19,7 +19,15 @@ diff -ruN a/conf/files.nano68k b/conf/files.nano68k
  
 -attach le at mainbus: le24
 -file arch/nano68k/dev/if_le.c		le
--
++device nsio: tty
++attach nsio at mainbus
++file arch/nano68k/nano68k/nsio.c	nsio needs-flag
++
++# SD card, as the machine-independent disk
++attach ld at mainbus with ld_sdcard
++file arch/nano68k/nano68k/sdcard.c	ld_sdcard
++major	{ld = 2}
+ 
 -device sio { [channel = -1] }
 -attach sio at mainbus
 -file arch/nano68k/dev/sio.c 		sio
@@ -32,10 +40,16 @@ diff -ruN a/conf/files.nano68k b/conf/files.nano68k
 -file arch/nano68k/dev/lunaws.c		ws
 -
 -device fb: wsemuldisplaydev
--attach fb at mainbus
++# Text display. wsdisplay supplies the terminal emulator, rasops the drawing.
++include "dev/wscons/files.wscons"
++include "dev/rasops/files.rasops"
++include "dev/wsfont/files.wsfont"
++device fb: wsemuldisplaydev, rasops1
+ attach fb at mainbus
 -file arch/nano68k/dev/lunafb.c		fb
 -file arch/nano68k/dev/omrasops.c	fb
--
++file arch/nano68k/nano68k/fb.c	fb needs-flag
+ 
 -device spc: scsi
 -attach spc at mainbus
 -file arch/nano68k/dev/spc.c		spc
@@ -45,22 +59,13 @@ diff -ruN a/conf/files.nano68k b/conf/files.nano68k
 -include "dev/scsipi/files.scsipi"
 -major	{sd = 2}	# SCSI disk
 -major	{cd = 4}	# SCSI CD-ROM
-+device nsio: tty
-+attach nsio at mainbus
-+file arch/nano68k/nano68k/nsio.c	nsio needs-flag
-+
-+# SD card, as the machine-independent disk
-+attach ld at mainbus with ld_sdcard
-+file arch/nano68k/nano68k/sdcard.c	ld_sdcard
-+major	{ld = 2}
-+
 +# Floating-point emulator
 +defflag FPU_EMULATE
 +include "arch/m68k/fpe/files.fpe"
  
  # Memory Disk for boot tape
  file	dev/md_root.c			memory_disk_hooks
-@@ -67,10 +48,6 @@
+@@ -67,10 +56,6 @@
  # RAIDframe
  major	{raid = 14}
  
@@ -73,7 +78,7 @@ diff -ruN a/conf/files.nano68k b/conf/files.nano68k
  # NetBSD m68k a.out Binary Compatibility (COMPAT_AOUT_M68K)
 diff -ruN a/include/cpu.h b/include/cpu.h
 --- a/include/cpu.h	2026-12-31 00:36:17.662152256 +0900
-+++ b/include/cpu.h	2026-12-31 01:13:56.184475721 +0900
++++ b/include/cpu.h	2026-12-31 05:41:31.174003056 +0900
 @@ -132,6 +132,7 @@
  
  #define SIR_NET		0x1
@@ -107,7 +112,7 @@ diff -ruN a/include/cpu.h b/include/cpu.h
  
 diff -ruN a/include/param.h b/include/param.h
 --- a/include/param.h	2026-12-31 00:36:17.662152256 +0900
-+++ b/include/param.h	2026-12-31 01:13:56.184475721 +0900
++++ b/include/param.h	2026-12-31 05:41:31.174003056 +0900
 @@ -65,6 +65,10 @@
  #define MSGBUFSIZE	NBPG		/* default message buffer size */
  #endif
@@ -121,7 +126,7 @@ diff -ruN a/include/param.h b/include/param.h
   * logical pages.
 diff -ruN a/nano68k/autoconf.c b/nano68k/autoconf.c
 --- a/nano68k/autoconf.c	2026-12-31 00:36:17.662152256 +0900
-+++ b/nano68k/autoconf.c	2026-12-31 01:13:56.180452308 +0900
++++ b/nano68k/autoconf.c	2026-12-31 05:41:31.170012388 +0900
 @@ -81,25 +81,7 @@
  void
  cpu_rootconf()
@@ -151,7 +156,7 @@ diff -ruN a/nano68k/autoconf.c b/nano68k/autoconf.c
  
 diff -ruN a/nano68k/conf.c b/nano68k/conf.c
 --- a/nano68k/conf.c	2026-12-31 00:36:17.662152256 +0900
-+++ b/nano68k/conf.c	2026-12-31 01:13:56.180452308 +0900
++++ b/nano68k/conf.c	2026-12-31 05:41:31.174003056 +0900
 @@ -49,12 +49,8 @@
  #include <sys/vnode.h>
  
@@ -180,7 +185,7 @@ diff -ruN a/nano68k/conf.c b/nano68k/conf.c
  	bdev_disk_init(NCCD,ccd),	/* 5: concatenated disk driver */
  	bdev_disk_init(NVND,vnd),	/* 6: vnode disk driver */
  	bdev_disk_init(NMD,md),		/* 7: memory disk - for install tape */
-@@ -100,42 +96,21 @@
+@@ -100,47 +96,29 @@
  cdev_decl(log);
  #include "tun.h"
  cdev_decl(tun);
@@ -226,7 +231,15 @@ diff -ruN a/nano68k/conf.c b/nano68k/conf.c
  #include "rnd.h"
  
  #include "clockctl.h"
-@@ -150,21 +125,19 @@
+ cdev_decl(clockctl);
+ 
++#include "fb.h"
++cdev_decl(fb);
++
+ struct cdevsw	cdevsw[] =
+ {
+ 	cdev_cn_init(1,cn),		/* 0: virtual console */
+@@ -150,21 +128,19 @@
  	cdev_tty_init(NPTY,pts),	/* 4: pseudo-tty slave */
  	cdev_ptc_init(NPTY,ptc),	/* 5: pseudo-tty master */
  	cdev_log_init(1,log),		/* 6: /dev/klog */
@@ -239,7 +252,7 @@ diff -ruN a/nano68k/conf.c b/nano68k/conf.c
 -	cdev_uk_init(NUK,uk),		/* 13: SCSI unknown */
 +	cdev_tty_init(NNSIO,nsio),	/* 7: serial port */
 +	cdev_disk_init(NLD,ld),		/* 8: SD card */
-+	cdev_notdef(),			/* 9 */
++	cdev_fb_init(NFB,fb),		/* 9: display */
 +	cdev_notdef(),			/* 10 */
 +	cdev_notdef(),			/* 11 */
 +	cdev_notdef(),			/* 12 */
@@ -258,7 +271,7 @@ diff -ruN a/nano68k/conf.c b/nano68k/conf.c
  	cdev_fd_init(1,filedesc),	/* 20: file descriptor pseudo-dev */
  	cdev_bpftun_init(NBPFILTER,bpf),/* 21: berkeley packet filter */
  	cdev_bpftun_init(NTUN,tun),	/* 22: network tunnel */
-@@ -176,9 +149,9 @@
+@@ -176,9 +152,9 @@
  	cdev_lkm_dummy(),		/* 28 */
  	cdev_lkm_dummy(),		/* 29 */
  	cdev_lkm_dummy(),		/* 30 */
@@ -270,7 +283,7 @@ diff -ruN a/nano68k/conf.c b/nano68k/conf.c
  	cdev_rnd_init(NRND,rnd),	/* 34: random source pseudo-device */
  	cdev_clockctl_init(NCLOCKCTL, clockctl),/* 35: clockctl pseudo device */
  };
-@@ -227,9 +200,9 @@
+@@ -227,9 +203,9 @@
  	/*  5 */	NODEV,
  	/*  6 */	NODEV,
  	/*  7 */	NODEV,
@@ -285,8 +298,8 @@ diff -ruN a/nano68k/conf.c b/nano68k/conf.c
  	/* 13 */	NODEV,
 diff -ruN a/nano68k/locore.s b/nano68k/locore.s
 --- a/nano68k/locore.s	2026-12-31 00:36:17.662152256 +0900
-+++ b/nano68k/locore.s	2026-12-31 01:13:56.180452308 +0900
-@@ -45,12 +45,14 @@
++++ b/nano68k/locore.s	2026-12-31 05:41:31.174003056 +0900
+@@ -45,12 +45,15 @@
  #include "opt_compat_netbsd.h"
  #include "opt_ddb.h"
  #include "opt_fpsp.h"
@@ -295,13 +308,14 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  #include "opt_lockdebug.h"
  
  #include "assym.h"
++#include "fb.h"
  #include <machine/asm.h>
  #include <machine/trap.h>
 +#include <machine/nanoreg.h>
  
  #define	PRINT(msg) \
  	pea	9f		; \
-@@ -98,23 +100,25 @@
+@@ -98,23 +101,25 @@
  ASENTRY_NOPROFILE(start)
  	movw	#PSL_HIGHIPL,%sr	| no interrupts
  	movl	#0,%a5			| RAM starts at 0
@@ -341,7 +355,7 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  #if 1
  	RELOC(esym,%a0)
-@@ -123,43 +127,16 @@
+@@ -123,43 +128,19 @@
  	RELOC(lowram,%a0)
  	movl	%a5,%a0@		| store start of physical memory
  
@@ -349,6 +363,9 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
 -	movl	%a0@(12),%a0		| (int *)base[3])
 -	movl	%a0@,%d5
 +	movl	_C_LABEL(bootinfo)+4*BI_MEMSIZE,%d5
++#if NFB > 0
++	subl	#FB_SIZE,%d5		| the display has the top
++#endif
  	RELOC(memavail,%a0)
  	movl	%d5,%a0@		| save memavail
  
@@ -388,7 +405,7 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  	RELOC(cputype,%a0)
  	movl	%d0,%a0@
  	RELOC(mmutype,%a0)
-@@ -807,23 +784,16 @@
+@@ -807,23 +788,16 @@
  	INTERRUPT_RESTOREREG
  	jra	_ASM_LABEL(rei)		| all done
  
@@ -415,7 +432,7 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  #undef INTERRUPT_SAVEREG
  #undef INTERRUPT_RESTOREREG
-@@ -1274,22 +1244,6 @@
+@@ -1274,22 +1248,6 @@
  	movw	%sr,%d0
  	rts
  
@@ -438,7 +455,7 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  /*
   * Save and restore 68881 state.
-@@ -1352,25 +1306,16 @@
+@@ -1352,25 +1310,16 @@
  	.long	0x4e7b0807		| movc %d0,%srp
  #endif /* M68040 */
  Lbootcommon:
@@ -470,7 +487,7 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  	.data
  GLOBAL(cputype)
-@@ -1378,7 +1323,7 @@
+@@ -1378,7 +1327,7 @@
  GLOBAL(mmutype)
  	.long	MMU_68030	| default to 68030
  GLOBAL(fputype)
@@ -479,7 +496,7 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  GLOBAL(protosrp)
  	.long	0x80000202,0	| prototype supervisor root pointer
-@@ -1408,10 +1353,8 @@
+@@ -1408,10 +1357,8 @@
  	.long	0
  GLOBAL(bootdev)
  	.long	0
@@ -492,7 +509,7 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  #ifdef DEBUG
  ASGLOBAL(fulltflush)
-@@ -1433,7 +1376,7 @@
+@@ -1433,7 +1380,7 @@
  GLOBAL(intrnames)
  	.asciz	"spur"
  	.asciz	"lev1"
@@ -503,7 +520,7 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  	.asciz	"clock"
 diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
 --- a/nano68k/machdep.c	2026-12-31 00:36:17.662152256 +0900
-+++ b/nano68k/machdep.c	2026-12-31 01:13:56.180452308 +0900
++++ b/nano68k/machdep.c	2026-12-31 05:41:31.174003056 +0900
 @@ -76,6 +76,7 @@
  #include <sys/sysctl.h>
  
@@ -550,7 +567,7 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
  	extern paddr_t avail_start, avail_end;
  
  	/*
-@@ -181,33 +159,7 @@
+@@ -181,48 +159,22 @@
  	initmsgbuf(msgbufaddr, m68k_round_page(MSGBUFSIZE));
  
  
@@ -585,7 +602,11 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
  }
  
  /*
-@@ -216,13 +168,7 @@
+  * Console initialization: called early on from main,
+  */
++#include "fb.h"
++#include <machine/nanoreg.h>
++
  void
  consinit()
  {
@@ -597,10 +618,13 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
 -	}
 -
 +	/* cn_tab points to the serial console from the start. */
++#if NFB > 0
++	fb_init();
++#endif
  #ifdef DDB
  	{
  		extern int end;
-@@ -247,7 +193,6 @@
+@@ -247,7 +199,6 @@
  	vaddr_t minaddr, maxaddr;
  	vsize_t size;
  	char pbuf[9];
@@ -608,7 +632,7 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
  
  	/*
  	 * Initialize the kernel crash dump header.
-@@ -366,11 +311,6 @@
+@@ -366,11 +317,6 @@
  	 * Set up buffers, so they can be used to read disk labels.
  	 */
  	bufinit();
@@ -620,7 +644,7 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
  }
  
  /*
-@@ -413,28 +353,8 @@
+@@ -413,28 +359,8 @@
  void
  identifycpu()
  {
@@ -651,7 +675,7 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
  	printf("%s\n", cpu_model);
  }
  
-@@ -513,15 +433,6 @@
+@@ -513,15 +439,6 @@
  	doshutdownhooks();
  
  	/* Finally, halt/reboot the system. */
@@ -667,7 +691,7 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
  	if (howto & RB_HALT) {
  		printf("System halted.	Hit any key to reboot.\n\n");
  		(void)cngetc();
-@@ -889,121 +800,3 @@
+@@ -889,121 +806,3 @@
  #endif
  	return error;
  }
@@ -791,7 +815,7 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
 -#endif
 diff -ruN a/nano68k/trap.c b/nano68k/trap.c
 --- a/nano68k/trap.c	2026-12-31 00:36:17.662152256 +0900
-+++ b/nano68k/trap.c	2026-12-31 01:13:56.184475721 +0900
++++ b/nano68k/trap.c	2026-12-31 05:41:31.174003056 +0900
 @@ -50,6 +50,7 @@
  #include "opt_kgdb.h"
  #include "opt_execfmt.h"

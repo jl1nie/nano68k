@@ -20,6 +20,12 @@ mainbus0	at root
 clock0		at mainbus0
 nsio0		at mainbus0	# console
 ld0		at mainbus0	# SD card
+fb0		at mainbus0	# text display; remove it to get its 256 KB back
+wsdisplay*	at fb?		# only its terminal emulator is used
+
+options 	WSEMUL_VT100
+options 	WSEMUL_NO_DUMB
+options 	FONT_BOLD8x16
 
 pseudo-device	loop	1
 pseudo-device	pty

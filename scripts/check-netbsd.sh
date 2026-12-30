@@ -1,8 +1,8 @@
 #!/bin/bash
 # check-netbsd.sh MINIMIG CARD.img [LOG_DIR]: boot NetBSD 1.6.2 on the simulated system.
-# CARD.img comes from os/netbsd/nano68k/build.sh. Needs GHDL and Verilator. Five runs
-# side by side, about an hour: a shell session, card errors, the regression program, swap
-# and unreadable swap. Memory timing is approximate here; see sim/fast_memory.sv.
+# CARD.img comes from os/netbsd/nano68k/build.sh. Needs GHDL and Verilator. Six runs
+# side by side, about an hour: a shell session, card errors, the regression program, the
+# display, swap and unreadable swap. Memory timing is approximate here; see sim/fast_memory.sv.
 set -euo pipefail
 mini=$(cd "${1:?pass a Minimig clone}" && pwd); card=$(realpath "${2:?pass a card image}"); logs=${3:-}
 [ -z "$logs" ] || { mkdir -p "$logs"; logs=$(cd "$logs" && pwd); }
@@ -18,6 +18,7 @@ start() { # NAME KHZ ARGUMENTS
 start session 64800 "+out=$tmp/after.img"
 start faults 81000 +crc=3000 +token=3001 +silent=3002
 start regress 81000
+start display 64800 "+fb=$tmp/screen.pbm" "+times=$tmp/screen.times"
 export WALL=5400; LIMIT=200000
 start swap 81000
 # Unreadable: the second MiB of swap, which holds pages of the test program. The first
@@ -45,4 +46,13 @@ print(f"{new} full blocks copied")
 sys.exit(new < 40)
 P
 then echo "The copied file is not on the card" >&2; bad=1; fi
+python3 -I scripts/check-screen.py "$tmp/screen.pbm" "$tmp/screen.times" || bad=1
+# The comparison must notice one wrong pixel.
+python3 -I - "$tmp/screen.pbm" "$tmp/wrong.pbm" <<'P'
+import sys
+d = bytearray(open(sys.argv[1], "rb").read()); d[12 + 160 * 400 + 3] ^= 8
+open(sys.argv[2], "wb").write(d)
+P
+if python3 -I scripts/check-screen.py "$tmp/wrong.pbm" "$tmp/screen.times" >/dev/null 2>&1; then echo "A wrong pixel was missed" >&2; bad=1; fi
+[ -z "$logs" ] || cp "$tmp"/screen.* "$logs/"
 exit $bad

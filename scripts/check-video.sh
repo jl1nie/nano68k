@@ -11,11 +11,11 @@ pids=()
 run() { local n=$1; shift; timeout 300 vvp "$@" >"$tmp/$n.log" 2>&1 & pids+=($!); }
 run tmds "$tmp/tmds"
 for m in 0 1; do for d in 0 1; do run "scan$m$d" "$tmp/scan" "+mode=$m" "+depth2=$d"; done; done
-for m in 0 1; do run "late$m" "$tmp/scan" "+mode=$m" +late; done
-want=7
+for m in 0 1; do run "late$m" "$tmp/scan" "+mode=$m" +late; run "pan$m" "$tmp/scan" "+mode=$m" +pan; done
+want=9
 if [[ -n $prim ]]; then
   iverilog -g2012 -s tb_hdmi -o "$tmp/hdmi" "$prim" rtl/video/tmds_encoder.sv boards/nano20k/{hdmi_clock,hdmi_out}.sv sim/tb_hdmi.sv
-  for s in 1 2 3 4 5 6 7 8; do run "hdmi$s" "$tmp/hdmi" "+seed=$s"; done; want=15
+  for s in 1 2 3 4 5 6 7 8; do run "hdmi$s" "$tmp/hdmi" "+seed=$s"; done; want=17
   # With a running clock at least one of the starts must go wrong.
   sed 's/.CE(stop)/.CE(1'"'"'b0)/' boards/nano20k/hdmi_clock.sv >"$tmp/hdmi_clock.sv"
   iverilog -g2012 -s tb_hdmi -o "$tmp/ungated" "$prim" rtl/video/tmds_encoder.sv "$tmp/hdmi_clock.sv" boards/nano20k/hdmi_out.sv sim/tb_hdmi.sv

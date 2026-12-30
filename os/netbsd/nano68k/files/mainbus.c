@@ -13,6 +13,7 @@ static struct mainbus_attach_args devs[] = {
 	{ "clock",	TIMER_BASE,	5 },
 	{ "nsio",	SIO_BASE,	6 },
 	{ "ld",		SD_BASE,	2 },
+	{ "fb",		VIDEO_BASE,	0 },
 };
 
 static int	mainbus_match(struct device *, struct cfdata *, void *);

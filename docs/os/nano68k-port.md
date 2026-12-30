@@ -17,6 +17,7 @@ is required.
 | `clock.c` | 50 Hz clock, `microtime` and `delay` from the cycle count |
 | `nsio.c` | Serial tty and console, major 7 as on luna68k |
 | `sdcard.c` | SD card, attached as the machine-independent disk `ld`, majors 2 (block) and 8 (character) |
+| `fb.c` | Text on the display |
 | `mainbus.c` | Fixed device list |
 | `NANO68K` | Kernel configuration |
 
@@ -32,6 +33,13 @@ is required.
   can be set. The interrupt stores input in a 1024-byte buffer and a software interrupt
   passes it to the tty, because at 115200 baud a byte comes every 87 us, sooner than
   the tty code can take it. Framing errors reach the tty; lost input is logged.
+- **Display.** The screen shows what the serial console sends, kernel messages and programs alike,
+  as a VT100 of 160 columns and 45 rows: 1280x720, one bit per pixel, 8x16 font. Input stays
+  on the serial port. The driver takes the top 256 KiB of RAM; a kernel without `fb0` keeps them.
+  A software interrupt draws, so drawing never delays serial input. When 1 KiB waits
+  to be drawn, output of programs waits too; kernel messages then appear on the serial port
+  only. Scrolling moves the start address through the framebuffer memory; the screen is
+  copied only once per 57 lines. There is no `/dev/ttyE0` yet.
 - **SD card.** The driver starts the card itself and does not rely on state left by the ROM. It
   reads the capacity from the CSD. One block is moved per interrupt. After each write it
   asks for the card's status (CMD13). A block fails after three attempts, the last one
@@ -67,7 +75,9 @@ binaries. It requires:
    shares it with a child while both check and the child changes some pages. The counters
    must show pages written to and read from swap;
 9. swap that cannot be read: the program gets a signal, never wrong data;
-10. a normal start, run separately with `scripts/check-netbsd-full.sh`: the complete official base and etc
+10. display: after a session that scrolls, wraps and moves the cursor, the framebuffer at the
+   address in the video registers shows the last 45 lines of the serial output;
+11. a normal start, run separately with `scripts/check-netbsd-full.sh`: the complete official base and etc
    sets, default services, login on the serial line, commands, `shutdown` to single user
    and a clean `fsck_ffs`.
 
@@ -90,8 +100,8 @@ clock, card errors and `regress.c` with 20.25 MHz; swap and the normal start are
 
 | | |
 |---|---|
-| Kernel | 646,537 bytes text, 19,844 data, 112,180 bss; 666 KB on the card |
-| Free memory after start, of 8 MiB | 6.2 MB |
+| Kernel | 680,853 bytes text, 24,868 data, 112,744 bss; 706 KB on the card, 40 KB of it for the display |
+| Free memory after start, of 8 MiB | 5.9 MB, after 256 KB for the picture |
 | From reset to "starting", with a shortened RAM test | 1.3 s |
 | From there to root mounted | about 1 s |
 | Shell prompt | 7.4 s after reset; `init` waits for most of that |
@@ -140,5 +150,24 @@ about 60 service scripts, most of them for services that are off. The option
 `rc_fast_and_loose=YES` gives the prompt after 124 s, but the start ended after inetd, without
 cron. It is not used; the cause was not traced.
 
-Not tested: long runs, crash dumps, the network beyond the loopback interface, and anything on hardware. There is no framebuffer driver yet. The card
+### Display
+
+After the test session every pixel of the 1280x720 picture agrees with the serial output, across
+150 scrolled lines, a line wrapped at column 160 and cursor movement. The picture is read
+from memory at the address in the video registers; that the scanout circuit shows such memory
+correctly, also while the address changes, is covered by `scripts/check-video.sh`.
+
+| At 16.2 MHz | Without display | With display |
+|---|---:|---:|
+| Free memory at boot | 6,208 KB | 5,944 KB |
+| 150 short lines from a shell loop | 1.9 s | 2.6 s |
+| Reset to root mounted | 1.8 s | 2.2 s |
+
+The normal start with the display, run once, reaches the login prompt after 148 s instead of 146. After login 91 of
+1,741 managed pages are free (364 KB) instead of 200 of 1,813; no swap is in use.
+
+The simulation does not model the memory cycles that the scanout takes from the CPU, so the
+real slowdown is larger.
+
+Not tested: long runs, crash dumps, the network beyond the loopback interface, and anything on hardware. The [X server](xserver.md) has its own document. The card
 driver has only met our card model.

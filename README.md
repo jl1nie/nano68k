@@ -29,6 +29,7 @@ See the [27 MHz board LED test](docs/m0/nano.md) for the separate pin-constraine
 
 - [Architecture and engineering requirements](docs/architecture.md)
 - [Nano hardware specification](docs/system/nano.md)
+- [NetBSD port to the Nano](docs/os/nano68k-port.md) and its [X server](docs/os/xserver.md)
 - [Milestones and acceptance criteria](docs/roadmap.md)
 - [M0 implementation feasibility issue draft](docs/issues/0001-m0-feasibility.md)
 - [Japanese overview](docs/ja/README.md)

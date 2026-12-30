@@ -52,6 +52,15 @@
 #define  SD_DATA	0x06
 #define  SD_BUFFER	0x200		/*  512 bytes */
 
+#define VIDEO_BASE	0x40040000
+#define  VIDEO_CTRL	0x00
+#define   VIDEO_ON	0x0001
+#define   VIDEO_2BIT	0x0004
+#define  VIDEO_START	0x02		/*  address / 128 */
+
+#define FB_WINDOW	0x44000000	/* the RAM again, seen through TT0 */
+#define FB_SIZE		0x40000		/* taken from the top of RAM */
+
 /* Left by the boot ROM; address in %a0, magic in %d0. */
 #define BOOTINFO_MAGIC	0x4e36384b
 #define BOOTINFO_VERSION 1
@@ -68,6 +77,8 @@
 #define REG4(base, off)	(*(volatile u_int32_t *)((base) + (off)))
 extern u_int32_t bootinfo[BI_LONGS];
 #define cpu_hz		(bootinfo[BI_CPUHZ])
+void	fb_init(void);
+void	fb_output(const u_char *, int);
 #endif
 
 #endif /* _NANO68K_NANOREG_H_ */

@@ -1,9 +1,10 @@
 // NetBSD on the simulated system. The card image comes from os/netbsd/nano68k/make-card.py.
 // +card=IMAGE +script=FILE [+out=IMAGE] [+limit=MS]
-// [+times=FILE: the console with the simulated time of each line]
+// [+fb=FILE: the 1280x720 one-bit picture at the end, PBM] [+times=FILE: the console with the simulated time of each line]
 // The script holds lines "expect TEXT", "send TEXT" (a carriage return is
 // added), "mark" and "elapsed MIN MAX" (simulated ms since mark),
-// "reject" and "status" (the next written block fails). The console goes to standard output.
+// "reject" and "status" (the next written block fails), "pause MS", "key HH" (one byte, hex) and
+// "shot NAME" (the picture now, as PGM in the +fb file name with .NAME added). The console goes to standard output.
 `timescale 1ns/1ps
 module tb_netbsd;
   parameter int CLK_KHZ = 64800, SECTORS = 16384;
@@ -20,7 +21,7 @@ module tb_netbsd;
   sd_card #(.SECTORS(SECTORS)) card(.sck(sd_clk),.mosi(sd_mosi),.cs_n(sd_cs_n),.miso(sd_miso));
   assign dq_i=0;
 
-  localparam real BIT=1.0e9/115200; string seen="", image, script, line, arg; logic [7:0] c;
+  localparam real BIT=1.0e9/115200; string seen="", image, script, line, arg; logic [7:0] c, c1;
   int f, n, lo, hi, limit=60000, times=0; bit first=1; realtime from=0;
   always @(negedge uart_tx) if (locked && !cpu_reset) begin
     #(BIT*1.5); for (int i=0;i<8;i++) begin c[i]=uart_tx; #BIT; end
@@ -39,6 +40,18 @@ module tb_netbsd;
     for (int i=0;i+what.len()<=seen.len();i++) if (seen.substr(i,i+what.len()-1)==what) return i+what.len();
     return -1;
   endfunction
+  task shot(input string name);
+    int g, p, two; logic [31:0] w; two=int'(dut.vctl[2]);
+    if (dut.vctl[1:0]!==2'b01) $fatal(1,"display mode %b",dut.vctl);
+    g=$fopen(name,"wb"); $fwrite(g,"P5\n1280 720\n255\n");
+    for (int i=0;i<(28800<<two);i++) begin
+      w=dut.bridge.mem[21'({dut.base,5'b0}+i)];
+      for (int k=0;k<(32>>two);k++) begin
+        p = two!=0 ? 85*int'(w[31:30]) : 255*int'(w[31]); w = two!=0 ? w<<2 : w<<1; $fwrite(g,"%c",p[7:0]);
+      end
+    end
+    $fclose(g);
+  endtask
   always @(progress) $display("[%0.3f ms progress %h]",$realtime/1e6,progress);
   initial begin
     if (!$value$plusargs("card=%s",image)) $fatal(1,"no card");
@@ -61,6 +74,12 @@ module tb_netbsd;
           $display("[%0.3f ms: got \"%s\"]",$realtime/1e6,arg); $fflush();
         end else if (line=="reject") card.reject=1;
         else if (line=="status") card.status=8'h04;
+        else if ($sscanf(line,"pause %d",n)==1) repeat(n) #1_000_000;
+        else if ($sscanf(line,"key %h",c1)==1) key(c1);
+        else if (line.len()>5 && line.substr(0,4)=="shot ") begin
+          void'($value$plusargs("fb=%s",image)); shot({image,".",line.substr(5,line.len()-1)});
+          if (times!=0) begin $fwrite(times,"\n== shot %s\n",line.substr(5,line.len()-1)); first=1; end
+        end
         else if (line=="mark") from=$realtime;
         else if ($sscanf(line,"elapsed %d %d",lo,hi)==2) begin
           n=int'(($realtime-from)/1e6); $display("[%0d ms since mark]",n);
@@ -72,6 +91,12 @@ module tb_netbsd;
       $fclose(f);
       if ($value$plusargs("out=%s",image)) begin
         f=$fopen(image,"wb"); for (int i=0;i<SECTORS*512;i++) $fwrite(f,"%c",card.mem[i]); $fclose(f);
+      end
+      if ($value$plusargs("fb=%s",image)) begin
+        if (dut.vctl!==3'b001) $fatal(1,"display mode %b",dut.vctl);
+        f=$fopen(image,"wb"); $fwrite(f,"P4\n1280 720\n");
+        for (int i=0;i<28800;i++) $fwrite(f,"%u",~{<<8{dut.bridge.mem[21'({dut.base,5'b0}+i)]}});
+        $fclose(f);
       end
       $display("\nPASS NetBSD at %0d kHz, %0d blocks written, %0.1f simulated seconds",CLK_KHZ/4,card.writes,$realtime/1e9); $finish;
     end

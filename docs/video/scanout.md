@@ -24,8 +24,11 @@ entry 0 in bits 7:0. One-bit pixels use entries 0 and 3.
 
 ## Contract
 
-- mode, depth2, base (word address) and palette may change only while enable
+- mode, depth2 and palette may change only while enable
   is low, and must be stable four clocks of each domain before enable rises.
+- base (word address) is synchronous to mem_clk and may change at any time. It is read once
+  per frame, at the start of the scanline before the picture, so a frame is entirely
+  old or entirely new.
 - Memory port, mem_clk domain: a request transfers when req and gnt are high;
   addr and len (1 to 8 words) are stable until then. Exactly len words return
   in order with rvalid, starting at least one clock later. One request is
@@ -44,7 +47,7 @@ Peak demand is 80 words in 22.2 us (mode 0) and 70 words in 29.6 us (mode 1),
 
 scripts/check-video.sh checks, for both modes and depths: frame and sync
 timing, every pixel of a frame against a reference pattern with random memory
-latency, border colour, underrun reporting and recovery, and disable during a
+latency, changes of base while the picture is on, border colour, underrun reporting and recovery, and disable during a
 fetch. The TMDS encoder is checked for all byte values against a decoder and
 for bounded disparity. With the Gowin primitive library it also decodes the
 serial lanes of the Nano output stage.

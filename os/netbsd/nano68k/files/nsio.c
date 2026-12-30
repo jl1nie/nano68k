@@ -3,6 +3,7 @@
  */
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/kernel.h>
 #include <sys/device.h>
 #include <sys/conf.h>
 #include <sys/ioctl.h>
@@ -20,6 +21,7 @@
 #include <nano68k/nano68k/isr.h>
 
 #include "nsio.h"
+#include "fb.h"
 
 #define NSIO_MAJOR	7
 #define NSIO_SPEED	115200
@@ -37,6 +39,10 @@ struct nsio_softc {
 	u_int16_t sc_ring[NSIO_RING];
 	u_int sc_in, sc_out;		/* free-running */
 	int sc_lost;
+	/* Sent text that the display still has to draw. */
+	u_char sc_text[NSIO_RING];
+	u_int sc_drawn, sc_sent;	/* free-running */
+	int sc_wait;			/* output waits for the display */
 };
 
 cdev_decl(nsio);
@@ -48,6 +54,7 @@ static void	nsiostart(struct tty *);
 static int	nsioparam(struct tty *, struct termios *);
 static int	nsiocngetc(dev_t);
 static void	nsiocnputc(dev_t, int);
+static void	nsiodraw(struct nsio_softc *);
 
 const struct cfattach nsio_ca = {
 	sizeof(struct nsio_softc), nsio_match, nsio_attach
@@ -118,7 +125,7 @@ nsiointr(void *arg)
 }
 
 /*
- * Software interrupt: give stored input to the line discipline.
+ * Software interrupt: give stored input to the line discipline, then draw sent text.
  */
 void
 nsiosoft(void)
@@ -141,13 +148,51 @@ nsiosoft(void)
 		sc->sc_lost = 0;
 		log(LOG_WARNING, "%s: input lost\n", sc->sc_dev.dv_xname);
 	}
+#if NFB > 0
+	nsiodraw(sc);
+#endif
 }
+
+#if NFB > 0
+static int nsio_drawing;
+
+/*
+ * Draw some text. Drawing is too slow for the interrupt handler. One piece at a time, so that
+ * input is looked at in between.
+ */
+static void
+nsiodraw(struct nsio_softc *sc)
+{
+	u_int at = sc->sc_drawn % NSIO_RING, n = sc->sc_sent - sc->sc_drawn;
+	int s;
+
+	if (n == 0 || nsio_drawing)
+		return;
+	n = min(min(n, NSIO_RING - at), 64);
+	nsio_drawing = 1;
+	fb_output(&sc->sc_text[at], n);
+	nsio_drawing = 0;
+	s = spltty();
+	sc->sc_drawn += n;
+	if (sc->sc_drawn != sc->sc_sent)
+		setsoftserial();
+	if (sc->sc_wait && sc->sc_sent - sc->sc_drawn <= NSIO_RING / 2) {
+		sc->sc_wait = 0;
+		if (sc->sc_tty != NULL)
+			nsiostart(sc->sc_tty);
+	}
+	splx(s);
+}
+#endif
 
 static void
 nsiostart(struct tty *tp)
 {
 	struct nsio_softc *sc = nsio_cd.cd_devs[minor(tp->t_dev)];
 	int s;
+#if NFB > 0
+	int c, n;
+#endif
 
 	s = spltty();
 	if (tp->t_state & (TS_BUSY | TS_TIMEOUT | TS_TTSTOP))
@@ -161,8 +206,23 @@ nsiostart(struct tty *tp)
 	}
 	if (tp->t_outq.c_cc == 0)
 		goto out;
+#if NFB > 0
+	/* A full buffer stops output until some of it is drawn. */
+	if (sc->sc_sent - sc->sc_drawn > NSIO_RING - 64) {
+		sc->sc_wait = 1;
+		goto out;
+	}
+	for (n = 0; n < 32 && tp->t_outq.c_cc != 0 &&
+	    (REG(SIO_STATUS) & SIO_TXROOM); n++) {
+		c = getc(&tp->t_outq);
+		REG(SIO_DATA) = c;
+		sc->sc_text[sc->sc_sent++ % NSIO_RING] = c;
+	}
+	setsoftserial();
+#else
 	while (tp->t_outq.c_cc != 0 && (REG(SIO_STATUS) & SIO_TXROOM))
 		REG(SIO_DATA) = getc(&tp->t_outq);
+#endif
 	tp->t_state |= TS_BUSY;
 	sc->sc_enable |= SIO_TXINT;
 	REG(SIO_ENABLE) = sc->sc_enable;
@@ -320,11 +380,30 @@ nsiocngetc(dev_t dev)
 static void
 nsiocnputc(dev_t dev, int c)
 {
+#if NFB > 0
+	struct nsio_softc *sc;
+	u_char text = c;
+#endif
 	int s;
 
 	s = splhigh();
 	while ((REG(SIO_STATUS) & SIO_TXROOM) == 0)
 		;
 	REG(SIO_DATA) = c;
+#if NFB > 0
+	/*
+	 * No software interrupts come while booting or after a panic, so draw at once. Otherwise
+	 * keep the order with text of the tty. A full buffer loses text on the display only.
+	 */
+	if ((cold || panicstr != NULL) && !nsio_drawing) {
+		nsio_drawing = 1;
+		fb_output(&text, 1);
+		nsio_drawing = 0;
+	} else if (nsio_cd.cd_ndevs > 0 && (sc = nsio_cd.cd_devs[0]) != NULL &&
+	    sc->sc_sent - sc->sc_drawn < NSIO_RING) {
+		sc->sc_text[sc->sc_sent++ % NSIO_RING] = c;
+		setsoftserial();
+	}
+#endif
 	splx(s);
 }
