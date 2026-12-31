@@ -11,19 +11,25 @@ module tb_m138k_os;
   logic sd_clk, sd_cmd_o, sd_cmd_oe, c_cmd_o, c_cmd_oe; logic [3:0] sd_dat_o, sd_dat_oe, c_dat_o, c_dat_oe;
   wire cmd = sd_cmd_oe ? sd_cmd_o : c_cmd_oe ? c_cmd_o : 1'b1; wire [3:0] dat = (sd_dat_o & sd_dat_oe) | (c_dat_o & c_dat_oe) | ~(sd_dat_oe | c_dat_oe);
   logic m_reset, m_valid, m_write, m_ready = 0, m_rvalid = 0; logic [26:5] m_addr; logic [255:0] m_wdata, m_rdata = 0; logic [31:0] m_be;
-  m138k_system #(.RAM_BYTES(RAM)) dut(.clk, .rst_n, .keys(16'h0), .progress, .stopped, .panicked, .uart_rx, .uart_tx, .sd_clk, .sd_cmd_o, .sd_cmd_oe, .sd_cmd_i(cmd), .sd_dat_o, .sd_dat_oe, .sd_dat_i(dat),
+  // +display runs the pixel clock (74.25 MHz); without it the picture stands and costs nothing. +shot=FILE@MS: a frame as PGM
+  logic pix_clk = 0, pix_reset = 1, de, hsync, vsync; logic [7:0] gray;
+  initial if ($test$plusargs("display")) begin fork forever #6.734 pix_clk = !pix_clk; join_none repeat (8) @(posedge pix_clk); pix_reset = 0; end
+  m138k_system #(.RAM_BYTES(RAM)) dut(.pix_clk, .pix_reset, .de, .hsync, .vsync, .gray, .clk, .rst_n, .keys(16'h0), .progress, .stopped, .panicked, .uart_rx, .uart_tx, .sd_clk, .sd_cmd_o, .sd_cmd_oe, .sd_cmd_i(cmd), .sd_dat_o, .sd_dat_oe, .sd_dat_i(dat),
     .m_reset, .m_valid, .m_write, .m_ready, .m_rvalid, .m_addr, .m_wdata, .m_be, .m_rdata);
   sd_native #(.SIZE(CARD)) card(.sclk(sd_clk), .cmd, .dat, .cmd_o(c_cmd_o), .cmd_oe(c_cmd_oe), .dat_o(c_dat_o), .dat_oe(c_dat_oe));
 
-  // memory: lat clocks from request to data
-  logic [255:0] mem [RAM / 32]; int left = 0; logic rd = 0; logic [26:5] q;
+  // memory: a request a clock, up to 8 reads outstanding, each answered lat clocks after it was taken, in order
+  logic [255:0] mem [RAM / 32]; logic [255:0] flying[$]; longint due[$];
   always @(posedge clk) begin
-    m_rvalid <= 0; m_ready <= 0;
-    if (left > 1) left--; else if (left == 1) begin left = 0; if (rd) begin m_rvalid <= 1; m_rdata <= mem[q]; end end
-    else if (m_valid && !m_ready) m_ready <= 1;
-    if (m_valid && m_ready) begin
-      if (m_addr >= RAM / 32) $fatal(1, "memory address %h", {m_addr, 5'd0});
-      left = lat - 2; rd = !m_write; q = m_addr; if (m_write) for (int i = 0; i < 32; i++) if (m_be[31-i]) mem[m_addr][255 - 8*i -: 8] = m_wdata[255 - 8*i -: 8];
+    m_rvalid <= 0; m_ready <= !m_reset;
+    if (m_reset) begin flying.delete(); due.delete(); m_ready <= 0; end
+    else begin
+      if (m_valid && m_ready) begin
+        if (m_addr >= RAM / 32) $fatal(1, "memory address %h", {m_addr, 5'd0});
+        if (m_write) begin for (int i = 0; i < 32; i++) if (m_be[31-i]) mem[m_addr][255 - 8*i -: 8] = m_wdata[255 - 8*i -: 8]; end
+        else begin flying.push_back(mem[m_addr]); due.push_back(cyc + lat - 1); if (due.size() > 8) $fatal(1, "more than 8 reads"); end
+      end
+      if (due.size() != 0 && due[0] <= cyc) begin m_rvalid <= 1; m_rdata <= flying.pop_front(); void'(due.pop_front()); end
     end
   end
 
@@ -49,6 +55,20 @@ module tb_m138k_os;
   task automatic key(logic [7:0] c);
     uart_rx = 0; repeat (217) @(posedge clk); for (int i = 0; i < 8; i++) begin uart_rx = c[i]; repeat (217) @(posedge clk); end uart_rx = 1; repeat (217) @(posedge clk);
   endtask
+
+  string shot; int shot_ms = -1;
+  initial if ($value$plusargs("shot=%s", shot)) begin
+    int at, f, k; logic was;
+    at = shot.len() - 1; while (at > 0 && shot[at] != "@") at--;
+    if (at == 0 || !$test$plusargs("display")) $fatal(1, "+shot=FILE@MS needs +display");
+    shot_ms = shot.substr(at + 1, shot.len() - 1).atoi(); shot = shot.substr(0, at - 1);
+    while (cyc < longint'(shot_ms) * 25000) @(posedge clk);
+    was = 1; forever begin @(negedge pix_clk); if (vsync && !was) break; was = vsync; end
+    f = $fopen(shot, "wb"); if (f == 0) $fatal(1, "cannot write %s", shot);
+    $fwrite(f, "P5\n1280 720\n255\n");
+    k = 0; while (k < 1280 * 720) begin @(negedge pix_clk); if (de) begin $fwrite(f, "%c", gray); k++; end end
+    $fclose(f); shot_ms = -1; $display("shot written: %s, %0.3f s", shot, real'(cyc) / 25e6);
+  end
 
   initial begin
     if (!$value$plusargs("card=%s", file)) $fatal(1, "no card"); fd = $fopen(file, "rb"); if (fd == 0) $fatal(1, "cannot open %s", file);
@@ -80,6 +100,7 @@ module tb_m138k_os;
       end
       else if (what == "mark") begin $fwrite(times, "@@ %s: %0.3f s, +%0d clocks\n", arg, now(), cyc - mark); $fflush(times); mark = cyc; end
     end
+    while (shot_ms >= 0) @(posedge clk);
     ok = !over; $fwrite(times, "%0.3f %s\n", now(), line); $fclose(times);
     if ($value$plusargs("keep=%s", file)) begin fd = $fopen(file, "wb"); for (int i = 0; i < size / 4; i++) $fwrite(fd, "%u", {<<8{card.words[i]}}); $fclose(fd); end
     $display("%s %0.2f simulated seconds, %0d characters, %0d card commands, %0d bus errors, progress %h%s%s", ok ? "PASS" : "FAIL", now(), n, card.commands, errors, progress, stopped ? ", stopped" : "", panicked ? ", panicked" : "");

@@ -3,7 +3,7 @@
 Contract for milestone 5. The scanout of the Nano ([scanout.md](scanout.md)) is reused unchanged in mode 0: 1280x720 at 60 Hz,
 1 or 2 bits a pixel. New are its path to memory, its registers and, if measurements ask for it, a BitBLT circuit.
 
-**Status: specified 2026-12-31. Step 1 (mem_share, scan_fetch) passes in simulation; the rest is not built.**
+**Status: specified 2026-12-31. Steps 1 and 2 (memory path, registers, window, system) pass in simulation; no fit, no kernel driver, no BitBLT.**
 
 ## Memory
 
@@ -130,3 +130,23 @@ Each step is one commit with its checks: (1) mem_share, scan_fetch; (2) display,
   A change to scanout's memory side must keep that.
 - scan_fetch keeps its addresses inside the framebuffer: an offset beyond it wraps to its start.
 - check-video.sh passes (without the Gowin library).
+
+2026-12-31, step 2, simulation only:
+
+- **Point 3:** scripts/check-display.sh passes: sim/tb_display.sv at 25 and 34 MHz, 8 whole frames each, depth, palette or "on" written at
+  random times (more than 450 times off). Nine broken variants of display.sv are caught.
+- **Point 4:** scripts/check-bus040.sh passes, with a run without framebuffer; a window that is not moved to FB_BASE is caught.
+- **Point 5:** scripts/check-boot040.sh runs sim/ap040/display_image.S from the card on the whole system with 1 MiB of RAM: four pictures of 921,600
+  pixels each match, one of them after a restart by command made while the display was fetching; the RESET instruction is checked too.
+  12.0 million clocks, 43 s. The other 22 cases pass and the 8 broken ROMs are caught, as before.
+- The boot ROM's work area, the top 64 KiB of RAM, lies in the framebuffer and so now bypasses L2. In one run of the OS bench the kernel was
+  loaded at 1.223 s instead of 1.213 s.
+- The OS bench without +display ran 600 ms of simulated time in 34.8 and 36.1 s of CPU, before the change 34.4 and 34.9 s (loaded machine, two runs).
+  Its memory model, and that of the boot bench, now takes a request a clock with up to 8 reads outstanding; a write no longer occupies it.
+
+Choices of display.sv that the text above leaves open:
+
+- FRAMES counts the frames that have started, so it stands while the display is off.
+- STATUS bit 1 is set when scanout's underrun flag rises. That flag stays until scanout is switched off, so after clearing the bit a further
+  underrun is reported only after the display has been switched off and on (a change of depth or palette does that).
+- A restart also resets the pixel side of scanout, as its contract demands that both resets overlap: the sync signals start again.

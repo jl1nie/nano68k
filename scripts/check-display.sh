@@ -1,14 +1,15 @@
 #!/bin/bash
-# check-display.sh: the shared memory port and the display's line fetch of the 138K, and broken variants that must fail.
+# check-display.sh: the shared memory port, line fetch and display of the 138K, and broken variants that must fail.
 # Needs Verilator 5; about a minute on 20 cores. Contract: docs/video/display138.md
 set -euo pipefail
 cd "$(dirname "$0")/.."; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-share=rtl/memory/mem_share.sv; fetch=rtl/video/scan_fetch.sv
+share=rtl/memory/mem_share.sv; fetch=rtl/video/scan_fetch.sv; disp=rtl/system/display.sv
 slot() { while (( $(jobs -rp | wc -l) >= 8 )); do wait -n || true; done; }
 build() { verilator --binary --timing -O3 -Wno-fatal -Wno-lint -Wno-style -Werror-PINMISSING -Werror-LATCH --assert --top-module "$2" \
   --Mdir "$tmp/$1.o" -o tb "${@:3}" >"$tmp/$1.build" 2>&1 || { grep -m5 Error "$tmp/$1.build" >&2; return 1; }; }
 build_share() { build "$1" tb_mem_share "$2" sim/tb_mem_share.sv; }
 build_fetch() { build "$1" tb_scan_fetch "$2" rtl/memory/mem_share.sv rtl/video/scanout.sv sim/tb_scan_fetch.sv; }
+build_disp() { build "$1" tb_display "$2" rtl/video/scanout.sv rtl/video/scan_fetch.sv sim/tb_display.sv; }
 share_broken=( # NAME|SED
   'owner|s/owner\[head\] : 3/owner[head + 3'"'d1"'] : 3/'
   'priority|s/wire \[1:0\] pick = .*/wire [1:0] pick = l2 ? 2'"'d1"' : blit ? 2'"'d2"' : 2'"'d0"';/'
@@ -22,11 +23,24 @@ fetch_broken=(
   'oldkept|s/skip <= flight_next; fill/skip <= junk || !enable ? 5'"'d0"' : flight_next; fill/'
   'abandoned|s/wire drop = .*/wire drop = !enable;/'
 )
+disp_broken=(
+  'settle|s/wire settled = quiet\[6\];/wire settled = quiet[1];/'
+  'live|s/if (!on || differs) begin enable <= 0; quiet <= 0; end/if (!on) begin enable <= 0; quiet <= 0; end else if (differs) begin two_now <= two; palette_now <= palette; end/'
+  'samevalue|s/if (!on || differs)/if (!on || differs || wr \&\& addr[4:2] == 3'"'d3"')/'
+  'sizes|s/bad = be != 4.hF || /bad = /'
+  'unlisted|s/ || addr\[11:5\] != 0;/;/'
+  'unmasked|s/irq <= (framed_next .*;/irq <= framed_next || late_next;/'
+  'lateirq|s/irq <= (framed_next .*;/irq <= (framed \&\& inten[0]) || (late \&\& inten[1]);/'
+  'noreset|s/if (!rst_n || dev_reset) begin/if (!rst_n) begin/'
+  'noclear|s/(framed \&\& !(clear \&\& wdata\[0\]))/framed/'
+)
 jobs=()
+slot; build_disp disp $disp & jobs+=($!)
 slot; build_share share $share & jobs+=($!)
 slot; build_fetch fetch $fetch & jobs+=($!)
-for b in "${share_broken[@]}" "${fetch_broken[@]}"; do n=${b%%|*}
-  if [[ " ${share_broken[*]} " == *" $b "* ]]; then src=$share; kind=share; else src=$fetch; kind=fetch; fi
+for b in "${share_broken[@]}" "${fetch_broken[@]}" "${disp_broken[@]}"; do n=${b%%|*}
+  if [[ " ${share_broken[*]} " == *" $b "* ]]; then src=$share; kind=share
+  elif [[ " ${fetch_broken[*]} " == *" $b "* ]]; then src=$fetch; kind=fetch; else src=$disp; kind=disp; fi
   sed "${b#*|}" $src >"$tmp/$n.sv"
   cmp -s "$tmp/$n.sv" $src && { echo "Control $n did not apply" >&2; exit 1; }
   slot; "build_$kind" "$n" "$tmp/$n.sv" & jobs+=($!); done
@@ -39,10 +53,12 @@ for d in 0 1; do for l in 1 16 64; do run "fetch$d-$l" fetch +depth2=$d +lat=$l 
 run fetchblit fetch +depth2=1 +lat=64 +blit +seed=$((RANDOM+1)); good+=(fetchblit)
 for b in "${share_broken[@]}"; do n=${b%%|*}; run "${n}0" $n +mode=0 +n=30000; run "${n}1" $n +mode=1 +n=30000; done
 for b in "${fetch_broken[@]}"; do n=${b%%|*}; run "${n}0" $n +depth2=0 +lat=64; run "${n}1" $n +depth2=1 +lat=64; done
+run disp25 disp +seed=$((RANDOM+1)); run disp34 disp +half=14.7 +seed=$((RANDOM+1)); good+=(disp25 disp34)
+for b in "${disp_broken[@]}"; do n=${b%%|*}; run "${n}0" $n +seed=1; run "${n}1" $n +seed=2 +half=14.7; done
 wait || true
 bad=0
 for n in "${good[@]}"; do grep -h '^PASS' "$tmp/$n.log" || { bad=1; echo "$n: $(grep -h -m1 'atal\|rror' "$tmp/$n.log" || echo 'no result')" >&2; }; done
-for b in "${share_broken[@]}" "${fetch_broken[@]}"; do n=${b%%|*}
+for b in "${share_broken[@]}" "${fetch_broken[@]}" "${disp_broken[@]}"; do n=${b%%|*}
   # caught means: a check of the bench or an assertion failed, not only that there was no PASS
   failed=$(cat "$tmp/$n"[01].log | grep -m1 'Fatal\|%Error\|Assertion' || true)
   if [[ -z $failed ]] || { grep -q '^PASS' "$tmp/${n}0.log" && grep -q '^PASS' "$tmp/${n}1.log"; }; then echo "Control $n was not caught" >&2; bad=1

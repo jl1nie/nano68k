@@ -1,7 +1,8 @@
 // AP68040 bus to second-level cache, devices and one DMA master. Contract: docs/system/bus040.md
 module bus040 #(
   parameter logic [31:0] RAM_BYTES = 32'h0800_0000, ROM_BYTES = 32'h0001_0000,
-  parameter logic [31:0] FB_BASE = 32'h07C0_0000, FB_BYTES = 32'h0040_0000,
+  // Framebuffer: FB_BYTES a power of two and FB_BASE a multiple of it, 0 for none. It is also seen at FB_WINDOW.
+  parameter logic [31:0] FB_BYTES = 32'h0008_0000, FB_BASE = RAM_BYTES - FB_BYTES, FB_WINDOW = 32'hFF80_0000,
   parameter logic [31:0] DEV_BASE = 32'hFF00_0000, DEV_LAST = 32'hFFFF_FFFF
 ) (
   input  logic        clk, rst_n, overlay,
@@ -38,8 +39,10 @@ module bus040 #(
   wire refused = tt == 2'd2 || (ack_cycle && tm == 0);
   wire rom = overlay && rw_n && a < ROM_BYTES;
   wire ram = a < RAM_BYTES;
-  wire dev = rom || (a >= DEV_BASE && a <= DEV_LAST);
-  wire to_l2 = !ack_cycle && !refused && !rom && ram;
+  wire window = a >= FB_WINDOW && a - FB_WINDOW < FB_BYTES;              // inside the device range
+  wire dev = rom || (!window && a >= DEV_BASE && a <= DEV_LAST);
+  wire to_l2 = !ack_cycle && !refused && !rom && (ram || window);
+  wire [26:2] cpu_addr = window ? FB_BASE[26:2] | (a[26:2] & 25'((FB_BYTES - 1) >> 2)) : a[26:2];
   wire to_dev = !ack_cycle && !refused && dev;
   wire [3:0] lanes = siz == 2'd1 ? 4'b1000 >> a[1:0] : siz == 2'd2 ? (a[1] ? 4'b0011 : 4'b1100) : 4'hF;
 
@@ -51,7 +54,7 @@ module bus040 #(
   assign l2_valid = cpu_wants || dma_wants;
   assign l2_write = pick_dma ? dma_write : !rw_n;
   assign l2_burst = pick_dma ? dma_burst : siz == 2'd3;
-  assign l2_addr = pick_dma ? dma_addr : a[26:2];
+  assign l2_addr = pick_dma ? dma_addr : cpu_addr;
   assign l2_bypass = {5'd0, l2_addr, 2'd0} >= FB_BASE && {5'd0, l2_addr, 2'd0} - FB_BASE < FB_BYTES;
   assign l2_be = pick_dma ? dma_be : lanes;
   assign l2_wdata = owner_dma ? dma_wdata : d_o;    // taken with ack, after the request
