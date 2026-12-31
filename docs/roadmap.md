@@ -121,7 +121,7 @@ Decided 2026-12-31: 1280x720 with **2 bits a pixel, four grays**, as on the Nano
 
 - [ ] Implement 720p video DMA, indexed palette, line buffers and framebuffer mapping; prove no display underrun with CPU stress.
 - [ ] Validate the Nano's X server with a 2 bpp framebuffer and existing X11 applications.
-- [ ] Add input, keyboard and mouse; the final desktop must not require a host.
+- [ ] Add input, keyboard and mouse ([138K plan](system/input138.md)); the final desktop must not require a host.
 - [ ] Port ku backend and NetBSD ABI/ELF target; run common language conformance and differential tests against the host compiler.
 - [ ] Bootstrap and run ku on the target; validate deterministic self-hosting (compare normalized build artifacts if timestamps or paths differ).
 - [ ] Close timing at 33.75 MHz; measure desktop and compiler workloads in the 16/32/64 MiB profiles.

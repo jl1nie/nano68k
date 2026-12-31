@@ -40,7 +40,7 @@ Every page is 4 KiB. The kernel numbers input i of controller n as 8 + 32(n-1) +
 | Serial port | FF020000 | level 5 input 0, number 88 |
 | SD card | FF021000 | level 3 input 0, number 48 |
 | [Display](../video/display138.md) | FF022000, FF800000 | level 4 input 0, number 68 |
-| Keyboard and mouse, reserved | FF023000 | level 2 input 0, number 28 |
+| [Keyboard and mouse](input138.md), not built | FF023000 | level 2 input 0, number 28 |
 | Boot ROM, 64 KiB | FFFF0000 | none |
 
 Terminal and disk code both block levels up to 5. The serial port is on 5 so that it can interrupt the disk's handler and
