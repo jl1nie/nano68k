@@ -61,6 +61,7 @@ This follows CPU selection and precedes the M1 memory map and peripheral specs, 
 - [x] 138K: order of candidates, decided 2026-12-31. First NetBSD 11.1 following the virt68k platform; if it is too slow at 25 MHz or fails on the AP68040, 1.6.2 with nano68k moved to the 68040. A 1995 release (1.1) only if period fidelity matters more than the existing work.
 - [x] 138K: [AP68040 acceptance tests](m0/ap68040-acceptance.md#results), on RTL.
 - [x] 138K: [devices virt68k needs](system/m138k.md), with a proposal for the board.
+- [x] 138K: [device specification](system/m138k-devices.md): interrupts, time, serial port, SD card, boot ROM.
 - [ ] 138K: NetBSD 11.1 on the AP68040 in simulation, with a speed estimate.
 - [x] Nano: measure a reduced NetBSD 11.1 in 8 MiB on an emulator. [Result](os/netbsd-8mib.md): it runs with swap but at the limit, and a full boot is estimated at 8 to 16 minutes.
 - [x] Nano: measure older releases the same way. [Result](os/netbsd-old.md): the stock NetBSD 1.6.2 kernel completes the workload in 7.75 MiB without swap.
