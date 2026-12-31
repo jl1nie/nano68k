@@ -3,7 +3,7 @@
 Contract for milestone 5. The scanout of the Nano ([scanout.md](scanout.md)) is reused unchanged in mode 0: 1280x720 at 60 Hz,
 1 or 2 bits a pixel. New are its path to memory, its registers and, if measurements ask for it, a BitBLT circuit.
 
-**Status: specified 2026-12-31. Steps 1 and 2 (memory path, registers, window, system) pass in simulation; no fit, no kernel driver, no BitBLT.**
+**Status: specified 2026-12-31. Memory path, registers, window and system pass in simulation and are routed; the kernel shows its console. X and the measurement are under way, no BitBLT.**
 
 ## Memory
 
@@ -143,6 +143,12 @@ Each step is one commit with its checks: (1) mem_share, scan_fetch; (2) display,
   loaded at 1.223 s instead of 1.213 s.
 - The OS bench without +display ran 600 ms of simulated time in 34.8 and 36.1 s of CPU, before the change 34.4 and 34.9 s (loaded machine, two runs).
   Its memory model, and that of the boot bench, now takes a request a clock with up to 8 reads outstanding; a write no longer occupies it.
+
+2026-12-31, step 3, the system with display placed and routed on the GW5AST-138C by Education 1.9.11.03, constraints 33.75 and 74.25 MHz: CPU clock 33.56 MHz, pixel clock 170 MHz,
+no hold violations; 55,147 logic units (40%), 14,875 registers, 233 of 340 block RAMs, 21 DSP blocks. So the required 25 MHz are met with margin, 33.75 MHz just not (five
+endpoints, before 34.7 MHz without display). Memory controller, HDMI output, pin constraints and pin delays are missing.
+
+2026-12-31, step 4: NetBSD 1.6.2 finds the display and draws its boot messages; seen in a picture taken from the framebuffer, not compared with the serial line yet.
 
 Choices of display.sv that the text above leaves open:
 

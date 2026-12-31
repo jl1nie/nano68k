@@ -56,6 +56,20 @@ module tb_m138k_os;
     uart_rx = 0; repeat (217) @(posedge clk); for (int i = 0; i < 8; i++) begin uart_rx = c[i]; repeat (217) @(posedge clk); end uart_rx = 1; repeat (217) @(posedge clk);
   endtask
 
+  longint first_draw = 0, last_draw = 0; int drawn = 0;
+  always @(posedge clk) if (m_valid && m_ready && m_write && m_addr >= (RAM - 524288) / 32) begin if (first_draw == 0) first_draw <= cyc; last_draw <= cyc; drawn++; end
+
+  // the script's "shot FILE": what the display's registers show, taken from memory, so without the pixel clock
+  task automatic picture(string name);
+    int f; logic [18:0] b; logic [7:0] d; logic [1:0] v; logic [31:0] pal;
+    f = $fopen(name, "wb"); if (f == 0) $fatal(1, "cannot write %s", name); $fwrite(f, "P5\n1280 720\n255\n"); pal = dut.video.palette;
+    for (int k = 0; k < 1280 * 720; k++) begin
+      b = 19'({dut.video.start, 7'd0} + 19'(dut.video.two ? k / 4 : k / 8)); d = mem[(RAM - 524288 + int'(b)) / 32][255 - 8 * b[4:0] -: 8];
+      v = dut.video.two ? d[7 - 2 * (k % 4) -: 2] : {2{d[7 - k % 8]}}; $fwrite(f, "%c", dut.video.on ? pal[8 * v +: 8] : 8'd0);
+    end
+    $fclose(f); $fwrite(times, "@@ shot %s: %0.3f s\n", name, now()); $fflush(times);
+  endtask
+
   string shot; int shot_ms = -1;
   initial if ($value$plusargs("shot=%s", shot)) begin
     int at, f, k; logic was;
@@ -84,6 +98,12 @@ module tb_m138k_os;
         at = -1; while (!over && at < 0) begin repeat (500) @(posedge clk); at = find(seen, arg); over = over || panicked || stopped || (limit != 0 && cyc > limit * 25000); end
         if (at >= 0) begin at += arg.len(); seen = at >= seen.len() ? "" : seen.substr(at, seen.len() - 1); end
       end else if (what == "send") begin repeat (25000) @(posedge clk); foreach (arg[i]) key(arg[i]); key(8'h0D); end
+      else if (what == "shot") picture(arg);
+      else if (what == "keydraw") begin                // send a key; when is the framebuffer written, until 200 ms without a write?
+        longint k0; repeat (25000) @(posedge clk); key(8'(arg.atohex())); k0 = cyc; drawn = 0; first_draw = 0; last_draw = k0;
+        while (!over && cyc < last_draw + 5000000) begin repeat (100) @(posedge clk); over = limit != 0 && cyc > limit * 25000; end
+        $fwrite(times, "@@ key %s: first pixel %0.1f ms, last %0.1f ms, %0d writes\n", arg, real'(first_draw - k0) / 25000, real'(last_draw - k0) / 25000, drawn); $fflush(times);
+      end
       else if (what == "sendraw") begin repeat (25000) @(posedge clk); key(8'(arg.atohex())); end
       else if (what == "pause") repeat (arg.atoi() * 25000) @(posedge clk);
       else if (what == "fault") begin

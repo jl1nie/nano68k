@@ -64,6 +64,16 @@
 #define  SD_ABORT	0x2c
 #define  SD_SEGADDR(i)	(0x100 + 8 * (i))
 #define  SD_SEGLEN(i)	(0x104 + 8 * (i))
+#define VIDEO_BASE	0xff022000
+#define  VIDEO_CTRL	0x04
+#define   VIDEO_ON	0x0001
+#define   VIDEO_2BIT	0x0002
+#define  VIDEO_START	0x08		/*  bytes, a multiple of 128 */
+#define  VIDEO_PALETTE	0x0c
+
+#define FB_PHYS		0xff800000	/* the top of RAM again, never cached */
+#define FB_MEMORY	FB_PHYS		/* seen through TT1 */
+#define FB_SIZE		0x80000		/* taken from the top of RAM */
 #else /* !NANO138 */
 
 #define SYS_BASE	0x40000000	/* system registers */
@@ -114,6 +124,8 @@
 
 #define FB_WINDOW	0x44000000	/* the RAM again, seen through TT0 */
 #define FB_SIZE		0x40000		/* taken from the top of RAM */
+#define FB_PHYS		(bootinfo[BI_MEMSIZE] - FB_SIZE)
+#define FB_MEMORY	(FB_WINDOW + FB_PHYS)
 #endif /* NANO138 */
 
 /* Bits of the serial port, the same in both */

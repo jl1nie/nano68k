@@ -35,6 +35,7 @@ without the option nothing changes for the Nano. Devices: [138K devices](../syst
 - **SD card.** `sdhost.c` instead of `sdcard.c`: native mode, four lines, DMA straight to the buffer. A request is one command of up to 128 blocks and one or two
   interrupts. Before each transfer the pages of the buffer are written back and dropped from the data cache, and dropped again after a read. A
   buffer that does not start on a cache line goes through one that does. Retries and errors as below, but for the whole request.
+- **Display.** As on the Nano, with the 512 KiB at FF800000: the kernel uses them through the transparent translation, `mmap` gives the same addresses, uncached.
 - **Accepted when** it starts from the card in the whole-system simulation, passes `regress`, `swap` and a file check, and the Nano's kernel is
   unchanged. Then the same commands are timed on both systems.
 
@@ -43,6 +44,9 @@ Results in the whole-system simulation, 25 MHz, memory latency 16 clocks, script
 - `n138-start.txt`, 32 MiB of RAM: devices at 0.86 s, shell at 5.3 s, second `ls /` 0.1 s, a copied file compares equal, FPU result right, clean `fsck`, and
   `reboot` returns to the boot ROM. PASS.
 - `regress` and `swap`, 8 MiB of RAM: all checks pass; swapping from 9.8 to 27.2 s; no bus errors.
+- `n138-fault.txt`, 8 MiB: swapping while the card rejects a write, gives a bad response, a bad CRC, no response, and data that never comes. All five are reported and
+  retried, every word checked afterwards, PASS.
+- Complete installation with all standard services (`full-root.sh`), 32 MiB: login prompt at 44.9 s, login 2.8 s, second `ls /` 0.09 s, `ps -ax` with `vmstat -s` 0.7 s.
 - The first version translated instruction fetches from FFxxxxxx transparently too. After a trap from a signal handler's return code on the
   user's stack, the CPU prefetched there as supervisor and reached the bus, 4 times in `regress`. Now only data is transparent, and it no longer happens.
 

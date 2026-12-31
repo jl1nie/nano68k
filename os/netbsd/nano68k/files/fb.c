@@ -24,7 +24,7 @@
 #define WIDTH	1280
 #define HEIGHT	720
 #define STRIDE	(WIDTH / 8)
-#define MEMORY	((u_char *)(FB_WINDOW + bootinfo[BI_MEMSIZE] - FB_SIZE))
+#define MEMORY	((u_char *)FB_MEMORY)
 
 static int	fb_match(struct device *, struct cfdata *, void *);
 static void	fb_attach(struct device *, struct device *, void *);
@@ -53,7 +53,23 @@ fb_show(void)
 		return;
 	fb_shown = fb_ri.ri_bits;
 	/* Taken over at the start of the next frame. */
+#ifdef NANO138
+	REG4(VIDEO_BASE, VIDEO_START) = fb_shown - MEMORY;
+#else
 	REG2(VIDEO_BASE, VIDEO_START) = (fb_shown - (u_char *)FB_WINDOW) / 128;
+#endif
+}
+
+static void
+fb_control(int bits)
+{
+
+#ifdef NANO138
+	REG4(VIDEO_BASE, VIDEO_PALETTE) = 0xffaa5500;
+	REG4(VIDEO_BASE, VIDEO_CTRL) = bits;
+#else
+	REG2(VIDEO_BASE, VIDEO_CTRL) = bits;
+#endif
 }
 
 /*
@@ -84,7 +100,7 @@ fb_init(void)
 	fb_emul = wsemul_pick("vt100");
 	fb_cookie = (*fb_emul->cnattach)(&fb_screen, ri, 0, 0, fb_attr);
 	fb_show();
-	REG2(VIDEO_BASE, VIDEO_CTRL) = VIDEO_ON;	/* 1280x720, 1 bit */
+	fb_control(VIDEO_ON);		/* 1280x720, 1 bit */
 }
 
 /*
@@ -148,12 +164,12 @@ static void
 fb_mode(int depth)
 {
 
-	REG2(VIDEO_BASE, VIDEO_CTRL) = 0;	/* the depth changes only while off */
+	fb_control(0);			/* the depth changes only while off */
 	memset(MEMORY, 0, FB_SIZE);
 	fb_ri.ri_bits = MEMORY;
 	fb_shown = NULL;
 	fb_show();
-	REG2(VIDEO_BASE, VIDEO_CTRL) = VIDEO_ON | (depth == 2 ? VIDEO_2BIT : 0);
+	fb_control(VIDEO_ON | (depth == 2 ? VIDEO_2BIT : 0));
 }
 
 int
@@ -200,7 +216,7 @@ fbmmap(dev_t dev, off_t off, int prot)
 
 	if (off < 0 || off >= FB_SIZE)
 		return (-1);
-	return (m68k_btop(bootinfo[BI_MEMSIZE] - FB_SIZE + off));
+	return (m68k_btop(FB_PHYS + off));
 }
 
 int

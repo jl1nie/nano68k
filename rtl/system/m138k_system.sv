@@ -33,6 +33,7 @@ module m138k_system #(
     else if (count != '1) count <= count + 1'b1;
     else run <= 1;
   assign m_reset = !run;
+  logic overlay;                                    // ROM at address 0; the caches are off as long
   logic rsto_n; wire dev_reset = !rsto_n;
 
   // ---- CPU
@@ -45,7 +46,7 @@ module m138k_system #(
     .dbg_hfpc(), .dbg_ev(), .dbg_evpc(), .dbg_halted());
 
   // ---- bus and memory
-  logic overlay, dma_valid, dma_write, dma_burst, dma_ready, dma_ack; logic [26:2] dma_addr; logic [31:0] dma_wdata; logic [3:0] dma_be;
+  logic dma_valid, dma_write, dma_burst, dma_ready, dma_ack; logic [26:2] dma_addr; logic [31:0] dma_wdata; logic [3:0] dma_be;
   logic dev_valid, dev_write, dev_rom, dev_ack, dev_err; logic [31:0] dev_addr, dev_wdata, dev_rdata; logic [3:0] dev_be;
   logic l2_valid, l2_write, l2_burst, l2_bypass, l2_ready, l2_ack; logic [26:2] l2_addr; logic [31:0] l2_wdata, l2_rdata; logic [3:0] l2_be;
   bus040 #(.RAM_BYTES(RAM_BYTES)) adapter(.clk, .rst_n(run), .overlay, .a, .d_o, .siz, .tt, .tm, .rw_n, .ts_n, .lock_n,

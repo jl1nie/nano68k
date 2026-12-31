@@ -14,6 +14,7 @@ static struct mainbus_attach_args devs[] = {
 	{ "clock",	TIMER_BASE,	6 },
 	{ "nsio",	SIO_BASE,	5 },
 	{ "ld",		SD_BASE,	3 },
+	{ "fb",		VIDEO_BASE,	0 },
 #else
 	{ "clock",	TIMER_BASE,	5 },
 	{ "nsio",	SIO_BASE,	6 },
@@ -44,9 +45,10 @@ mainbus_attach(struct device *parent, struct device *self, void *aux)
 
 #ifdef NANO138
 	printf(": interface version %d\n", REG4(SYS_BASE, SYS_VERSION));
-	/* Every device is input 0 of the controller for its level. */
+	/* Every device with an interrupt is input 0 of the controller for its level. */
 	for (i = 0; i < sizeof(devs) / sizeof(devs[0]); i++)
-		if (config_found(self, &devs[i], mainbus_print) != NULL)
+		if (config_found(self, &devs[i], mainbus_print) != NULL &&
+		    devs[i].ma_ilvl != 0)
 			REG4(INTC_BASE(devs[i].ma_ilvl), INTC_ENABLE) = 1;
 #else
 	printf(": interface version %d\n", REG2(SYS_BASE, SYS_VERSION));

@@ -1,0 +1,28 @@
+expect Enter pathname of shell or RETURN for sh:
+shot /o/x-console.pgm
+send 
+expect # 
+send . /etc/session.sh; echo set$((1+1))
+expect set2
+expect # 
+mark set
+send Xnano :0 -noreset -ac -nolisten tcp </dev/null & X=$!
+expect # 
+send ready; echo ready$((1+1))
+expect ready2
+mark X answers
+send xterm -geometry 80x24+30+40 -e sh -c 'echo xterm$((1+1)) >/dev/console; exec sh' &
+expect xterm2
+mark first xterm
+send twm -f /etc/twmrc & xclock -geometry 200x200+1000+60 & xcalc -geometry +700+60 & echo two$((1+1))
+expect two2
+send xterm -geometry 60x12+560+460 -e sh -c 'echo "NetBSD 1.6.2 on the 138K"; echo second$((1+1)) >/dev/console; exec sh' &
+expect second2
+mark second xterm
+pause 3000
+shot /o/x-3.pgm
+pause 5000
+shot /o/x-8.pgm
+send kill $X; wait $X; echo end$((1+1))
+expect end2
+mark end

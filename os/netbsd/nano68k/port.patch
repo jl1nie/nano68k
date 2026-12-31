@@ -1,6 +1,6 @@
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/conf/Makefile.nano68k b/conf/Makefile.nano68k
---- a/conf/Makefile.nano68k	2026-12-31 17:46:41.751867041 +0900
-+++ b/conf/Makefile.nano68k	2026-12-31 17:46:41.755866970 +0900
+--- a/conf/Makefile.nano68k	2026-12-31 18:36:49.266683179 +0900
++++ b/conf/Makefile.nano68k	2026-12-31 18:36:49.270683110 +0900
 @@ -42,7 +42,7 @@
  ## (4) local objects, compile rules, and dependencies
  ##
@@ -11,8 +11,8 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
  MD_OBJS=	locore.o ${FPSP}
  MD_CFILES=
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/conf/files.nano68k b/conf/files.nano68k
---- a/conf/files.nano68k	2026-12-31 17:46:41.751867041 +0900
-+++ b/conf/files.nano68k	2026-12-31 17:46:41.755866970 +0900
+--- a/conf/files.nano68k	2026-12-31 18:36:49.266683179 +0900
++++ b/conf/files.nano68k	2026-12-31 18:36:49.270683110 +0900
 @@ -19,9 +19,7 @@
  file arch/nano68k/nano68k/trap.c
  file arch/nano68k/nano68k/vm_machdep.c
@@ -93,8 +93,8 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
  
  # NetBSD m68k a.out Binary Compatibility (COMPAT_AOUT_M68K)
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/include/cpu.h b/include/cpu.h
---- a/include/cpu.h	2026-12-31 17:46:41.751867041 +0900
-+++ b/include/cpu.h	2026-12-31 17:46:41.755866970 +0900
+--- a/include/cpu.h	2026-12-31 18:36:49.266683179 +0900
++++ b/include/cpu.h	2026-12-31 18:36:49.270683110 +0900
 @@ -132,6 +132,7 @@
  
  #define SIR_NET		0x1
@@ -127,8 +127,8 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
  extern	u_int intiobase_phys, intiotop_phys;	/* XXX */
  
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/include/intr.h b/include/intr.h
---- a/include/intr.h	2026-12-31 17:46:41.751867041 +0900
-+++ b/include/intr.h	2026-12-31 17:46:41.755866970 +0900
+--- a/include/intr.h	2026-12-31 18:36:49.266683179 +0900
++++ b/include/intr.h	2026-12-31 18:36:49.270683110 +0900
 @@ -40,6 +40,9 @@
  #define _MACHINE_INTR_H
  
@@ -160,8 +160,8 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
  #define splhigh()       spl7()
  #define splsched()      spl7()
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/include/param.h b/include/param.h
---- a/include/param.h	2026-12-31 17:46:41.751867041 +0900
-+++ b/include/param.h	2026-12-31 17:46:41.755866970 +0900
+--- a/include/param.h	2026-12-31 18:36:49.266683179 +0900
++++ b/include/param.h	2026-12-31 18:36:49.270683110 +0900
 @@ -65,6 +65,10 @@
  #define MSGBUFSIZE	NBPG		/* default message buffer size */
  #endif
@@ -174,8 +174,8 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
   * Minimum and maximum sizes of the kernel malloc arena in PAGE_SIZE-sized
   * logical pages.
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/autoconf.c b/nano68k/autoconf.c
---- a/nano68k/autoconf.c	2026-12-31 17:46:41.751867041 +0900
-+++ b/nano68k/autoconf.c	2026-12-31 17:46:41.755866970 +0900
+--- a/nano68k/autoconf.c	2026-12-31 18:36:49.270683110 +0900
++++ b/nano68k/autoconf.c	2026-12-31 18:36:49.270683110 +0900
 @@ -81,25 +81,7 @@
  void
  cpu_rootconf()
@@ -204,8 +204,8 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
  		(booted_device) ? booted_device->dv_xname : "<unknown>");
  
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/conf.c b/nano68k/conf.c
---- a/nano68k/conf.c	2026-12-31 17:46:41.751867041 +0900
-+++ b/nano68k/conf.c	2026-12-31 17:46:41.755866970 +0900
+--- a/nano68k/conf.c	2026-12-31 18:36:49.270683110 +0900
++++ b/nano68k/conf.c	2026-12-31 18:36:49.270683110 +0900
 @@ -49,12 +49,8 @@
  #include <sys/vnode.h>
  
@@ -346,8 +346,8 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
  	/* 12 */	NODEV,
  	/* 13 */	NODEV,
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/locore.s b/nano68k/locore.s
---- a/nano68k/locore.s	2026-12-31 17:46:41.751867041 +0900
-+++ b/nano68k/locore.s	2026-12-31 17:46:41.755866970 +0900
+--- a/nano68k/locore.s	2026-12-31 18:36:49.266683179 +0900
++++ b/nano68k/locore.s	2026-12-31 18:36:49.270683110 +0900
 @@ -45,12 +45,15 @@
  #include "opt_compat_netbsd.h"
  #include "opt_ddb.h"
@@ -670,8 +670,8 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
  	.asciz	"statclock"
  GLOBAL(eintrnames)
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/machdep.c b/nano68k/machdep.c
---- a/nano68k/machdep.c	2026-12-31 17:46:41.751867041 +0900
-+++ b/nano68k/machdep.c	2026-12-31 17:46:41.755866970 +0900
+--- a/nano68k/machdep.c	2026-12-31 18:36:49.270683110 +0900
++++ b/nano68k/machdep.c	2026-12-31 18:36:49.270683110 +0900
 @@ -76,6 +76,7 @@
  #include <sys/sysctl.h>
  
@@ -968,8 +968,8 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
 -}
 -#endif
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/pmap_bootstrap.c b/nano68k/pmap_bootstrap.c
---- a/nano68k/pmap_bootstrap.c	2026-12-31 17:46:41.751867041 +0900
-+++ b/nano68k/pmap_bootstrap.c	2026-12-31 17:46:41.755866970 +0900
+--- a/nano68k/pmap_bootstrap.c	2026-12-31 18:36:49.270683110 +0900
++++ b/nano68k/pmap_bootstrap.c	2026-12-31 18:36:49.270683110 +0900
 @@ -204,24 +204,6 @@
  			protoste += (SG4_LEV2SIZE * sizeof(st_entry_t));
  		}
@@ -1033,8 +1033,8 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
  			     num < sizeof(kpm->pm_stfree)*NBBY;
  			     num++)
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/trap.c b/nano68k/trap.c
---- a/nano68k/trap.c	2026-12-31 17:46:41.751867041 +0900
-+++ b/nano68k/trap.c	2026-12-31 17:46:41.755866970 +0900
+--- a/nano68k/trap.c	2026-12-31 18:36:49.270683110 +0900
++++ b/nano68k/trap.c	2026-12-31 18:36:49.270683110 +0900
 @@ -50,6 +50,7 @@
  #include "opt_kgdb.h"
  #include "opt_execfmt.h"
@@ -1100,8 +1100,8 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
  			siroff(SIR_CLOCK);
  			uvmexp.softs++;
 diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/vectors.s b/nano68k/vectors.s
---- a/nano68k/vectors.s	2026-12-31 17:46:41.751867041 +0900
-+++ b/nano68k/vectors.s	2026-12-31 17:46:41.755866970 +0900
+--- a/nano68k/vectors.s	2026-12-31 18:36:49.270683110 +0900
++++ b/nano68k/vectors.s	2026-12-31 18:36:49.270683110 +0900
 @@ -82,8 +82,13 @@
  	VECTOR(intrhand_autovec)/* 26: level 2 interrupt autovector */
  	VECTOR(intrhand_autovec)/* 27: level 3 interrupt autovector */
