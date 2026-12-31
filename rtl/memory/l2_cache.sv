@@ -87,6 +87,7 @@ module l2_cache (
   wire [255:0] arrived = m_rvalid ? m_rdata : line;
 
   // ---- memory addresses and writes
+  wire upper = state == FILL1;
   always_comb begin
     tag_addr = state == IDLE ? addr[14:5] : state == INIT ? clear : set;
     tag_read = state == IDLE && valid;
@@ -116,11 +117,9 @@ module l2_cache (
       end
       VICTIM0: begin bank_read = 1; for (int b = 0; b < 4; b++) bank_addr[b] = {set, 1'b1, way}; end
       FILL0, FILL1: for (int b = 0; b < 4; b++) begin
-        automatic logic h = state == FILL1;
-        automatic logic [1:0] w = 2'(b) - way;
-        bank_addr[b] = {set, h, way};
-        bank_in[b] = pick(line, {h, w});
-        if (!keep[h]) bank_be[b] = '1;
+        bank_addr[b] = {set, upper, way};
+        bank_in[b] = pick(line, {upper, 2'(b) - way});
+        if (!keep[upper]) bank_be[b] = '1;
       end
       default: ;
     endcase

@@ -8,7 +8,7 @@ broken=(
   'dirty|s/| (r_write ? my_half : 2.b00)/| (r_write \&\& !found ? my_half : 2'"'b00"')/'
   'victim|s/wire evict = .*/wire evict = 0;/'
   'enables|s/bank_be\[b\] = r_burst ? 4.hF : r_be/bank_be[b] = 4'"'hF"'/'
-  'dirtyhalf|s/if (!keep\[h\]) bank_be/bank_be/'
+  'dirtyhalf|s/if (!keep\[upper\]) bank_be/bank_be/'
   'tagbit|s/tags\[w\].tag == r_addr\[26:15\]/tags[w].tag[10:0] == r_addr[25:15]/'
   'wrap|s/rdata <= bank_out\[word + way\]; ack/rdata <= bank_out[word + way + r_addr[2]]; ack/'
   'halves|s/(whole ? my_half : hit/(whole ? 2'"'b11"' : hit/'
