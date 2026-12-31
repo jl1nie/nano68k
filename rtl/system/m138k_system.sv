@@ -34,7 +34,7 @@ module m138k_system #(
   // ---- CPU
   logic [31:0] a, d_o, d_i; logic [1:0] siz, tt; logic [2:0] tm, ipl_n; logic rw_n, ts_n, lock_n, ta_n, tea_n, tci_n, tbi_n, avec_n;
   ap68040 cpu(.clk, .bclk_en(1'b1), .rsti_n(run), .a_i('1), .ts_n_i(1'b1), .rw_n_i(1'b1), .siz_i('0), .tt_i('0), .sc('0),
-    .d_i, .ta_n, .tea_n, .tci_n, .tbi_n, .ipl_n, .avec_n, .bg_n(1'b0), .bb_n_i(1'b1), .cdis_n(1'b1), .mdis_n(1'b1),
+    .d_i, .ta_n, .tea_n, .tci_n, .tbi_n, .ipl_n, .avec_n, .bg_n(1'b0), .bb_n_i(1'b1), .cdis_n(!overlay), .mdis_n(1'b1),
     .a_o(a), .a_oe(), .mi_n(), .ta_n_o(), .ta_oe(), .d_o, .d_oe(), .rw_n, .siz, .tt, .tm, .tln(), .upa(), .ciout_n(),
     .lock_n, .locke_n(), .ts_n, .tip_n(), .br_n(), .bb_n_o(), .bb_oe(), .rsto_n, .ipend_n(), .pst(), .dbg_pc(),
     .dbg_retire(), .dbg_rinfo(), .dbg_xgo(), .dbg_xvec(), .dbg_xpc(), .dbg_hfgo(), .dbg_hfld(), .dbg_hfa(), .dbg_hff(),

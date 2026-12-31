@@ -1,5 +1,5 @@
 | Image for the test of the 138K's boot ROM: checks the state it is started in and the boot record, then prints "image ok".
-| Key 1 held: then restarts the machine. Linked at 10000. Contract: docs/system/m138k-devices.md, Boot ROM
+| Key 1 held: then restarts the machine with wrong reset vectors in the data cache. Linked at 10000. Contract: docs/system/m138k-devices.md, Boot ROM
         .text
         .globl  start
 start:  move.w  %sr,%d7
@@ -71,6 +71,12 @@ fail:   bsr.s   puts
         move.l  0xFF009028,%d0
         btst    #1,%d0
         beq.s   1f
+        cinva   %bc                     | leave wrong reset vectors in the data cache: a restart must not see them
+        move.l  #0xC020,%d0             | the first 16 MiB copyback
+        movec   %d0,%dtt0
+        move.l  #0x80000000,%d0
+        movec   %d0,%cacr
+        move.l  #0xD99,4
         moveq   #1,%d0
         move.l  %d0,0xFF009004
 1:      bra.s   1b

@@ -234,6 +234,11 @@ RAMs. The bench runs at 25 MHz only; the controller has no part that depends on 
 - The card model was written from the same specification as the controller. **No real card has been tried**, and the delays of pins, board and card are not in the timing constraints yet.
 - If a response is bad or missing, short blocks may already have arrived before it; they are written and counted.
 
+**Restart fault, found and fixed 2026-12-31:** the AP68040 keeps its caches through a reset, and serves hits from the data cache even while CACR disables it.
+NetBSD 11.1 restarted with address 4 in that cache, so the CPU took a wrong start address instead of the ROM's and halted. Now the CPU's CDIS input is
+active while the overlay is on, from reset until the ROM has emptied the caches and ends it. The "restart" case of check-boot040.sh leaves wrong
+vectors in the cache; it fails without the fix.
+
 **Step 4, 2026-12-31:** rtl/system/boot040.S (1,848 bytes) in rtl/system/m138k_system.sv, which joins CPU, adapter, L2, all devices and the ROM. scripts/check-boot040.sh
 runs it at 25 MHz with the card model and a memory of 512 KiB: 22 cases pass. The small image starts from block and byte addressed cards and after one or two bad
 reads, checks the state it is started in and the whole record, and can restart the machine. Every failure is reported with the right text and progress code: memory address and data
