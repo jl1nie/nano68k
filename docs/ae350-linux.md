@@ -34,6 +34,10 @@ The PG484 port of the last one is the most natural base. Check its state again w
 
 ## Open
 
+Gowin's [hardware manual](https://www.gowinsemi.com/upload/database_doc/2725/document/6981101d547a4.pdf) gives the core up to
+800 MHz and AHB below 200 MHz, but names only the GW5AST-138B in the FPG676 package. Ours is the 138C in PG484; only the
+projects above show it working there.
+
 Whether Gowin Education generates the AE350 and DDR3 IP; the licence of the vendor netlists; which clock closes timing with margin.
 
 ## Steps and acceptance
