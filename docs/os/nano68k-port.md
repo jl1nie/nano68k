@@ -21,6 +21,23 @@ is required.
 | `mainbus.c` | Fixed device list |
 | `NANO68K` | Kernel configuration |
 
+## The same port on the 138K
+
+2026-12-31. **Status: chosen for the 138K; starts to a shell in simulation, longer tests are running.** Kernel configuration `N138`, option `NANO138`;
+without the option nothing changes for the Nano. Devices: [138K devices](../system/m138k-devices.md).
+
+- **Start.** Entered by the 138K's boot ROM. The kernel ignores the boot record: it takes clock and RAM size from the control registers and stops with
+  progress code 7F if the machine ID there is wrong. CPU, MMU and FPU are a 68040's, with Motorola's FPSP for what the FPU leaves to software.
+- **Memory map.** Supervisor accesses to FF000000 and above go to the devices untranslated, uncached and in order. All else is translated; user programs keep
+  their whole address space. Page and segment tables are never cached; other RAM is copyback.
+- **Levels.** Timer 6, serial port 5, SD card 3, as wired. `splbio` blocks 3, `spltty` 5, `splclock` 6.
+- **Clock.** Each alarm is set from the one before, so late ticks are made up. Time comes from the nanosecond counter.
+- **SD card.** `sdhost.c` instead of `sdcard.c`: native mode, four lines, DMA straight to the buffer. A request is one command of up to 128 blocks and one or two
+  interrupts. Before each transfer the pages of the buffer are written back and dropped from the data cache, and dropped again after a read. A
+  buffer that does not start on a cache line goes through one that does. Retries and errors as below, but for the whole request.
+- **Accepted when** it starts from the card in the whole-system simulation, passes `regress`, `swap` and a file check, and the Nano's kernel is
+  unchanged. Then the same commands are timed on both systems.
+
 ## Behavior
 
 - **Start.** The kernel is linked at C000 and entered by the boot ROM with the MMU off. It

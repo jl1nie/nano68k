@@ -11,5 +11,5 @@ mv "$n/conf/files.luna68k" "$n/conf/files.nano68k"; mv "$n/conf/std.luna68k" "$n
 rm "$n/conf/GENERIC" "$n/nano68k/"{clock.c,clockvar.h,mainbus.c}
 grep -rlE 'luna68k|LUNA68K' "$n" | xargs sed -i 's/luna68k/nano68k/g; s/LUNA68K/NANO68K/g'
 [ "${2:-}" = unpatched ] || patch -s -d "$n" -p1 < "$here/port.patch"
-cp "$here/files/"{clock,fb,mainbus,nsio,sdcard}.c "$n/nano68k/"; cp "$here/files/"{nanoreg,fbio}.h "$n/include/"
-cp "$here/files/NANO68K" "$n/conf/"
+cp "$here/files/"{clock,fb,mainbus,nsio,sdcard,sdhost}.c "$n/nano68k/"; cp "$here/files/"{nanoreg,fbio}.h "$n/include/"
+cp "$here/files/"{NANO68K,N138} "$n/conf/"

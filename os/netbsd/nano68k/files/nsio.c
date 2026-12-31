@@ -54,7 +54,9 @@ static void	nsiostart(struct tty *);
 static int	nsioparam(struct tty *, struct termios *);
 static int	nsiocngetc(dev_t);
 static void	nsiocnputc(dev_t, int);
+#if NFB > 0
 static void	nsiodraw(struct nsio_softc *);
+#endif
 
 const struct cfattach nsio_ca = {
 	sizeof(struct nsio_softc), nsio_match, nsio_attach
@@ -67,7 +69,11 @@ static struct consdev nsiocons = {
 };
 struct consdev *cn_tab = &nsiocons;
 
+#ifdef NANO138
+#define REG(off)	REG4(SIO_BASE, off)
+#else
 #define REG(off)	REG2(SIO_BASE, off)
+#endif
 
 static int
 nsio_match(struct device *parent, struct cfdata *cf, void *aux)

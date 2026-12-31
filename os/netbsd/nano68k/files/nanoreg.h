@@ -1,9 +1,70 @@
 /*
  * Registers and boot information of the nano68k system.
- * Specification: docs/system/nano.md
+ * Specification: docs/system/nano.md; with NANO138 docs/system/m138k-devices.md
  */
 #ifndef _NANO68K_NANOREG_H_
 #define _NANO68K_NANOREG_H_
+
+#if defined(_KERNEL_OPT)
+#include "opt_nano138.h"
+#endif
+
+#ifdef NANO138
+/* All registers take 32-bit accesses only. */
+#define SYS_BASE	0xff009000	/* control */
+#define  SYS_COMMAND	0x04
+#define   SYS_RESTART	1
+#define  SYS_ID		0x10
+#define   SYS_ID_138K	0x4e383438
+#define  SYS_VERSION	0x14
+#define  SYS_CLOCK	0x18
+#define  SYS_RAM	0x1c
+#define  SYS_PROGRESS	0x20
+
+#define INTC_BASE(l)	(0xff000000 + 0x1000 * ((l) - 1))	/* one per level */
+#define  INTC_ENABLE	0x10
+
+#define TIMER_BASE	0xff006000	/* 64-bit nanoseconds; low half first */
+#define  TIMER_LOW	0x00
+#define  TIMER_HIGH	0x04		/*  as it was when the low half was read */
+#define  TIMER_ALARM	0x08		/*  low half starts the alarm */
+#define  TIMER_ALARMH	0x0c
+#define  TIMER_ENABLE	0x10
+#define  TIMER_CLEAR	0x1c
+
+#define SIO_BASE	0xff020000
+#define  SIO_DATA	0x00
+#define  SIO_STATUS	0x04
+#define  SIO_ENABLE	0x08
+#define  SIO_DIVISOR	0x0c
+
+#define SD_BASE		0xff021000
+#define  SD_CTRL	0x00
+#define   SD_WIDE	0x0001
+#define   SD_INTR	0x0002
+#define   SD_CLOCKON	0x0004
+#define   SD_CLOCK(n)	((n) << 8)	/*   CPU clock / (2(n+1)) */
+#define  SD_ARG		0x04
+#define  SD_CMD		0x08
+#define   SD_RESP	0x0040
+#define   SD_LONG	0x0080
+#define   SD_CRC	0x0100
+#define   SD_INDEX	0x0200
+#define   SD_WAIT	0x0400		/*   while the card is busy */
+#define   SD_DATA	0x0800
+#define   SD_FROMCARD	0x1000
+#define  SD_STATUS	0x0c
+#define   SD_BUSY	0x01
+#define   SD_DONE	0x02		/*   write 1 to clear */
+#define   SD_NORESP	0x04
+#define   SD_ERRORS	0x7c
+#define  SD_RESPONSE(i)	(0x10 + 4 * (i))
+#define  SD_BLOCKS	0x20		/*  length << 16 | count */
+#define  SD_LIMIT	0x24		/*  timeout in SD clocks */
+#define  SD_ABORT	0x2c
+#define  SD_SEGADDR(i)	(0x100 + 8 * (i))
+#define  SD_SEGLEN(i)	(0x104 + 8 * (i))
+#else /* !NANO138 */
 
 #define SYS_BASE	0x40000000	/* system registers */
 #define  SYS_ID		0x00		/*  machine ID */
@@ -24,14 +85,7 @@
 #define SIO_BASE	0x40020000
 #define  SIO_DATA	0x00
 #define  SIO_STATUS	0x02
-#define   SIO_RXRDY	0x0001
-#define   SIO_TXROOM	0x0002
-#define   SIO_TXIDLE	0x0004
-#define   SIO_OVERRUN	0x0008		/*   write 1 to clear */
-#define   SIO_FRAMING	0x0010		/*   write 1 to clear */
 #define  SIO_ENABLE	0x04
-#define   SIO_RXINT	0x0001
-#define   SIO_TXINT	0x0002		/*   send FIFO at most half full */
 #define  SIO_DIVISOR	0x06
 
 #define SD_BASE		0x40030000
@@ -60,8 +114,18 @@
 
 #define FB_WINDOW	0x44000000	/* the RAM again, seen through TT0 */
 #define FB_SIZE		0x40000		/* taken from the top of RAM */
+#endif /* NANO138 */
 
-/* Left by the boot ROM; address in %a0, magic in %d0. */
+/* Bits of the serial port, the same in both */
+#define   SIO_RXRDY	0x0001
+#define   SIO_TXROOM	0x0002
+#define   SIO_TXIDLE	0x0004
+#define   SIO_OVERRUN	0x0008		/*   write 1 to clear */
+#define   SIO_FRAMING	0x0010		/*   write 1 to clear */
+#define   SIO_RXINT	0x0001
+#define   SIO_TXINT	0x0002		/*   send FIFO at most half full */
+
+/* Left by the Nano's boot ROM; address in %a0, magic in %d0. On the 138K locore fills in two. */
 #define BOOTINFO_MAGIC	0x4e36384b
 #define BOOTINFO_VERSION 1
 #define BI_MAGIC	0		/* indices of longs */

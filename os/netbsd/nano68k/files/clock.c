@@ -1,5 +1,6 @@
 /*
  * Clock of the nano68k system: periodic interrupt and free-running cycle count.
+ * On the 138K the count is in nanoseconds and each tick sets the alarm for the next.
  * There is no battery clock.
  */
 #include <sys/param.h>
@@ -22,7 +23,28 @@ const struct cfattach clock_ca = {
 static u_int32_t period;		/* cycles per tick */
 static u_int32_t lasttick;		/* cycle count of the last tick */
 
+#ifdef NANO138
+static u_int64_t alarm;			/* the last tick again, all 64 bits */
+
+#define cycles()	REG4(TIMER_BASE, TIMER_LOW)
+#define count_hz	1000000000
+#define count_us(n)	((n) / 1000)
+#define us_count(us)	((us) * 1000)
+
+static void
+setalarm(void)
+{
+	u_int64_t next = alarm + period;
+
+	REG4(TIMER_BASE, TIMER_ALARMH) = next >> 32;
+	REG4(TIMER_BASE, TIMER_ALARM) = next;	/* fires at once if past */
+}
+#else
 #define cycles()	REG4(TIMER_BASE, TIMER_COUNT)
+#define count_hz	cpu_hz
+#define count_us(n)	((n) * 1000 / (cpu_hz / 1000))
+#define us_count(us)	((us) * (cpu_hz / 100000) / 10)
+#endif
 
 static int
 clock_match(struct device *parent, struct cfdata *cf, void *aux)
@@ -48,29 +70,47 @@ cpu_initclocks()
 	tickfix = 1000000 - hz * tick;
 	if (tickfix)
 		panic("cpu_initclocks: hz %d", hz);
-	period = cpu_hz / hz;
+	period = count_hz / hz;
 
 	s = splhigh();
+#ifdef NANO138
+	lasttick = cycles();
+	alarm = (u_int64_t)REG4(TIMER_BASE, TIMER_HIGH) << 32 | lasttick;
+	REG4(TIMER_BASE, TIMER_CLEAR) = 1;
+	REG4(TIMER_BASE, TIMER_ENABLE) = 1;
+	setalarm();
+#else
 	REG4(TIMER_BASE, TIMER_PERIOD) = period;
 	lasttick = cycles();
 	REG2(TIMER_BASE, TIMER_STATUS) = TIMER_TICK | TIMER_MISSED;
 	REG2(TIMER_BASE, TIMER_ENABLE) = 1;
+#endif
 	splx(s);
 }
 
 /*
- * Called from locore at level 5. The timer keeps its rhythm however late we are, and the
+ * Called from locore at the timer's level. The timer keeps its rhythm however late we are, and the
  * cycle count tells how many ticks have passed.
  */
 void
 clockintr(struct clockframe *frame)
 {
 
+#ifdef NANO138
+	REG4(TIMER_BASE, TIMER_CLEAR) = 1;
+#else
 	REG2(TIMER_BASE, TIMER_STATUS) = TIMER_TICK | TIMER_MISSED;
+#endif
 	while (cycles() - lasttick >= period) {
 		lasttick += period;
+#ifdef NANO138
+		alarm += period;
+#endif
 		hardclock(frame);
 	}
+#ifdef NANO138
+	setalarm();
+#endif
 }
 
 void
@@ -90,9 +130,9 @@ microtime(struct timeval *tvp)
 	s = splhigh();
 	*tvp = time;
 	n = period ? cycles() - lasttick : 0;
-	if (n > 8 * period)			/* keep n * 1000 in 32 bits */
+	if (n > 8 * period)			/* keep the product in 32 bits */
 		n = 8 * period;
-	tvp->tv_usec += n * 1000 / (cpu_hz / 1000);
+	tvp->tv_usec += count_us(n);
 	while (tvp->tv_usec >= 1000000) {
 		tvp->tv_sec++;
 		tvp->tv_usec -= 1000000;
@@ -116,7 +156,7 @@ _delay(unsigned usec256)
 	u_int32_t start, n;
 
 	start = cycles();
-	n = (usec256 >> 8) * (cpu_hz / 100000) / 10 + 1;
+	n = us_count(usec256 >> 8) + 1;
 	while (cycles() - start < n)
 		;
 }

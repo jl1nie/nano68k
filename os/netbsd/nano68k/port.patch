@@ -1,6 +1,18 @@
-diff -ruN a/conf/files.nano68k b/conf/files.nano68k
---- a/conf/files.nano68k	2026-12-31 00:36:17.662152256 +0900
-+++ b/conf/files.nano68k	2026-12-31 05:41:31.174003056 +0900
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/conf/Makefile.nano68k b/conf/Makefile.nano68k
+--- a/conf/Makefile.nano68k	2026-12-31 17:33:14.888268357 +0900
++++ b/conf/Makefile.nano68k	2026-12-31 17:33:14.892268266 +0900
+@@ -42,7 +42,7 @@
+ ## (4) local objects, compile rules, and dependencies
+ ##
+ # for the Motorola 68040 Floating Point Software Product
+-# .include "$S/arch/m68k/fpsp/Makefile.inc"
++.include "$S/arch/m68k/fpsp/Makefile.inc"
+ 
+ MD_OBJS=	locore.o ${FPSP}
+ MD_CFILES=
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/conf/files.nano68k b/conf/files.nano68k
+--- a/conf/files.nano68k	2026-12-31 17:33:14.888268357 +0900
++++ b/conf/files.nano68k	2026-12-31 17:33:14.892268266 +0900
 @@ -19,9 +19,7 @@
  file arch/nano68k/nano68k/trap.c
  file arch/nano68k/nano68k/vm_machdep.c
@@ -11,7 +23,7 @@ diff -ruN a/conf/files.nano68k b/conf/files.nano68k
  
  device mainbus {}
  attach mainbus at root
-@@ -29,36 +27,27 @@
+@@ -29,36 +27,31 @@
  
  device clock
  attach clock at mainbus
@@ -26,6 +38,7 @@ diff -ruN a/conf/files.nano68k b/conf/files.nano68k
 +# SD card, as the machine-independent disk
 +attach ld at mainbus with ld_sdcard
 +file arch/nano68k/nano68k/sdcard.c	ld_sdcard
++file arch/nano68k/nano68k/sdhost.c	ld_sdcard
 +major	{ld = 2}
  
 -device sio { [channel = -1] }
@@ -49,6 +62,9 @@ diff -ruN a/conf/files.nano68k b/conf/files.nano68k
 -file arch/nano68k/dev/lunafb.c		fb
 -file arch/nano68k/dev/omrasops.c	fb
 +file arch/nano68k/nano68k/fb.c	fb needs-flag
++
++# Tang Console 138K instead of the Nano
++defflag opt_nano138.h NANO138
  
 -device spc: scsi
 -attach spc at mainbus
@@ -65,7 +81,7 @@ diff -ruN a/conf/files.nano68k b/conf/files.nano68k
  
  # Memory Disk for boot tape
  file	dev/md_root.c			memory_disk_hooks
-@@ -67,10 +56,6 @@
+@@ -67,10 +60,6 @@
  # RAIDframe
  major	{raid = 14}
  
@@ -76,9 +92,9 @@ diff -ruN a/conf/files.nano68k b/conf/files.nano68k
  # Compatibility modules
  
  # NetBSD m68k a.out Binary Compatibility (COMPAT_AOUT_M68K)
-diff -ruN a/include/cpu.h b/include/cpu.h
---- a/include/cpu.h	2026-12-31 00:36:17.662152256 +0900
-+++ b/include/cpu.h	2026-12-31 05:41:31.174003056 +0900
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/include/cpu.h b/include/cpu.h
+--- a/include/cpu.h	2026-12-31 17:33:14.888268357 +0900
++++ b/include/cpu.h	2026-12-31 17:33:14.892268266 +0900
 @@ -132,6 +132,7 @@
  
  #define SIR_NET		0x1
@@ -110,9 +126,42 @@ diff -ruN a/include/cpu.h b/include/cpu.h
  extern	char *intiobase, *intiolimit;		/* XXX */
  extern	u_int intiobase_phys, intiotop_phys;	/* XXX */
  
-diff -ruN a/include/param.h b/include/param.h
---- a/include/param.h	2026-12-31 00:36:17.662152256 +0900
-+++ b/include/param.h	2026-12-31 05:41:31.174003056 +0900
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/include/intr.h b/include/intr.h
+--- a/include/intr.h	2026-12-31 17:33:14.888268357 +0900
++++ b/include/intr.h	2026-12-31 17:33:14.892268266 +0900
+@@ -40,6 +40,9 @@
+ #define _MACHINE_INTR_H
+ 
+ #ifdef _KERNEL
++#if defined(_KERNEL_OPT)
++#include "opt_nano138.h"
++#endif
+ 
+ /*
+  * spl functions; all but spl0 are done in-line
+@@ -50,11 +53,19 @@
+ #define spllowersoftclock()  spl1()
+ #define splsoftclock()  splraise1()
+ #define splsoftnet()    splraise1()
++#ifdef NANO138
++#define splbio()        spl3()
++#define splnet()        spl3()
++#define spltty()        spl5()
++#define splclock()      spl6()
++#define splstatclock()	spl6()
++#else
+ #define splbio()        spl2()
+ #define splnet()        spl3()
+ #define spltty()        spl6()
+ #define splclock()      spl5()
+ #define splstatclock()	spl5()
++#endif
+ #define splvm()         spl7()
+ #define splhigh()       spl7()
+ #define splsched()      spl7()
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/include/param.h b/include/param.h
+--- a/include/param.h	2026-12-31 17:33:14.888268357 +0900
++++ b/include/param.h	2026-12-31 17:33:14.892268266 +0900
 @@ -65,6 +65,10 @@
  #define MSGBUFSIZE	NBPG		/* default message buffer size */
  #endif
@@ -124,9 +173,9 @@ diff -ruN a/include/param.h b/include/param.h
  /*
   * Minimum and maximum sizes of the kernel malloc arena in PAGE_SIZE-sized
   * logical pages.
-diff -ruN a/nano68k/autoconf.c b/nano68k/autoconf.c
---- a/nano68k/autoconf.c	2026-12-31 00:36:17.662152256 +0900
-+++ b/nano68k/autoconf.c	2026-12-31 05:41:31.170012388 +0900
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/autoconf.c b/nano68k/autoconf.c
+--- a/nano68k/autoconf.c	2026-12-31 17:33:14.888268357 +0900
++++ b/nano68k/autoconf.c	2026-12-31 17:33:14.892268266 +0900
 @@ -81,25 +81,7 @@
  void
  cpu_rootconf()
@@ -154,9 +203,9 @@ diff -ruN a/nano68k/autoconf.c b/nano68k/autoconf.c
  	printf("boot device: %s\n",
  		(booted_device) ? booted_device->dv_xname : "<unknown>");
  
-diff -ruN a/nano68k/conf.c b/nano68k/conf.c
---- a/nano68k/conf.c	2026-12-31 00:36:17.662152256 +0900
-+++ b/nano68k/conf.c	2026-12-31 05:41:31.174003056 +0900
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/conf.c b/nano68k/conf.c
+--- a/nano68k/conf.c	2026-12-31 17:33:14.888268357 +0900
++++ b/nano68k/conf.c	2026-12-31 17:33:14.892268266 +0900
 @@ -49,12 +49,8 @@
  #include <sys/vnode.h>
  
@@ -296,9 +345,9 @@ diff -ruN a/nano68k/conf.c b/nano68k/conf.c
  	/* 11 */	NODEV,
  	/* 12 */	NODEV,
  	/* 13 */	NODEV,
-diff -ruN a/nano68k/locore.s b/nano68k/locore.s
---- a/nano68k/locore.s	2026-12-31 00:36:17.662152256 +0900
-+++ b/nano68k/locore.s	2026-12-31 05:41:31.174003056 +0900
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/locore.s b/nano68k/locore.s
+--- a/nano68k/locore.s	2026-12-31 17:33:14.888268357 +0900
++++ b/nano68k/locore.s	2026-12-31 17:33:14.892268266 +0900
 @@ -45,12 +45,15 @@
  #include "opt_compat_netbsd.h"
  #include "opt_ddb.h"
@@ -315,7 +364,7 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  #define	PRINT(msg) \
  	pea	9f		; \
-@@ -98,23 +101,25 @@
+@@ -98,23 +101,33 @@
  ASENTRY_NOPROFILE(start)
  	movw	#PSL_HIGHIPL,%sr	| no interrupts
  	movl	#0,%a5			| RAM starts at 0
@@ -323,7 +372,21 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
 -	movl	%a0,%sp			| give ourselves a temporary stack
 +	ASRELOC(tmpstk,%a1)
 +	movl	%a1,%sp			| give ourselves a temporary stack
-+
+ 
+-#if 0 /* not sure useful values, need a bootloader tailored for us */
+-	RELOC(boothowto,%a0)
+-	movl	%d7,%a0@		| save boothowto
+-	RELOC(bootdev,%a0)
+-	movl	%d6,%a0@		| save bootdev
+-	RELOC(esym,%a0)
+-	movl	%d5,%a0@		| save esym
++#ifdef NANO138
++	cmpl	#SYS_ID_138K,SYS_BASE+SYS_ID
++	jne	Lbadboot
++	RELOC(bootinfo,%a1)		| the machine itself knows the rest
++	movl	SYS_BASE+SYS_RAM,%a1@(4*BI_MEMSIZE)
++	movl	SYS_BASE+SYS_CLOCK,%a1@(4*BI_CPUHZ)
++#else
 +	cmpl	#BOOTINFO_MAGIC,%d0	| started by our boot ROM?
 +	jne	Lbadboot
 +	cmpl	%a0@(4*BI_MAGIC),%d0
@@ -334,15 +397,8 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
 +	moveq	#BI_LONGS-1,%d0
 +1:	movl	%a0@+,%a1@+		| keep the boot information
 +	dbra	%d0,1b
- 
--#if 0 /* not sure useful values, need a bootloader tailored for us */
--	RELOC(boothowto,%a0)
--	movl	%d7,%a0@		| save boothowto
--	RELOC(bootdev,%a0)
--	movl	%d6,%a0@		| save bootdev
--	RELOC(esym,%a0)
--	movl	%d5,%a0@		| save esym
--#endif
+ #endif
++
  	RELOC(edata,%a0)		| clear out BSS
 -	movl	#_C_LABEL(end)-4,%d0	| (must be <= 256 kB)
 -	subl	#_C_LABEL(edata),%d0
@@ -355,7 +411,7 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  #if 1
  	RELOC(esym,%a0)
-@@ -123,43 +128,19 @@
+@@ -123,43 +136,28 @@
  	RELOC(lowram,%a0)
  	movl	%a5,%a0@		| store start of physical memory
  
@@ -381,7 +437,14 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
 -	movl	#63,%d0
 -1:	movb	%a0@+,%a1@+		| copy to bootarg
 -	dbra	%d0,1b			| upto 63 characters
--
++#ifdef NANO138
++	moveq	#0,%d0
++	movc	%d0,%cacr		| caches off until the MMU is on
+ 
++	movl	#CPU_68040,%d0
++	movl	#MMU_68040,%d1
++	movl	#FPU_68040,%d2
++#else
  	movl	#CACHE_OFF,%d0
  	movc	%d0,%cacr		| clear and disable on-chip cache(s)
  
@@ -402,10 +465,32 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
 -	movl	#FPU_68040,%d2
 -Lstart0:
 +	moveq	#0,%d2
++#endif
  	RELOC(cputype,%a0)
  	movl	%d0,%a0@
  	RELOC(mmutype,%a0)
-@@ -807,23 +788,16 @@
+@@ -247,7 +245,7 @@
+ 	.long	0x4e7b0005		| movc %d0,%itt1
+ 	.long	0x4e7b0007		| movc %d0,%dtt1
+ 	.word	0xf4d8			| cinva bc
+-	pflusha				| flush entire ATC
++	.word	0xf518			| pflusha; as knows only the 68030's
+ 	RELOC(proto040tc,%a0)
+ 	movl	%a0@,%d0
+ 	.long	0x4e7b0003		| movc %d0,%tc
+@@ -291,7 +289,11 @@
+ 	jbsr	_C_LABEL(m68881_restore) | restore it (does not kill %a1)
+ 	addql	#4,%sp
+ Lenab2:
++#ifdef NANO138
++	.word	0xf518			| pflusha
++#else
+ 	pflusha				| flush entire ATC 
++#endif
+ 	cmpl	#MMU_68040,_C_LABEL(mmutype)	| 68040?
+ 	jeq	Lenab3			| yes, cache already on
+ 	tstl	_C_LABEL(mmutype)
+@@ -807,23 +809,20 @@
  	INTERRUPT_RESTOREREG
  	jra	_ASM_LABEL(rei)		| all done
  
@@ -423,7 +508,11 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
 -	jbsr	_C_LABEL(hardclock)	| hardclock(&frame)
 +	jbsr	_C_LABEL(clockintr)	| clockintr(&frame)
  	addql	#4,%sp
++#ifdef NANO138
++	addql	#1,_C_LABEL(intrcnt)+24
++#else
  	addql	#1,_C_LABEL(intrcnt)+20
++#endif
 +	addql	#1,_C_LABEL(uvmexp)+UVMEXP_INTRS
  	INTERRUPT_RESTOREREG
 -1:
@@ -432,7 +521,24 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  #undef INTERRUPT_SAVEREG
  #undef INTERRUPT_RESTOREREG
-@@ -1274,22 +1248,6 @@
+@@ -1126,7 +1125,7 @@
+ 	cmpl	#FPU_68040,_C_LABEL(fputype) | 68040?
+ 	jne	Lresnot040		| no, skip
+ 	clrl	%sp@-			| yes...
+-	frestore sp@+			| ...magic!
++	frestore %sp@+			| ...magic!
+ Lresnot040:
+ #endif
+ 	fmovem	%a0@(FPF_FPCR),%fpcr/%fpsr/%fpi | restore FP control registers
+@@ -1226,6 +1225,7 @@
+ #if defined(M68040)
+ 	cmpl    #MMU_68040,_C_LABEL(mmutype) | 68040?
+ 	jne     LmotommuC               | no, skip
++	.word	0xf518			| pflusha
+ 	.long   0x4e7b0806              | movc %d0,%urp
+ 	rts
+ LmotommuC:
+@@ -1274,22 +1274,6 @@
  	movw	%sr,%d0
  	rts
  
@@ -455,7 +561,7 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  /*
   * Save and restore 68881 state.
-@@ -1352,25 +1310,16 @@
+@@ -1352,25 +1336,24 @@
  	.long	0x4e7b0807		| movc %d0,%srp
  #endif /* M68040 */
  Lbootcommon:
@@ -470,8 +576,11 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
 -	bne	Lsboot			| sboot?
 -	tstl	%d2
 -	beq	Ldoreset
--#endif
++#ifdef NANO138
++	movl	#SYS_RESTART,SYS_BASE+SYS_COMMAND
++#else
 +	movw	#SYS_RESET_KEY,SYS_BASE+SYS_RESET
+ #endif
 +1:	jra	1b			| the whole system restarts
  
 -	movl	#0x41000000,%a0		| base = (int **)0x4100.0000
@@ -481,13 +590,17 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
 -	movl	%a0@(4),%a0		| *((int (*)(void))base[1])
 -	jmp	%a0@			| go cold boot!
 +Lbadboot:
++#ifdef NANO138
++	movl	#0x7f,SYS_BASE+SYS_PROGRESS
++#else
 +	movw	#0x7f,SYS_BASE+SYS_PROGRESS
++#endif
 +1:	stop	#PSL_HIGHIPL
 +	jra	1b
  
  	.data
  GLOBAL(cputype)
-@@ -1378,7 +1327,7 @@
+@@ -1378,7 +1361,7 @@
  GLOBAL(mmutype)
  	.long	MMU_68030	| default to 68030
  GLOBAL(fputype)
@@ -496,7 +609,25 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  GLOBAL(protosrp)
  	.long	0x80000202,0	| prototype supervisor root pointer
-@@ -1408,10 +1357,8 @@
+@@ -1393,10 +1376,17 @@
+ 	.long	0x807f8543	|
+ GLOBAL(proto040tc)
+ 	.long	0x8000		| %tc (4KB page)
++#ifdef NANO138
++GLOBAL(proto040tt0)		| not used
++	.long	0
++GLOBAL(proto040tt1)		| devices, 0xff00.0000-0xffff.ffff
++	.long	0xff00a040	| kernel only, cache inhibited, serialized
++#else
+ GLOBAL(proto040tt0)		| tt0 0x4000.0000-0x7fff.ffff
+ 	.long	0x403fa040	| kernel only, cache inhebit, serialized
+ GLOBAL(proto040tt1)		| tt1 0x8000.0000-0xfeff.ffff
+ 	.long	0x807ea040	| kernel only, cache inhebit, serialized
++#endif
+ nullrp:
+ 	.long	0x7fff0001	| do-nothing MMU root pointer
+ 
+@@ -1408,10 +1398,8 @@
  	.long	0
  GLOBAL(bootdev)
  	.long	0
@@ -509,18 +640,30 @@ diff -ruN a/nano68k/locore.s b/nano68k/locore.s
  
  #ifdef DEBUG
  ASGLOBAL(fulltflush)
-@@ -1433,7 +1380,7 @@
+@@ -1433,11 +1421,19 @@
  GLOBAL(intrnames)
  	.asciz	"spur"
  	.asciz	"lev1"
 -	.asciz	"scsi"
++#ifdef NANO138
++	.asciz	"lev2"
++	.asciz	"sd"
++	.asciz	"lev4"
++	.asciz	"serial"
++	.asciz	"clock"
++#else
 +	.asciz	"sd"
  	.asciz	"network"
  	.asciz	"lev4"
  	.asciz	"clock"
-diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
---- a/nano68k/machdep.c	2026-12-31 00:36:17.662152256 +0900
-+++ b/nano68k/machdep.c	2026-12-31 05:41:31.174003056 +0900
+ 	.asciz	"serial"
++#endif
+ 	.asciz	"nmi"
+ 	.asciz	"statclock"
+ GLOBAL(eintrnames)
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/machdep.c b/nano68k/machdep.c
+--- a/nano68k/machdep.c	2026-12-31 17:33:14.888268357 +0900
++++ b/nano68k/machdep.c	2026-12-31 17:33:14.892268266 +0900
 @@ -76,6 +76,7 @@
  #include <sys/sysctl.h>
  
@@ -644,7 +787,7 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
  }
  
  /*
-@@ -413,28 +359,8 @@
+@@ -413,28 +359,12 @@
  void
  identifycpu()
  {
@@ -665,17 +808,20 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
 -		machtype = LUNA_II;
 -		cpuspeed = 25; delay_divisor = 300;	/* 25MHz 68040 */
 -		break;
--#endif
++#ifdef NANO138
++	sprintf(cpu_model, "AP68040 CPU+MMU+FPU, %d.%02d MHz",
++#else
++	sprintf(cpu_model, "Nano 68030-compatible CPU+MMU, %d.%02d MHz, no FPU",
+ #endif
 -	default:
 -		panic("unknown CPU type");
 -	}
 -	strcpy(cpu_model, cpu);
-+	sprintf(cpu_model, "Nano 68030-compatible CPU+MMU, %d.%02d MHz, no FPU",
 +	    cpu_hz / 1000000, cpu_hz / 10000 % 100);
  	printf("%s\n", cpu_model);
  }
  
-@@ -513,15 +439,6 @@
+@@ -513,15 +443,6 @@
  	doshutdownhooks();
  
  	/* Finally, halt/reboot the system. */
@@ -691,7 +837,7 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
  	if (howto & RB_HALT) {
  		printf("System halted.	Hit any key to reboot.\n\n");
  		(void)cngetc();
-@@ -889,121 +806,3 @@
+@@ -889,121 +810,3 @@
  #endif
  	return error;
  }
@@ -813,9 +959,74 @@ diff -ruN a/nano68k/machdep.c b/nano68k/machdep.c
 -	return c;
 -}
 -#endif
-diff -ruN a/nano68k/trap.c b/nano68k/trap.c
---- a/nano68k/trap.c	2026-12-31 00:36:17.662152256 +0900
-+++ b/nano68k/trap.c	2026-12-31 05:41:31.174003056 +0900
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/pmap_bootstrap.c b/nano68k/pmap_bootstrap.c
+--- a/nano68k/pmap_bootstrap.c	2026-12-31 17:33:14.888268357 +0900
++++ b/nano68k/pmap_bootstrap.c	2026-12-31 17:33:14.892268266 +0900
+@@ -204,24 +204,6 @@
+ 			protoste += (SG4_LEV2SIZE * sizeof(st_entry_t));
+ 		}
+ 		/*
+-		 * Initialize the final level 1 descriptor to map the last
+-		 * block of level 2 descriptors.
+-		 */
+-		ste = &((u_int *)kstpa)[SG4_LEV1SIZE-1];
+-		pte = &((u_int *)kstpa)[kstsize*NPTEPG - SG4_LEV2SIZE];
+-		*ste = (u_int)pte | SG_U | SG_RW | SG_V;
+-		/*
+-		 * Now initialize the final portion of that block of
+-		 * descriptors to map the "last PT page".
+-		 */
+-		pte = &((u_int *)kstpa)[kstsize*NPTEPG - NPTEPG/SG4_LEV3SIZE];
+-		epte = &pte[NPTEPG/SG4_LEV3SIZE];
+-		protoste = lkptpa | SG_U | SG_RW | SG_V;
+-		while (pte < epte) {
+-			*pte++ = protoste;
+-			protoste += (SG4_LEV3SIZE * sizeof(st_entry_t));
+-		}
+-		/*
+ 		 * Initialize Sysptmap
+ 		 */
+ 		pte = (u_int *)kptmpa;
+@@ -301,6 +283,20 @@
+ 		*pte++ = protopte;
+ 		protopte += NBPG;
+ 	}
++#if defined(M68040)
++	/*
++	 * The segment and page tables among them stay out of the cache, as
++	 * Motorola recommends for the 68040.
++	 */
++	if (RELOC(mmutype, int) == MMU_68040) {
++		pte = &((u_int *)kptpa)[m68k_btop(kstpa - firstpa)];
++		epte = &((u_int *)kptpa)[m68k_btop(p0upa - firstpa)];
++		while (pte < epte) {
++			*pte = (*pte & ~PG_CMASK) | PG_CIN;
++			pte++;
++		}
++	}
++#endif
+ 
+ 	/*
+ 	 * Finally, validate the internal IO space PTEs (RW+CI).
+@@ -404,7 +400,6 @@
+ 		 * descriptor mask noting that we have used:
+ 		 *	0:		level 1 table
+ 		 *	1 to `num':	map page tables
+-		 *	MAXKL2SIZE-1:	maps last-page page table
+ 		 */
+ 		if (RELOC(mmutype, int) == MMU_68040) {
+ 			int num;
+@@ -414,7 +409,6 @@
+ 				      SG4_LEV2SIZE) / SG4_LEV2SIZE;
+ 			while (num)
+ 				kpm->pm_stfree &= ~l2tobm(num--);
+-			kpm->pm_stfree &= ~l2tobm(MAXKL2SIZE-1);
+ 			for (num = MAXKL2SIZE;
+ 			     num < sizeof(kpm->pm_stfree)*NBBY;
+ 			     num++)
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/trap.c b/nano68k/trap.c
+--- a/nano68k/trap.c	2026-12-31 17:33:14.888268357 +0900
++++ b/nano68k/trap.c	2026-12-31 17:33:14.892268266 +0900
 @@ -50,6 +50,7 @@
  #include "opt_kgdb.h"
  #include "opt_execfmt.h"
@@ -880,3 +1091,20 @@ diff -ruN a/nano68k/trap.c b/nano68k/trap.c
  		if (ssir & SIR_CLOCK) {
  			siroff(SIR_CLOCK);
  			uvmexp.softs++;
+diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x NANO68K -x N138 a/nano68k/vectors.s b/nano68k/vectors.s
+--- a/nano68k/vectors.s	2026-12-31 17:33:14.888268357 +0900
++++ b/nano68k/vectors.s	2026-12-31 17:33:14.892268266 +0900
+@@ -82,8 +82,13 @@
+ 	VECTOR(intrhand_autovec)/* 26: level 2 interrupt autovector */
+ 	VECTOR(intrhand_autovec)/* 27: level 3 interrupt autovector */
+ 	VECTOR(intrhand_autovec)/* 28: level 4 interrupt autovector */
++#ifdef NANO138
++	VECTOR(intrhand_autovec)/* 29: level 5 interrupt autovector */
++	VECTOR(lev5intr)	/* 30: level 6 is the timer here */
++#else
+ 	VECTOR(lev5intr)	/* 29: level 5 interrupt hardwired */
+ 	VECTOR(intrhand_autovec)/* 30: level 6 interrupt autovector */
++#endif
+ 	VECTOR(lev7intr)	/* 31: level 7 interrupt hardwired */
+ 	VECTOR(trap0)		/* 32: syscalls */
+ #ifdef COMPAT_13

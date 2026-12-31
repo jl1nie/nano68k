@@ -72,6 +72,8 @@ For local video, use a linear indexed framebuffer in external RAM, programmable 
 | 4 bpp | 450 KiB | 27.6 MB/s |
 | 8 bpp | 900 KiB | 55.3 MB/s |
 
+**Changed 2026-12-31: the first target is 2 bits a pixel, four grays, with the Nano's X server** (225 KiB, 13.8 MB/s); the 8 bpp plan below is for later.
+
 Begin with a simple test pattern, then map the framebuffer through NetBSD wsdisplay. Use 8 bpp as the compatibility-first target; packed 4 bpp is an optimization only after verifying TinyX's actual framebuffer format. The active-period peak and refresh/burst overhead are additional constraints. No GPU or hardware drawing acceleration is required initially. Qualify HDMI timing independently on each board. Keyboard and pointer input must be usable without a host PC in the final machine; select an input interface according to the available FPGA budget.
 
 ## TurboKu

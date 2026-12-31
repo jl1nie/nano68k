@@ -1,8 +1,10 @@
 /*
  * SD card of the nano68k system, in SPI mode, as the machine-independent disk "ld".
  * Commands go byte by byte; the hardware moves blocks with CRC and interrupts once per
- * block.
+ * block. The 138K has sdhost.c instead.
  */
+#include "opt_nano138.h"
+#ifndef NANO138
 #include "rnd.h"
 
 #include <sys/param.h>
@@ -441,3 +443,4 @@ sdcard_attach(struct device *parent, struct device *self, void *aux)
 	isrlink_autovec(sdcard_intr, sc, ma->ma_ilvl, ISRPRI_BIO);
 	ldattach(ld);
 }
+#endif /* !NANO138 */

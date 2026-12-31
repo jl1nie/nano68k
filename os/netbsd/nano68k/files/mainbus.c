@@ -10,10 +10,16 @@
 #include <machine/nanoreg.h>
 
 static struct mainbus_attach_args devs[] = {
+#ifdef NANO138
+	{ "clock",	TIMER_BASE,	6 },
+	{ "nsio",	SIO_BASE,	5 },
+	{ "ld",		SD_BASE,	3 },
+#else
 	{ "clock",	TIMER_BASE,	5 },
 	{ "nsio",	SIO_BASE,	6 },
 	{ "ld",		SD_BASE,	2 },
 	{ "fb",		VIDEO_BASE,	0 },
+#endif
 };
 
 static int	mainbus_match(struct device *, struct cfdata *, void *);
@@ -36,9 +42,17 @@ mainbus_attach(struct device *parent, struct device *self, void *aux)
 {
 	int i;
 
+#ifdef NANO138
+	printf(": interface version %d\n", REG4(SYS_BASE, SYS_VERSION));
+	/* Every device is input 0 of the controller for its level. */
+	for (i = 0; i < sizeof(devs) / sizeof(devs[0]); i++)
+		if (config_found(self, &devs[i], mainbus_print) != NULL)
+			REG4(INTC_BASE(devs[i].ma_ilvl), INTC_ENABLE) = 1;
+#else
 	printf(": interface version %d\n", REG2(SYS_BASE, SYS_VERSION));
 	for (i = 0; i < sizeof(devs) / sizeof(devs[0]); i++)
 		config_found(self, &devs[i], mainbus_print);
+#endif
 }
 
 static int
