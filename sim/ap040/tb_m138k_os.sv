@@ -56,7 +56,10 @@ module tb_m138k_os;
     uart_rx = 0; repeat (217) @(posedge clk); for (int i = 0; i < 8; i++) begin uart_rx = c[i]; repeat (217) @(posedge clk); end uart_rx = 1; repeat (217) @(posedge clk);
   endtask
 
-  longint first_draw = 0, last_draw = 0; int drawn = 0;
+  longint first_draw = 0, last_draw = 0; int drawn = 0, was_read = 0, profile = 0;
+  always @(posedge clk) if (m_valid && m_ready && !m_write && dut.c_ready && m_addr >= (RAM - 524288) / 32) was_read++;
+  // +profile=FILE: during a keydraw, where the CPU is every 101 clocks (user or supervisor)
+  always @(posedge clk) if (profile != 0 && cyc % 101 == 0) $fwrite(profile, "%s %h\n", dut.cpu.be.sr_r[13] ? "s" : "u", dut.cpu.be.wb_u.pc);
   always @(posedge clk) if (m_valid && m_ready && m_write && m_addr >= (RAM - 524288) / 32) begin if (first_draw == 0) first_draw <= cyc; last_draw <= cyc; drawn++; end
 
   // the script's "shot FILE": what the display's registers show, taken from memory, so without the pixel clock
@@ -100,9 +103,10 @@ module tb_m138k_os;
       end else if (what == "send") begin repeat (25000) @(posedge clk); foreach (arg[i]) key(arg[i]); key(8'h0D); end
       else if (what == "shot") picture(arg);
       else if (what == "keydraw") begin                // send a key; when is the framebuffer written, until 200 ms without a write?
-        longint k0; repeat (25000) @(posedge clk); key(8'(arg.atohex())); k0 = cyc; drawn = 0; first_draw = 0; last_draw = k0;
+        longint k0; repeat (25000) @(posedge clk); key(8'(arg.atohex())); k0 = cyc; drawn = 0; was_read = 0; if ($value$plusargs("profile=%s", file)) profile = $fopen({file, ".", arg}, "w"); first_draw = 0; last_draw = k0;
         while (!over && cyc < last_draw + 5000000) begin repeat (100) @(posedge clk); over = limit != 0 && cyc > limit * 25000; end
-        $fwrite(times, "@@ key %s: first pixel %0.1f ms, last %0.1f ms, %0d writes\n", arg, real'(first_draw - k0) / 25000, real'(last_draw - k0) / 25000, drawn); $fflush(times);
+        $fwrite(times, "@@ key %s: first pixel %0.1f ms, last %0.1f ms, %0d writes, %0d reads\n", arg, real'(first_draw - k0) / 25000, real'(last_draw - k0) / 25000, drawn, was_read); $fflush(times);
+        if (profile != 0) begin $fclose(profile); profile = 0; end
       end
       else if (what == "sendraw") begin repeat (25000) @(posedge clk); key(8'(arg.atohex())); end
       else if (what == "pause") repeat (arg.atoi() * 25000) @(posedge clk);

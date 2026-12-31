@@ -57,7 +57,7 @@ Between scanout's 32-bit port and mem_share. scanout asks for 8 words at a time,
 
 ## BitBLT: rtl/video/blit.sv, FF022040
 
-**Built only if the measurement below asks for it.** STATUS bit 2 tells the driver; without it these registers are bus errors.
+**The measurement below asks for it: decided 2026-12-31.** STATUS bit 2 tells the driver; without it these registers are bus errors.
 
 | Offset | Name | |
 |---|---|---|
@@ -77,7 +77,14 @@ Between scanout's 32-bit port and mem_share. scanout asks for 8 words at a time,
   first when a byte is shared.
 - Registers may not be written while busy; such a write is ignored except for the bus acknowledge. CPU writes to the framebuffer made before COMMAND
   are seen. The driver waits for "not busy" before it touches the picture itself.
-- All addresses wrap inside the framebuffer: a wrong command can never reach other memory.
+- All addresses wrap inside the framebuffer: a wrong command can never reach other memory. So the kernel may map this register page into the X server, which then
+  starts commands without a system call.
+- "Seen" includes writes that still wait in L2's store buffer: the first BitBLT request waits until L2's memory port has been idle for one clock after COMMAND.
+  Done is reported when the memory port has taken the last write; a later CPU read then gets the new data, because the controller keeps the order.
+- At most 4 reads outstanding, so that L2 keeps its share. The RESET instruction and dev_reset stop a command, but a request on its way is completed.
+- Speed at memory latency 16, display on, nothing else: a copy of 1000x600 pixels, source and destination equally aligned in 32 bytes, takes at most 60,000 clocks
+  (2.4 ms); moved sideways by any number of pixels at most 90,000; a fill at most 30,000. A 6x13 glyph takes at most 1,500 clocks from COMMAND to done.
+- It must not lower the CPU clock: shifter and masks are pipelined, no path from memory data through the shifter to memory data in one clock.
 
 ## Measurement that decides
 
@@ -86,7 +93,18 @@ NetBSD 1.6.2 with Xnano on the whole-system bench at 25 MHz, memory latency 16 a
 1. scrolling a text area of 1000x600 pixels by one text line takes at most 50 ms;
 2. from a key arriving to the character in memory in xterm takes at most 50 ms.
 
-Rough estimate for 1: 37,500 long words of picture at 20 to 30 clocks each for read and write, 30 to 45 ms. Close to the limit, so it is measured, not assumed.
+**Result, 2026-12-31** (sim/ap040/n138-xspeed.txt, display on, xterm of 166x46 characters, 6x13 font): point 1 fails, point 2 passes.
+
+| | Latency 16 | Latency 32 |
+|---|---:|---:|
+| Enter in xterm: two lines of scrolling and a message, per line | 79 ms | 105 ms |
+| Framebuffer writes per line | 37,944 | 37,944 |
+| Key to the last pixel of its character | 11 ms | 12 ms |
+
+The difference of 26 ms per line is about one uncached read of 16 more clocks for every long word, so nearly all of the time is the copy. The script's mark "100 lines
+scrolled" is not used: it is set when the shell has written the lines, before xterm has drawn them.
+
+Rough estimate for 1, made before: 37,500 long words of picture at 20 to 30 clocks each for read and write, 30 to 45 ms. Close to the limit, so it is measured, not assumed.
 
 ## Acceptance
 

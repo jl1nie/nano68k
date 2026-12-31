@@ -117,7 +117,7 @@ Gate: stable NetBSD, with measured memory scaling and documented performance.
 
 ## M4 — Native graphics and compiler
 
-Decided 2026-12-31: 1280x720 with **2 bits a pixel, four grays**, as on the Nano; 8 bpp is no longer the first target. A BitBLT circuit (copy, fill, glyphs) follows only if drawing proves too slow.
+Decided 2026-12-31: 1280x720 with **2 bits a pixel, four grays**, as on the Nano; 8 bpp is no longer the first target. A [BitBLT circuit](video/display138.md) (copy, fill, glyphs) is needed: one line of scrolling in a large window takes 79 ms without it.
 
 - [ ] Implement 720p video DMA, indexed palette, line buffers and framebuffer mapping; prove no display underrun with CPU stress.
 - [ ] Validate the Nano's X server with a 2 bpp framebuffer and existing X11 applications.
