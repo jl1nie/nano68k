@@ -114,6 +114,9 @@ character stays at 11 ms: glyphs are still drawn by the CPU. The picture after t
 A session with twm, xclock, xcalc and two xterms was drawn once by the circuit and once by the CPU with the same server; the two pictures
 are identical, 3 s and 8 s after the last window (script sim/ap040/n138-x.txt). Bus errors: 0.
 
+Acceptance point 7, console: the picture at the first shell question agrees with the serial line in all 45 rows (scripts/check-screen.py; the 138K bench's log needs its "@@" lines
+removed and carriage returns put back first).
+
 Rough estimate for 1, made before: 37,500 long words of picture at 20 to 30 clocks each for read and write, 30 to 45 ms. Close to the limit, so it is measured, not assumed.
 
 ## Acceptance
