@@ -118,7 +118,8 @@ module tb_bus040;
     for (int i = 0; i < n; i++) begin
       for (int j = 0; j < 4; j++) w[j] = $urandom;
       x = place(); s = 2'($urandom); rd = 1'($urandom); if (s == 0 || s == 3) x[1:0] = 0; if (s == 2) x[0] = 0;
-      case ($urandom_range(15))
+      k = $urandom_range(15);                       // inside case it would be drawn again for every branch
+      case (k)
         0: device({8'hFF, 12'($urandom), 12'($urandom)} & (s == 1 ? 32'hFFFFFFFF : s == 2 ? 32'hFFFFFFFE : 32'hFFFFFFFC), rd, s, 0);
         1: hole(32'h00400000 + ($urandom & 32'h00FFFFFC), rd, 0, 5);
         2, 3: begin                                 // indivisible sequence

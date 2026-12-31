@@ -1,6 +1,6 @@
 # 138K devices: interrupts, time, serial port, SD card, boot ROM
 
-2026-12-31. **Status: specification; nothing here is implemented.** These blocks hang on the device port and the DMA port of
+2026-12-31. **Status: step 1 of the acceptance is built and tested in simulation; the rest is specification.** These blocks hang on the device port and the DMA port of
 the [bus adapter](bus040.md). What the NetBSD 11.1 kernel expects is in the [138K system plan](m138k.md). Display, keyboard, mouse
 and network are not covered; they get addresses here and specifications of their own.
 
@@ -105,8 +105,9 @@ Two copies of one device. The clock of day counts from 1970, the timer from rese
 | 24 | rw | Bit 0 ROM overlay, 1 after system reset. Writing 0 ends it; it cannot be set again |
 | 28 | r | Keys; bit 15 short run (simulation) |
 
-Commands wait until the serial port has sent everything and the SD controller's DMA is idle. Reset restarts the whole system
-from the ROM. Halt and panic stop the CPU until a key is pressed, with different LED codes. Offsets from 10 are ours.
+A command's write is never acknowledged, so the CPU stops at that instruction. The command takes effect once the serial port has sent
+everything and the SD controller's DMA is idle; other values are ignored. Reset restarts the whole system
+from the ROM. Halt and panic keep the CPU stopped until a key is pressed, which restarts the system; their LED codes differ. Offsets from 10 are ours.
 
 ## Serial port
 
@@ -190,6 +191,13 @@ Each step has a self-checking bench with broken variants that must fail, and end
    output as QEMU, and restarts by itself.
 6. **Size and speed:** devices, adapter and L2 meet 33.75 MHz when routed. Target for the devices, not an estimate: at most 4,000 logic units and
    16 block RAMs with the ROM. CPU, adapter and L2 now use 207 of 340.
+
+## Results
+
+**Step 1, 2026-12-31:** rtl/system/virt_devices.sv with intc.sv and clock_ns.sv. scripts/check-virt-devices.sh passes with three seeds at each of 25 and
+33.75 MHz, about 1.1 million clocks each, and catches all 13 broken variants. Routed alone with registers around it on the GW5AST-138C at
+33.75 MHz: 93.4 MHz, no setup or hold violations, 970 logic units including those registers, no block RAM. The boot of the unmodified kernel with
+these circuits (sim/ap040/tb_virt.sv with +l2=1) is running.
 
 ## Open
 

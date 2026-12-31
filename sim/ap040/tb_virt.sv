@@ -15,9 +15,9 @@ module tb_virt;
   logic [31:0] pc; int pcs = 0, pcstep = 20000; string pcfile;
   ap68040 #(.DEBUG(1)) cpu(.clk, .bclk_en(1'b1), .rsti_n(rst_n), .a_i('1), .ts_n_i(1'b1), .rw_n_i(1'b1), .siz_i('0), .tt_i('0), .sc('0),
     .d_i(l2 != 0 ? b_di : din), .ta_n(l2 != 0 ? b_ta : ta_n), .tea_n(l2 != 0 ? b_tea : tea_n),
-    .tci_n(l2 != 0 ? b_tci : tci_n), .tbi_n(l2 != 0 ? b_tbi : 1'b1), .ipl_n, .avec_n(l2 != 0 ? b_avec : avec_n), .bg_n(1'b0), .bb_n_i(1'b1), .cdis_n(1'b1), .mdis_n(1'b1),
+    .tci_n(l2 != 0 ? b_tci : tci_n), .tbi_n(l2 != 0 ? b_tbi : 1'b1), .ipl_n(l2 != 0 ? h_ipl_n : ipl_n), .avec_n(l2 != 0 ? b_avec : avec_n), .bg_n(1'b0), .bb_n_i(1'b1), .cdis_n(1'b1), .mdis_n(1'b1),
     .a_o(a), .a_oe(), .mi_n(), .ta_n_o(), .ta_oe(), .d_o(dout), .d_oe, .rw_n, .siz, .tt, .tm, .tln(), .upa(), .ciout_n(),
-    .lock_n, .locke_n(), .ts_n, .tip_n(), .br_n(), .bb_n_o(), .bb_oe(), .rsto_n(), .ipend_n(), .pst(), .dbg_pc(pc),
+    .lock_n, .locke_n(), .ts_n, .tip_n(), .br_n(), .bb_n_o(), .bb_oe(), .rsto_n, .ipend_n(), .pst(), .dbg_pc(pc),
     .dbg_retire(retire), .dbg_rinfo(rinfo), .dbg_xgo(), .dbg_xvec(), .dbg_xpc(), .dbg_hfgo(), .dbg_hfld(), .dbg_hfa(), .dbg_hff(),
     .dbg_hfpc(), .dbg_ev(), .dbg_evpc(), .dbg_halted(halted));
 
@@ -26,22 +26,29 @@ module tb_virt;
   // With +l2=1 the CPU reaches memory and devices through rtl/system/bus040.sv and rtl/memory/l2_cache.sv. The devices then
   // reach RAM as DMA through L2 would, but without time, and only while L2 is idle and has nothing to store.
   int l2 = 0; logic lock_n, b_ta, b_tea, b_tci, b_tbi, b_avec; logic [31:0] b_di;
-  logic dev_valid, dev_write, dev_ack = 0; logic [31:0] dev_addr, dev_wdata, dev_rdata = 0;
+  // Interrupt controllers, timer, clock and control are then rtl/system/virt_devices.sv; console and disk stay models.
+  logic dev_valid, dev_write, dev_ack, dev_err; logic [31:0] dev_addr, dev_wdata, dev_rdata; logic [3:0] dev_be;
+  logic x_valid, x_ack = 0; logic [31:0] x_rdata = 0, lines[1:6]; logic [2:0] h_ipl_n; logic h_restart, h_stopped, h_panicked, rsto_n;
+  always_comb for (int i = 1; i <= 6; i++) lines[i] = i < 6 ? raw[i] : 0;
+  virt_devices #(.NS(NS), .RAM_BYTES(MB * 1048576)) devices(.clk, .rst_n, .dev_reset(!rsto_n), .dev_valid, .dev_write, .dev_rom(1'b0), .dev_addr,
+    .dev_wdata, .dev_be, .dev_ack, .dev_err, .dev_rdata, .x_valid, .x_ack, .x_err(1'b0), .x_rdata, .irq(lines), .ipl_n(h_ipl_n), .drained(1'b1),
+    .keys('0), .key_down(1'b0), .overlay(), .restart(h_restart), .stopped(h_stopped), .panicked(h_panicked), .progress());
   logic c_valid, c_ready, c_write, c_burst, c_bypass, c_ack; logic [26:2] c_addr; logic [31:0] c_wdata, c_rdata; logic [3:0] c_be;
   logic mv, mw, mr = 0, mrv = 0, mbusy = 0; logic [26:5] ma; logic [255:0] mwd, mrd; logic [31:0] mbe; int mwait = 0; longint fetches = 0, stores = 0;
   wire l2_quiet = l2 == 0 || (c_ready && !c_valid && !l2_c.store_pending);
   bus040 #(.RAM_BYTES(MB * 1048576), .FB_BYTES(0)) adapter(.clk, .rst_n(rst_n && l2 != 0), .overlay(1'b0), .a, .d_o(dout), .siz, .tt, .tm, .rw_n,
     .ts_n(ts_n || l2 == 0), .lock_n, .d_i(b_di), .ta_n(b_ta), .tea_n(b_tea), .tci_n(b_tci), .tbi_n(b_tbi), .avec_n(b_avec), .dma_valid(1'b0), .dma_write(1'b0),
     .dma_burst(1'b0), .dma_ready(), .dma_ack(), .dma_addr('0), .dma_wdata('0), .dma_be('0), .dev_valid, .dev_write, .dev_rom(), .dev_addr, .dev_wdata,
-    .dev_be(), .dev_ack, .dev_err(1'b0), .dev_rdata, .l2_valid(c_valid), .l2_write(c_write), .l2_burst(c_burst), .l2_bypass(c_bypass), .l2_ready(c_ready),
+    .dev_be, .dev_ack, .dev_err, .dev_rdata, .l2_valid(c_valid), .l2_write(c_write), .l2_burst(c_burst), .l2_bypass(c_bypass), .l2_ready(c_ready),
     .l2_ack(c_ack), .l2_addr(c_addr), .l2_wdata(c_wdata), .l2_be(c_be), .l2_rdata(c_rdata));
   l2_cache l2_c(.clk, .rst_n, .valid(c_valid), .ready(c_ready), .write(c_write), .burst(c_burst), .bypass(c_bypass), .addr(c_addr), .wdata(c_wdata),
     .be(c_be), .ack(c_ack), .rdata(c_rdata), .m_valid(mv), .m_ready(mr), .m_write(mw), .m_addr(ma), .m_wdata(mwd), .m_be(mbe), .m_rvalid(mrv), .m_rdata(mrd));
   always @(posedge clk) begin
-    dev_ack <= 0;
-    if (dev_valid && !dev_ack && l2_quiet) begin
-      dev_ack <= 1; if (dev_write) devwrite(dev_addr, dev_wdata); else dev_rdata <= devread(dev_addr);
+    x_ack <= 0;
+    if (x_valid && !x_ack && l2_quiet) begin
+      x_ack <= 1; if (dev_write) devwrite(dev_addr, dev_wdata); else x_rdata <= devread(dev_addr);
     end
+    if (l2 != 0 && over == 0 && (h_restart || h_stopped)) begin $display("\nCONTROL %0d", h_restart ? 1 : h_panicked ? 3 : 2); over = 1; end
     if (rst_n && l2 != 0 && !b_tea) begin buserr++; $display("\nBUS ERROR %h rw=%0d tm=%0d", a, rw_n, tm); end
   end
   always @(posedge clk) begin                       // the memory: lat clocks for a line, lat clocks busy after a write
