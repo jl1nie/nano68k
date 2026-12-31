@@ -43,7 +43,7 @@ Each failure is recorded here with its cause, ours or the CPU's.
 
 | | |
 |---|---|
-| Frames, bus errors, protection, privilege, PTEST, PFLUSH, caches, device order | 237 checks, at 1:1 and 2:1 bus clock |
+| Frames, bus errors, protection, privilege, PTEST, PFLUSH, caches, device order | 245 checks, at 1:1 and 2:1 bus clock |
 | Double faults: frame, vector or handler not readable | the CPU halts in all three |
 | Fault sweep: 48 snippets, each at every position across a page boundary, 19 choices of missing or protected pages | 6,920 runs and 7,866 faults in each of five configurations, 0 failures |
 | The configurations | write-through; copyback and uncached; 2:1 bus; up to 15 wait states; random interrupts; trace |
@@ -58,6 +58,10 @@ results without faults serve as a reference.
 Four faults put into the CPU on purpose were all found: no MA bit, modified bit set by a refused write, wrong
 condition codes in the frame, and bit field loads reported as reads. The second was missed at first. The injected
 change had no effect; the checks were also made stricter.
+
+**A write to a page that was only read before must still set the modified bit**, although the ATC already holds the page. Eight checks
+cover this in supervisor and user mode and with TAS. They were added after QEMU was found to get it wrong
+([details](../system/m138k.md#qemu-loses-the-modified-bit)). The CPU passes; a CPU changed to behave like QEMU fails three of them.
 
 ### Differences from a real 68040
 

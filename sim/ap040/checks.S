@@ -342,6 +342,31 @@ start:  move.w  #0x2700,%sr
         bits    0x08,0x18,PT+6
         move.l  %d1,T2+0x1018
         bits    0x18,0x18,PT+6
+        map     1,PH+0x1001             | read first: the write then finds the page in the ATC
+        clear
+        move.l  T2+0x1018,%d0
+        is      0,NF
+        bits    0x08,0x18,PT+6
+        move.l  %d1,T2+0x1018
+        bits    0x18,0x18,PT+6
+        map     1,PH+0x1001             | the same in user mode
+        clear
+        user
+        move.l  T+0x1018,%d0
+        super
+        is      0,NF
+        bits    0x08,0x18,PT+6
+        user
+        move.l  %d1,T+0x1018
+        super
+        is      0,NF
+        bits    0x18,0x18,PT+6
+        map     1,PH+0x1001             | and TAS
+        clear
+        move.l  T2+0x1018,%d0
+        tas     T2+0x1018
+        bits    0x18,0x18,PT+6
+        move.l  %d1,T2+0x1018
         escape  1f
         move.l  T4+0x1010,%d0           | no table
 1:      bits    0x0505,0xFFFF,FR+12
