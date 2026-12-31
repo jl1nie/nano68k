@@ -1,6 +1,6 @@
 # Keyboard and mouse of the 138K
 
-**Status: specified 2026-12-31. Nothing is built. The USB core below has been read about, not run.**
+**Status: specified 2026-12-31. The circuit and its registers pass in simulation and are in the system; not synthesised. No driver. The USB core below has been read about, not run.**
 
 Goal: a USB keyboard and mouse work at the NetBSD console and in X, so that the machine needs no host. Keyboards and mice only; storage, sound and game pads are out of scope.
 
@@ -54,6 +54,16 @@ Page FF023000, 32-bit accesses only, level 2 input 0, number 28. Other sizes and
 The interrupt is a level and is gone with the acknowledge of the write that ends or masks it. The CPU's RESET instruction empties the queue, clears INTEN, the lost bit and the sums, and forgets
 the last keyboard record, so that a key held down is reported by the next report.
 
+As built, where the text above leaves it open:
+
+- Unused offsets read 0 and ignore writes, as in the [other devices](m138k-devices.md#addresses-and-interrupts) (the display, unlike them, refuses them). HEAD and DATA read 0 while no record waits.
+- A state counts as lost when a report changes a keyboard state, or a mouse's buttons, that still differs from the last record and is not being queued. Movement is never "lost"; past the ends of the sums it is cut off.
+- With room for one record and several waiting, keyboards go first, left before right, then the mice.
+
+Clock crossing: the USB side holds each report's values and inverts a toggle; only the toggle is synchronised, and the values are read at the third CPU clock after it
+or later. The constraint file of step 4 must keep the paths from the holding registers into the CPU clock under two CPU clocks. Reports of one kind and socket closer
+than a few CPU clocks would be lost or torn; the rule of 100 us is far from that.
+
 ## Kernel: /dev/input0 (NANO138 only)
 
 - Character device for root, one opener. `read` returns whole records of 8 bytes, HEAD then DATA, as many as fit; it blocks unless O_NONBLOCK; `poll` and SIGIO work.
@@ -79,3 +89,14 @@ combination work. Mouse: three buttons, movement relative, wheel as buttons 4 an
 ## Order
 
 (1) circuit and registers in the system, reports driven by the bench; (2) kernel driver and Xnano; (3) USB core; (4) routing. Board tests when there is a board.
+
+## Results
+
+2026-12-31, step 1, simulation only (Verilator 5.032); nothing about resources or clock:
+
+- **Point 1:** scripts/check-input.sh, about 90 s on 7 cores. sim/tb_input138.sv runs rtl/system/input138.sv against a model, USB at 48 MHz and the CPU at 25, 29, 31.5 and
+  33.75 MHz, two runs each with random seeds and phases, 6,000 serial events each with the 8 ms shortened to 20,000 clocks, then all four sources at once against a
+  fast and a slow CPU. One run with the 8 ms as built (CLOCK_HZ 25,000,000) and 300 events. All pass; 17 broken variants are caught. The bench also checks that no
+  holding register is read less than two CPU clocks after it was written. Simulation shows no metastability: that the crossing is safe rests on the argument above.
+- **Point 2:** scripts/check-boot040.sh has a case "input": sim/ap040/input_image.S takes the level 2 interrupt twice on the whole system, for a keyboard record and a
+  mouse record sent on a 48 MHz clock, and checks both. The 22 boot cases and the picture case pass, the 8 broken ROMs are caught.

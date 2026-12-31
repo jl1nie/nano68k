@@ -7,13 +7,13 @@
 | | Done | Open |
 |---|---|---|
 | Nano 20K, TG68K (M1, M2) | NetBSD 1.6.2 to a multi-user start, swap, text display, X server with xterm and twm, in simulation; circuits routed at 16.2 MHz | everything on the board |
-| 138K hardware (M3, M4) | AP68040, 128 KiB L2 cache, bus, interrupts, timer, serial port, SD controller, boot ROM, 720p display in four grays, [BitBLT](video/display138.md); routed together: 31.5 MHz against 25 MHz needed, 46% of the logic | memory controller for the board's RAM, HDMI pins, [keyboard and mouse](system/input138.md) (specified, circuit begun) |
+| 138K hardware (M3, M4) | AP68040, 128 KiB L2 cache, bus, interrupts, timer, serial port, SD controller, boot ROM, 720p display in four grays, [BitBLT](video/display138.md); routed together: 31.5 MHz against 25 MHz needed, 46% of the logic | memory controller for the board's RAM, HDMI pins, [keyboard and mouse](system/input138.md) (circuit done in simulation, not routed; USB core open) |
 | 138K software (M3, M4) | NetBSD 1.6.2: start, restart, swap, card errors, full installation with login; X with twm, xterm, xclock and xcalc; scrolling a large window by one line takes 10 ms | drivers for keyboard and mouse; the full installation is being repeated with the latest kernel |
 | ku and TurboKu IDE (M4, M5) | first version of the IDE chosen: NeXT-like, four grays | everything: m68k backend, ABI, IDE |
 
 **Next, in this order.** The first three need no board.
 
-1. Keyboard and mouse: circuit, kernel driver, X server, then the choice of a USB host core.
+1. Keyboard and mouse: kernel driver and X server, then the choice of a USB host core.
 2. m68k backend of the ku compiler for NetBSD 1.6.2 (ELF).
 3. First version of the TurboKu IDE on the simulated machine.
 4. With the board: pins, memory controller, HDMI, SD card and serial port, then the board tests of M1 to M4.

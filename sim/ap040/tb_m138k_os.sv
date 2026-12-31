@@ -14,7 +14,8 @@ module tb_m138k_os;
   // +display runs the pixel clock (74.25 MHz); without it the picture stands and costs nothing. +shot=FILE@MS: a frame as PGM
   logic pix_clk = 0, pix_reset = 1, de, hsync, vsync; logic [7:0] gray;
   initial if ($test$plusargs("display")) begin fork forever #6.734 pix_clk = !pix_clk; join_none repeat (8) @(posedge pix_clk); pix_reset = 0; end
-  m138k_system #(.RAM_BYTES(RAM)) dut(.pix_clk, .pix_reset, .de, .hsync, .vsync, .gray, .clk, .rst_n, .keys(16'h0), .progress, .stopped, .panicked, .uart_rx, .uart_tx, .sd_clk, .sd_cmd_o, .sd_cmd_oe, .sd_cmd_i(cmd), .sd_dat_o, .sd_dat_oe, .sd_dat_i(dat),
+  m138k_system #(.RAM_BYTES(RAM)) dut(.pix_clk, .pix_reset, .de, .hsync, .vsync, .gray, .clk, .rst_n, .keys(16'h0), .progress, .stopped, .panicked, .uart_rx, .uart_tx, .usb_clk(1'b0), .kbd_report('0), .kbd_modifiers('0), .kbd_keys('0), .mouse_report('0), .mouse_btn('0),
+    .mouse_dx('0), .mouse_dy('0), .mouse_wheel('0), .sd_clk, .sd_cmd_o, .sd_cmd_oe, .sd_cmd_i(cmd), .sd_dat_o, .sd_dat_oe, .sd_dat_i(dat),
     .m_reset, .m_valid, .m_write, .m_ready, .m_rvalid, .m_addr, .m_wdata, .m_be, .m_rdata);
   sd_native #(.SIZE(CARD)) card(.sclk(sd_clk), .cmd, .dat, .cmd_o(c_cmd_o), .cmd_oe(c_cmd_oe), .dat_o(c_dat_o), .dat_oe(c_dat_oe));
 

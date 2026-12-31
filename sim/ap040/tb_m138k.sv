@@ -1,6 +1,6 @@
 // The whole 138K system with a card model and a memory: does the boot ROM start the card's image, or say why not?
 // +card=HEX (from sector 8) +says=TEXT (_ for blank) +code=HEX: what must be printed, and the progress code then
-// +times=N: how often. +picture: the image is display_image.S; each picture it announces is compared pixel by pixel. Faults: +poke=BYTE +crc=BLOCK +crctimes=N +dead +notready +old +stuck=BIT +dq=BIT +noirq +nmi; +again: insert card, then Ctrl-R; +keys=HEX +rom=HEX
+// +times=N: how often. +picture: the image is display_image.S; each picture it announces is compared pixel by pixel. +input: the image is input_image.S; reports are sent when it is ready. Faults: +poke=BYTE +crc=BLOCK +crctimes=N +dead +notready +old +stuck=BIT +dq=BIT +noirq +nmi; +again: insert card, then Ctrl-R; +keys=HEX +rom=HEX
 `timescale 1ns/1ps
 module tb_m138k;
   parameter int RAM = 32'h0010_0000;                // its upper half is the framebuffer
@@ -12,7 +12,18 @@ module tb_m138k;
   logic m_reset, m_valid, m_write, m_ready = 0, m_rvalid = 0; logic [26:5] m_addr; logic [255:0] m_wdata, m_rdata = 0; logic [31:0] m_be;
   logic pix_clk = 0, pix_reset = 1, de, hsync, vsync; logic [7:0] gray;
   initial if ($test$plusargs("picture")) begin fork forever #6.734 pix_clk = !pix_clk; join_none repeat (8) @(posedge pix_clk); pix_reset = 0; end
+  // +input: keyboard and mouse reports on a 48 MHz clock of their own
+  logic usb_clk = 0; logic [1:0] kbd_report = 0, mouse_report = 0; logic [1:0][7:0] kbd_modifiers = 0, mouse_btn = 0, mouse_wheel = 0;
+  logic [1:0][47:0] kbd_keys = 0; logic [1:0][11:0] mouse_dx = 0, mouse_dy = 0; bit input_ready = 0;
+  initial if ($test$plusargs("input")) begin #3.1; forever #10.4167 usb_clk = !usb_clk; end
+  initial begin
+    wait (input_ready); repeat (100) @(negedge usb_clk);
+    kbd_modifiers[1] = 8'h02; kbd_keys[1] = 48'h040506070809; kbd_report[1] = 1; @(negedge usb_clk); kbd_report[1] = 0; kbd_keys[1] = 0;
+    repeat (4800) @(negedge usb_clk);               // 100 us
+    mouse_btn[0] = 1; mouse_dx[0] = -12'sd3; mouse_dy[0] = 12'd5; mouse_wheel[0] = -8'sd1; mouse_report[0] = 1; @(negedge usb_clk); mouse_report[0] = 0;
+  end
   m138k_system #(.RAM_BYTES(RAM)) dut(.pix_clk, .pix_reset, .de, .hsync, .vsync, .gray, .clk, .rst_n, .keys, .progress, .stopped, .panicked, .uart_rx, .uart_tx, .sd_clk, .sd_cmd_o, .sd_cmd_oe, .sd_cmd_i(cmd), .sd_dat_o, .sd_dat_oe, .sd_dat_i(dat),
+    .usb_clk, .kbd_report, .kbd_modifiers, .kbd_keys, .mouse_report, .mouse_btn, .mouse_dx, .mouse_dy, .mouse_wheel,
     .m_reset, .m_valid, .m_write, .m_ready, .m_rvalid, .m_addr, .m_wdata, .m_be, .m_rdata);
   sd_native #(.SIZE(262144)) card(.sclk(sd_clk), .cmd, .dat, .cmd_o(c_cmd_o), .cmd_oe(c_cmd_oe), .dat_o(c_dat_o), .dat_oe(c_dat_oe));
 
@@ -94,6 +105,7 @@ module tb_m138k;
   initial forever begin
     @(negedge uart_tx); repeat (217 + 108) @(posedge clk); for (int i = 0; i < 8; i++) begin b[i] = uart_tx; repeat (217) @(posedge clk); end
     if (!uart_tx) $fatal(1, "no stop bit"); if (b == 8'h0A) $display("%0.1f ms: %s", real'(cyc) / 25000, text); if (b == 8'h0A && $test$plusargs("picture") && text.len() == 2 && text[0] == "p") asked = int'(text[1]) - "0";
+    if (b == 8'h0A && text == "input ready") input_ready = 1;
     if (b == 8'h0A) text = ""; else if (b != 8'h0D) text = {text, string'(b)};
     if (text == says && b != 8'h0D) seen++;
   end

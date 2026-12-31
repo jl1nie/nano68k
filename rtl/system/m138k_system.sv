@@ -1,5 +1,6 @@
 // The 138K computer without memory controller and pins: AP68040, bus adapter, L2, devices, display, boot ROM.
-// Contracts: docs/system/bus040.md, docs/system/m138k-devices.md and docs/video/display138.md. ap68040 comes from the pinned clone.
+// Contracts: docs/system/bus040.md, docs/system/m138k-devices.md, docs/video/display138.md and docs/system/input138.md.
+// ap68040 comes from the pinned clone.
 module m138k_system #(
   parameter int NS = 40, NUM = 0, DEN = 1,          // length of a clock in ns: NS + NUM/DEN
   parameter logic [31:0] CLOCK_HZ = 25_000_000, RAM_BYTES = 32'h0800_0000
@@ -18,6 +19,15 @@ module m138k_system #(
   input  logic         pix_clk, pix_reset,
   output logic         de, hsync, vsync,
   output logic [7:0]   gray,
+  // keyboard and mouse reports of the two sockets, synchronous to usb_clk; see input138.sv
+  input  logic             usb_clk,
+  input  logic [1:0]       kbd_report,
+  input  logic [1:0][7:0]  kbd_modifiers,
+  input  logic [1:0][47:0] kbd_keys,
+  input  logic [1:0]       mouse_report,
+  input  logic [1:0][7:0]  mouse_btn,
+  input  logic [1:0][11:0] mouse_dx, mouse_dy,
+  input  logic [1:0][7:0]  mouse_wheel,
   // memory: whole lines as L2's port, up to 8 reads outstanding, answered in order. m_reset drops them
   output logic         m_reset, m_valid, m_write,
   input  logic         m_ready, m_rvalid,
@@ -68,15 +78,16 @@ module m138k_system #(
 
   // ---- devices
   logic x_valid, x_ack, x_err; logic [31:0] x_rdata, irq [1:6];
-  logic s_ack, s_err, s_irq, s_idle, d_ack, d_err, d_irq, d_idle, v_ack, v_err, v_irq, o_ack, o_err; logic [31:0] s_rdata, d_rdata, v_rdata, rom_q;
+  logic s_ack, s_err, s_irq, s_idle, d_ack, d_err, d_irq, d_idle, v_ack, v_err, v_irq, i_ack, i_err, i_irq, o_ack, o_err; logic [31:0] s_rdata, d_rdata, v_rdata, i_rdata, rom_q;
   wire serial_sel = x_valid && !dev_rom && dev_addr[31:12] == 20'hFF020;
   wire sd_sel = x_valid && !dev_rom && dev_addr[31:12] == 20'hFF021;
   wire display_sel = x_valid && !dev_rom && dev_addr[31:12] == 20'hFF022;
+  wire input_sel = x_valid && !dev_rom && dev_addr[31:12] == 20'hFF023;
   wire rom_sel = x_valid && (dev_rom || dev_addr[31:16] == 16'hFFFF);
-  wire other = x_valid && !serial_sel && !sd_sel && !display_sel;
+  wire other = x_valid && !serial_sel && !sd_sel && !display_sel && !input_sel;
   always_comb begin
     for (int i = 1; i <= 6; i++) irq[i] = 0;
-    irq[5][0] = s_irq; irq[4][0] = v_irq; irq[3][0] = d_irq;
+    irq[5][0] = s_irq; irq[4][0] = v_irq; irq[3][0] = d_irq; irq[2][0] = i_irq;
   end
   virt_devices #(.NS(NS), .NUM(NUM), .DEN(DEN), .CLOCK_HZ(CLOCK_HZ), .RAM_BYTES(RAM_BYTES)) devices(.clk, .rst_n(run), .dev_reset,
     .dev_valid, .dev_write, .dev_rom, .dev_addr, .dev_wdata, .dev_be, .dev_ack, .dev_err, .dev_rdata, .x_valid, .x_ack, .x_err, .x_rdata,
@@ -90,6 +101,9 @@ module m138k_system #(
     .addr(dev_addr[11:0]), .be(dev_be), .wdata(dev_wdata), .ack(v_ack), .err(v_err), .rdata(v_rdata), .irq(v_irq), .pix_clk, .pix_reset,
     .de, .hsync, .vsync, .gray, .m_valid(v_valid), .m_ready(v_ready), .m_addr(v_addr), .m_rvalid(v_rvalid), .m_rdata(c_rdata),
     .l2_idle(!c_valid), .b_valid, .b_write, .b_ready, .b_rvalid, .b_addr, .b_wdata, .b_be);
+  input138 #(.CLOCK_HZ(CLOCK_HZ)) hid(.clk, .rst_n(run), .dev_reset, .sel(input_sel), .we(dev_write), .addr(dev_addr[11:0]), .be(dev_be),
+    .wdata(dev_wdata), .ack(i_ack), .err(i_err), .rdata(i_rdata), .irq(i_irq), .usb_clk, .kbd_report, .kbd_modifiers, .kbd_keys,
+    .mouse_report, .mouse_btn, .mouse_dx, .mouse_dy, .mouse_wheel);
   boot_rom040 rom(.clk, .a(dev_addr[12:2]), .q(rom_q));
   // The ROM can be read in any size. Writing it, or an address without a device, is a bus error.
   always_ff @(posedge clk) begin
@@ -97,7 +111,7 @@ module m138k_system #(
     o_err <= other && !o_ack && !o_err && !(rom_sel && !dev_write);
     if (!run) begin o_ack <= 0; o_err <= 0; end
   end
-  assign x_ack = s_ack || d_ack || v_ack || o_ack;
-  assign x_err = s_err || d_err || v_err || o_err;
-  assign x_rdata = s_ack ? s_rdata : d_ack ? d_rdata : v_ack ? v_rdata : rom_q;
+  assign x_ack = s_ack || d_ack || v_ack || i_ack || o_ack;
+  assign x_err = s_err || d_err || v_err || i_err || o_err;
+  assign x_rdata = s_ack ? s_rdata : d_ack ? d_rdata : v_ack ? v_rdata : i_ack ? i_rdata : rom_q;
 endmodule
