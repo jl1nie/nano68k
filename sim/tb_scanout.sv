@@ -5,7 +5,7 @@ module tb_scanout;
   always #18.518 mem_clk=~mem_clk;
   logic pix_reset=1, mem_reset=1, enable=0;
   logic mode, depth2; logic [20:0] base=21'h12345; logic [31:0] palette=32'hf0a05010;
-  wire req, underrun; logic gnt=0, rvalid=0; wire [20:0] addr; wire [3:0] len; logic [31:0] rdata=0;
+  wire req, underrun, base_taken; logic gnt=0, rvalid=0; wire [20:0] addr; wire [3:0] len; logic [31:0] rdata=0;
   wire de, hsync, vsync; wire [7:0] gray;
   scanout dut(.*);
 

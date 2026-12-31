@@ -5,6 +5,7 @@ module scanout(
   input logic [20:0] base,
   input logic [31:0] palette,
   output logic underrun,
+  output logic base_taken,            // mem_clk: base is read for the frame now starting
   output logic req, input logic gnt,
   output logic [20:0] addr, output logic [3:0] len,
   input logic rvalid, input logic [31:0] rdata,
@@ -90,6 +91,7 @@ module scanout(
   assign req = state == REQ;
   assign len = left > 7'd8 ? 4'd8 : left[3:0];
   assign underrun = under_s[1] && enable;
+  assign base_taken = start && start_first;
 
   always_ff @(posedge mem_clk)
     if (state == DATA && rvalid) buffer[{cur_seq[0], wp}] <= rdata;

@@ -14,7 +14,7 @@ module tb_mem_video;
     .req(c_req),.we(c_we),.addr(c_addr),.be(c_be),.wdata(c_wdata),.gnt(c_gnt),.rvalid(c_rvalid),.rdata(c_rdata));
   sdram_ctl #(.CLK_KHZ(CLK_KHZ)) ctl(.*);
   scanout video(.pix_clk,.pix_reset,.mem_clk(clk),.mem_reset(reset),.enable,.mode,.depth2,.base(21'd0),
-    .palette(32'hffaa5500),.underrun,.req(v_req),.gnt(v_gnt),.addr(v_addr),.len(v_len),.rvalid(v_rvalid),.rdata(v_rdata),
+    .palette(32'hffaa5500),.underrun,.base_taken(),.req(v_req),.gnt(v_gnt),.addr(v_addr),.len(v_len),.rvalid(v_rvalid),.rdata(v_rdata),
     .de,.hsync,.vsync,.gray);
   sdram_board #(.CLK_KHZ(CLK_KHZ)) board(.*);
   int x=0,y=0,good=0; logic was_de=0, check=0;

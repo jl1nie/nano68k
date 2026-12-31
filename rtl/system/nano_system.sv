@@ -101,7 +101,7 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
     .v_req, .v_addr, .v_len, .v_gnt, .v_rvalid, .v_rdata,
     .cke, .cs_n, .ras_n, .cas_n, .we_n, .dqm, .ba, .a, .dq_i, .dq_o, .dq_oe);
   scanout scan(.pix_clk, .pix_reset, .mem_clk, .mem_reset, .enable(vctl[0]), .mode(vctl[1]),
-    .depth2(vctl[2]), .base({base, 5'b0}), .palette(32'hff_aa_55_00), .underrun,
+    .depth2(vctl[2]), .base({base, 5'b0}), .palette(32'hff_aa_55_00), .underrun, .base_taken(),
     .req(v_req), .gnt(v_gnt), .addr(v_addr), .len(v_len), .rvalid(v_rvalid), .rdata(v_rdata),
     .de, .hsync, .vsync, .gray);
 endmodule

@@ -3,7 +3,7 @@
 Contract for milestone 5. The scanout of the Nano ([scanout.md](scanout.md)) is reused unchanged in mode 0: 1280x720 at 60 Hz,
 1 or 2 bits a pixel. New are its path to memory, its registers and, if measurements ask for it, a BitBLT circuit.
 
-**Status: specified 2026-12-31, not built.**
+**Status: specified 2026-12-31. Step 1 (mem_share, scan_fetch) passes in simulation; the rest is not built.**
 
 ## Memory
 
@@ -21,7 +21,7 @@ L2, display and BitBLT each have a port like L2's memory port; the controller se
 - **Several reads may be outstanding, at most 8**, answered in order; a queue of owners sends each answer to its port. L2 itself never has more than one.
   This is a new demand on the memory controller: it must accept a read while earlier ones are on their way.
 - No clock is added to an L2 request or answer when the others are silent.
-- L2 waits for at most the reads of one display line (10) plus one BitBLT request.
+- L2 waits for at most the reads of one display line (10) plus one BitBLT request; one more after the memory has stood still.
 - Reset: with m_reset, the controller drops what is outstanding, as today.
 
 ## Fetching: rtl/video/scan_fetch.sv
@@ -53,7 +53,7 @@ Between scanout's 32-bit port and mem_share. scanout asks for 8 words at a time,
   Software never waits.
 - "A frame has started" means that START has been taken, so the old picture may be drawn on. scanout does not report this today: add an output,
   changing nothing else, and rerun check-video.sh.
-- START beyond the framebuffer reads other RAM addresses only up to RAM_BYTES; the driver must not do it.
+- A picture that runs past the end of the framebuffer continues at its start; no other memory is ever shown.
 
 ## BitBLT: rtl/video/blit.sv, FF022040
 
@@ -104,3 +104,29 @@ Rough estimate for 1: 37,500 long words of picture at 20 to 30 clocks each for r
 ## Order of work
 
 Each step is one commit with its checks: (1) mem_share, scan_fetch; (2) display, bus040 window, system; (3) fit; (4) kernel driver; (5) Xnano and measurement; (6) blit if needed.
+
+## Results
+
+2026-12-31, step 1, simulation only (Verilator 5.032), scripts/check-display.sh, random seeds, about 45 s on 24 cores. No synthesis or timing.
+
+- **Point 1:** six runs of 200,000 requests or more pass. With the display limited to 10 reads and then a pause, L2 and BitBLT waited for
+  at most 11 requests. With all ports asking without pause, L2 and BitBLT starve for thousands of requests, as the display's priority implies.
+  Broken variants caught: owner queue wrong by one, priority reversed, ninth read, request changed while waiting, no turns, a write overtaking
+  the other port whose read waits for the limit of 8.
+- "In turn" therefore means: while the port whose turn it is waits, also for the limit of 8, the other sends nothing, not even a write.
+- **Point 2:** seven runs pass (both depths at latency 1, 16 and 64, and one with BitBLT also asking), memory taking a request a clock.
+  Broken variants caught: one read too few, old answers kept after switching off, old answers kept after an abandoned line.
+- Longest time from scanout starting a line's fetch to its last word, of a scanline's 555 clocks, in one run of the script:
+
+| Memory latency | 2 bits | 1 bit |
+|---|---:|---:|
+| 1 | 116 | 64 |
+| 16 | 128 | 79 |
+| 64 | 179 | 127 |
+
+  These exclude lines while the bench stops the memory. Other seeds give other figures; up to 200 clocks have been seen.
+- After a stopped memory L2 can wait for one request more than the limit above: an old display read not yet taken goes out before the new line's ten.
+- scan_fetch tells a new picture line from the next part of one by time: scanout asks for the next part in the clock after the last word.
+  A change to scanout's memory side must keep that.
+- scan_fetch keeps its addresses inside the framebuffer: an offset beyond it wraps to its start.
+- check-video.sh passes (without the Gowin library).
