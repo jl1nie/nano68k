@@ -122,6 +122,13 @@ The Nano's port with 32-bit registers and longer FIFOs. 8 data bits, no parity, 
 
 FIFOs hold 256 bytes each: 22 ms of reception at 115,200 baud. A write to a full FIFO is dropped; a read from an empty one gives 0. No flow control.
 
+- Offset 0C starts at 115,200 baud after system reset. It has 16 bits; smaller values than 16 become 16. Change it only while the sender is idle.
+- When the receive FIFO is full, the new byte is lost, the old ones stay, and overrun is set. An error that occurs in the clock in which its bit is cleared stays set.
+- A byte with a framing error is still stored. After it, reception waits for the line to go high and low again, so a held line (break) gives one zero byte.
+- A low pulse shorter than half a bit is ignored. Reception tolerates a sender 2% too fast or too slow.
+- The RESET instruction disables interrupts and clears received bytes and errors. **What was queued for sending is still sent**, at the same speed.
+- Only 32-bit accesses are allowed, as for the other devices. Unused offsets read 0.
+
 ## SD card
 
 | Offset | | |
@@ -196,8 +203,15 @@ Each step has a self-checking bench with broken variants that must fail, and end
 
 **Step 1, 2026-12-31:** rtl/system/virt_devices.sv with intc.sv and clock_ns.sv. scripts/check-virt-devices.sh passes with three seeds at each of 25 and
 33.75 MHz, about 1.1 million clocks each, and catches all 13 broken variants. Routed alone with registers around it on the GW5AST-138C at
-33.75 MHz: 93.4 MHz, no setup or hold violations, 970 logic units including those registers, no block RAM. The boot of the unmodified kernel with
-these circuits (sim/ap040/tb_virt.sv with +l2=1) is running.
+33.75 MHz: 93.4 MHz, no setup or hold violations, 970 logic units including those registers, no block RAM. The unmodified kernel boots with
+these circuits (sim/ap040/tb_virt.sv with +l2=1 +lat=16): login prompt at 10.2 s, shell at 21.7 s, ls and ps, done at 25.2 s, no bus errors. **One
+condition was not met:** besides the spurious interrupt at attach there was one more, at 19.7 s. It comes from the disk, and the unmodified
+driver causes such interrupts with the bench's own models too ([explanation](m138k.md)). We take it for the same fault, but did not trace this one.
+Two runs with the corrected driver, same circuits, have shown none after attach in their first 22 s.
+
+**Step 2, 2026-12-31:** rtl/system/serial.sv, tested behind virt_devices.sv. scripts/check-serial.sh passes with three seeds at each of 25 and 33.75 MHz, 3,000
+random bytes each way with pauses of the reader, and catches all 16 broken variants. The bench measures every bit sent in clocks. Both blocks
+routed together with registers around them at 33.75 MHz: 105.6 MHz, no setup or hold violations, 1,207 logic units including those registers, two block RAMs. No kernel driver uses the port yet.
 
 ## Open
 
