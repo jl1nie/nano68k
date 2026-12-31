@@ -150,6 +150,9 @@ printed nothing, not even its first check, a TAS on a copy-on-write page, before
 was stopped at 9.5 s; with the corrected macro all checks had passed by 8.9 s. The place where it
 hung was not traced.
 
+Repeated 2026-12-31 after `fb.c` was split for the 138K: all six runs of `scripts/check-netbsd.sh` pass (session, card errors, regression program, display, swap,
+unreadable swap), and all 45 lines on the screen agree with the serial output.
+
 ### Swap
 
 `swap.c` used 6.5 MiB with 5.0 MiB free, alone and shared with a child. At 20.25 MHz it
