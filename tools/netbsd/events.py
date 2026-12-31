@@ -28,5 +28,5 @@ for l in open(script).read().split("\n"):
         p.send_signal(signal.SIGRTMIN + 3)
         now = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", wait(p.stderr, r"@@ events .*\n").group())}
         phases.append((arg, {k: v - last.get(k, 0) for k, v in now.items()})); last = now
-json.dump(phases, open(out, "w")); p.terminate(); p.wait()
+open(out + ".console", "w").write(buf[p.stdout]); json.dump(phases, open(out, "w")); p.terminate(); p.wait()
 for n, e in phases: print(f"{n:14} {(6.92 * e['block'] + 36.99 * (e['imiss'] + e['dmiss'])) / 25e6:7.2f} s", " ".join(f"{k}={v}" for k, v in e.items()))

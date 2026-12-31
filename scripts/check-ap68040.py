@@ -26,7 +26,7 @@ for slow in ("", "-slow"):
     end, d = load(f"check-0{slow}")
     if d:
         total, failed = longs(d, 0x7000, 2)
-        if not end["done"] or end["protocol"] or end["ordered"] != 128 or total != 221:
+        if not end["done"] or end["protocol"] or end["ordered"] != 128 or total != 237:
             error(f"check-0{slow}: {total} checks, {end}")
         for i in range(min(failed, 255)):
             at, want, got = longs(d, 0x18000 + 16 * i, 3)

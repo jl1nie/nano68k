@@ -29,6 +29,8 @@ MC68040 User's Manual and from what NetBSD 11.1 relies on.
    PTEST act as the manual says; used and modified bits are set, and never for a refused access.
 5. Interrupts at random times, together with faults, change nothing in the image.
 6. Copyback cache: device writes arrive in program order, and CPUSH makes memory equal to the cache.
+7. A device changes memory below cached lines: reads give the old data until CINV or CPUSH (line, page, all), and the
+   new data after it, for each of the 256 lines, and for code too.
 
 Pass: every check, at 1:1 and 2:1 bus clock, on RTL. The routed netlist check follows with the 138K top level.
 Each failure is recorded here with its cause, ours or the CPU's.
@@ -41,12 +43,13 @@ Each failure is recorded here with its cause, ours or the CPU's.
 
 | | |
 |---|---|
-| Frames, bus errors, protection, privilege, PTEST, PFLUSH, caches, device order | 221 checks, at 1:1 and 2:1 bus clock |
+| Frames, bus errors, protection, privilege, PTEST, PFLUSH, caches, device order | 237 checks, at 1:1 and 2:1 bus clock |
 | Double faults: frame, vector or handler not readable | the CPU halts in all three |
 | Fault sweep: 48 snippets, each at every position across a page boundary, 19 choices of missing or protected pages | 6,920 runs and 7,866 faults in each of five configurations, 0 failures |
 | The configurations | write-through; copyback and uncached; 2:1 bus; up to 15 wait states; random interrupts; trace |
 | 346 results without faults | the same as QEMU 10.0.13, with the exceptions below |
 | Bus protocol violations | 0 |
+| Requirement 7 on two CPUs broken on purpose (one way of four is not invalidated by CINV line and page, or by CINVA) | both fail |
 
 QEMU damages unrelated registers in the ABCD, PACK, UNPK snippet, lacks CMP2 for the 68040 and does not report INEX2 of a storing
 FMOVE. There the expected values were worked out by hand. QEMU's own fault sweep fails in five snippets, so only its

@@ -23,6 +23,7 @@ module tb_ap040;
 
   logic busy = 0, b_rw, b_lock; logic [31:0] b_a; logic [1:0] b_siz, b_tt; logic [2:0] b_tm;
   int beat, waits, devreads = 0, bursts = 0, locked = 0, teas = 0, protocol = 0, irqs = 0, irqwait = 0, order = 0;
+  logic [31:0] behind = 0;
   logic irqon = 0, irqreq = 0, done = 0;
   wire [31:0] ba = {b_a[31:4], b_siz == 3 ? 2'(b_a[3:2] + 2'(beat)) : b_a[3:2], b_a[1:0]};
   wire last = b_siz != 3 || beat == 3;
@@ -67,6 +68,8 @@ module tb_ap040;
               10'h201: begin irqon <= dout[0]; if (!dout[0]) irqreq <= 0; end
               10'h202: begin irqreq <= 0; irqs <= irqs + 1; end
               10'h203: done <= 1;
+              10'h204: behind <= dout;
+              10'h205: mem[behind[20:2]] <= dout;                    // memory changes behind the caches
               10'h040: begin if (dout != order + 1) bad("device write out of order"); order <= order + 1; end
               default: ;
             endcase

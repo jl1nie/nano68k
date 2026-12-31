@@ -1,0 +1,8 @@
+expect login: 
+send root
+expect # 
+mark logged in
+send swapctl -a /swapfile; awk 'BEGIN{for(i=0;i<60000;i++)a[i]=i "x";s=0;for(i in a)s+=length(a[i]);print length(a),s}'; swapctl -l; echo mem$((1+1))
+expect mem2
+expect # 
+mark memory

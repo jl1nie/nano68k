@@ -52,6 +52,46 @@
         move.l  #\desc,PT+4*\slot
         pflusha
         .endm
+        .macro behind addr,data         | the device writes memory, unseen by the caches
+        move.l  \addr,T+0x7810
+        move.l  \data,T+0x7814
+        nop
+        .endm
+        .macro stale desc,op,scope      | a whole cache of lines is loaded, changed in memory, then given up
+        map     1,PH+0x1000+\desc
+        cpusha  %dc
+        add.l   #0x01000000,%d5
+        lea     T+0x1000,%a0
+        move.w  #255,%d2
+1:      move.l  (%a0),%d3
+        lea     (16,%a0),%a0
+        dbra    %d2,1b
+        lea     PH+0x1008,%a1
+        move.w  #255,%d2
+1:      move.l  %a1,%d3
+        add.l   %d5,%d3
+        behind  %a1,%d3
+        lea     (16,%a1),%a1
+        dbra    %d2,1b
+        bsr     newer
+        move.l  %d4,%d6
+        lea     PH+0x1000,%a1
+        .ifc \scope,line
+        move.w  #255,%d2
+1:      \op    %dc,(%a1)
+        lea     (16,%a1),%a1
+        dbra    %d2,1b
+        .else
+        .ifc \scope,page
+        \op    %dc,(%a1)
+        .else
+        \op    %dc
+        .endif
+        .endif
+        bsr     newer
+        is      0,%d6                   | before: all from the cache
+        is      256,%d4                 | after: all from memory
+        .endm
         .macro clear at=0,val=0         | expect a fault that is repaired by writing val
         clr.l   NF
         clr.l   VEC
@@ -494,8 +534,27 @@ start:  move.w  #0x2700,%sr
         cpushl  %bc,(%a1)
         jsr     (%a0)
         is      2,%d0
-| ---- order of device writes, with cached traffic between them
+| ---- a device changes memory below cached lines (a completion ring, for example)
         map     7,DEV+0x41
+        moveq   #0,%d5
+        stale   0x21,cinvl,line
+        stale   0x21,cinvp,page
+        stale   0x21,cinva,all
+        stale   0x21,cpushl,line
+        stale   0x21,cpushp,page
+        stale   0x21,cpusha,all
+        stale   0x01,cinvl,line
+        lea     PH+0x1300,%a1
+        lea     T+0x1300,%a0
+        behind  %a1,#0x70014E75
+        cinvl   %bc,(%a1)
+        jsr     (%a0)
+        is      1,%d0
+        behind  %a1,#0x70024E75
+        cinvl   %ic,(%a1)
+        jsr     (%a0)
+        is      2,%d0
+| ---- order of device writes, with cached traffic between them
         lea     T+0x7100,%a0
         lea     T+0x1400,%a1
         moveq   #1,%d1
@@ -525,6 +584,20 @@ dead2:  move.l  #0x300000,%d0           | the vector cannot be read
 dead3:  move.l  #0x300000,8             | the handler cannot be read
         move.l  T4,%d0
         bra     finish
+
+newer:  lea     T+0x1008,%a0            | d4: lines that show the device's data of this round
+        lea     PH+0x1008,%a1
+        moveq   #0,%d4
+        move.w  #255,%d2
+1:      move.l  %a1,%d3
+        add.l   %d5,%d3
+        cmp.l   (%a0),%d3
+        bne     2f
+        addq.l  #1,%d4
+2:      lea     (16,%a0),%a0
+        lea     (16,%a1),%a1
+        dbra    %d2,1b
+        rts
 
 failed: movem.l %d0/%a0/%a1,-(%sp)
         move.l  NFAIL,%d0
