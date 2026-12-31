@@ -14,26 +14,38 @@ module tb_virt;
   logic [1:0] siz, tt; logic [2:0] tm; logic ta_n = 1, tea_n = 1, tci_n = 1, avec_n = 1; logic [2:0] ipl_n = 7;
   logic [31:0] pc; int pcs = 0, pcstep = 20000; string pcfile;
   ap68040 #(.DEBUG(1)) cpu(.clk, .bclk_en(1'b1), .rsti_n(rst_n), .a_i('1), .ts_n_i(1'b1), .rw_n_i(1'b1), .siz_i('0), .tt_i('0), .sc('0),
-    .d_i(l2_ack ? l2_rdata : din), .ta_n(ta_n && !l2_ack), .tea_n, .tci_n, .tbi_n(1'b1), .ipl_n, .avec_n, .bg_n(1'b0), .bb_n_i(1'b1), .cdis_n(1'b1), .mdis_n(1'b1),
+    .d_i(l2 != 0 ? b_di : din), .ta_n(l2 != 0 ? b_ta : ta_n), .tea_n(l2 != 0 ? b_tea : tea_n),
+    .tci_n(l2 != 0 ? b_tci : tci_n), .tbi_n(l2 != 0 ? b_tbi : 1'b1), .ipl_n, .avec_n(l2 != 0 ? b_avec : avec_n), .bg_n(1'b0), .bb_n_i(1'b1), .cdis_n(1'b1), .mdis_n(1'b1),
     .a_o(a), .a_oe(), .mi_n(), .ta_n_o(), .ta_oe(), .d_o(dout), .d_oe, .rw_n, .siz, .tt, .tm, .tln(), .upa(), .ciout_n(),
-    .lock_n(), .locke_n(), .ts_n, .tip_n(), .br_n(), .bb_n_o(), .bb_oe(), .rsto_n(), .ipend_n(), .pst(), .dbg_pc(pc),
+    .lock_n, .locke_n(), .ts_n, .tip_n(), .br_n(), .bb_n_o(), .bb_oe(), .rsto_n(), .ipend_n(), .pst(), .dbg_pc(pc),
     .dbg_retire(retire), .dbg_rinfo(rinfo), .dbg_xgo(), .dbg_xvec(), .dbg_xpc(), .dbg_hfgo(), .dbg_hfld(), .dbg_hfa(), .dbg_hff(),
     .dbg_hfpc(), .dbg_ev(), .dbg_evpc(), .dbg_halted(halted));
 
   // ---- memory helpers
   function automatic logic inram(logic [31:0] x); return x < MB * 1048576; endfunction
-  // With +l2=1 RAM is behind rtl/memory/l2_cache.sv. The devices then reach it as DMA through L2 would: they look in the
-  // cache first. They do so only while L2 is idle and has nothing to store.
-  int l2 = 0; logic l2_ack, l2_ready, l2_hold = 0; logic [31:0] l2_rdata;
-  logic mv, mw, mr = 0, mrv = 0, mbusy = 0; logic [26:5] ma, mra; logic [255:0] mwd, mrd; logic [31:0] mbe; int mwait = 0; longint fetches = 0, stores = 0;
-  wire l2_start = l2 != 0 && !ts_n && inram(a) && tt != 3 && rst_n;
-  wire l2_quiet = l2 == 0 || (l2_ready && !l2_c.store_pending && !l2_start && !l2_hold);
-  wire [3:0] lanes = siz == 1 ? 4'b1000 >> a[1:0] : siz == 2 ? (a[1] ? 4'b0011 : 4'b1100) : 4'hF;
-  l2_cache l2_c(.clk, .rst_n, .valid(l2_start || l2_hold), .ready(l2_ready), .write(!rw_n), .burst(siz == 3), .bypass(1'b0), .addr(a[26:2]),
-    .wdata(dout), .be(lanes), .ack(l2_ack), .rdata(l2_rdata), .m_valid(mv), .m_ready(mr), .m_write(mw), .m_addr(ma), .m_wdata(mwd), .m_be(mbe),
-    .m_rvalid(mrv), .m_rdata(mrd));
+  // With +l2=1 the CPU reaches memory and devices through rtl/system/bus040.sv and rtl/memory/l2_cache.sv. The devices then
+  // reach RAM as DMA through L2 would, but without time, and only while L2 is idle and has nothing to store.
+  int l2 = 0; logic lock_n, b_ta, b_tea, b_tci, b_tbi, b_avec; logic [31:0] b_di;
+  logic dev_valid, dev_write, dev_ack = 0; logic [31:0] dev_addr, dev_wdata, dev_rdata = 0;
+  logic c_valid, c_ready, c_write, c_burst, c_bypass, c_ack; logic [26:2] c_addr; logic [31:0] c_wdata, c_rdata; logic [3:0] c_be;
+  logic mv, mw, mr = 0, mrv = 0, mbusy = 0; logic [26:5] ma; logic [255:0] mwd, mrd; logic [31:0] mbe; int mwait = 0; longint fetches = 0, stores = 0;
+  wire l2_quiet = l2 == 0 || (c_ready && !c_valid && !l2_c.store_pending);
+  bus040 #(.RAM_BYTES(MB * 1048576), .FB_BYTES(0)) adapter(.clk, .rst_n(rst_n && l2 != 0), .overlay(1'b0), .a, .d_o(dout), .siz, .tt, .tm, .rw_n,
+    .ts_n(ts_n || l2 == 0), .lock_n, .d_i(b_di), .ta_n(b_ta), .tea_n(b_tea), .tci_n(b_tci), .tbi_n(b_tbi), .avec_n(b_avec), .dma_valid(1'b0), .dma_write(1'b0),
+    .dma_burst(1'b0), .dma_ready(), .dma_ack(), .dma_addr('0), .dma_wdata('0), .dma_be('0), .dev_valid, .dev_write, .dev_rom(), .dev_addr, .dev_wdata,
+    .dev_be(), .dev_ack, .dev_err(1'b0), .dev_rdata, .l2_valid(c_valid), .l2_write(c_write), .l2_burst(c_burst), .l2_bypass(c_bypass), .l2_ready(c_ready),
+    .l2_ack(c_ack), .l2_addr(c_addr), .l2_wdata(c_wdata), .l2_be(c_be), .l2_rdata(c_rdata));
+  l2_cache l2_c(.clk, .rst_n, .valid(c_valid), .ready(c_ready), .write(c_write), .burst(c_burst), .bypass(c_bypass), .addr(c_addr), .wdata(c_wdata),
+    .be(c_be), .ack(c_ack), .rdata(c_rdata), .m_valid(mv), .m_ready(mr), .m_write(mw), .m_addr(ma), .m_wdata(mwd), .m_be(mbe), .m_rvalid(mrv), .m_rdata(mrd));
+  always @(posedge clk) begin
+    dev_ack <= 0;
+    if (dev_valid && !dev_ack && l2_quiet) begin
+      dev_ack <= 1; if (dev_write) devwrite(dev_addr, dev_wdata); else dev_rdata <= devread(dev_addr);
+    end
+    if (rst_n && l2 != 0 && !b_tea) begin buserr++; $display("\nBUS ERROR %h rw=%0d tm=%0d", a, rw_n, tm); end
+  end
   always @(posedge clk) begin                       // the memory: lat clocks for a line, lat clocks busy after a write
-    l2_hold <= (l2_start || l2_hold) && !l2_ready; mrv <= 0; mr <= 0;
+    mrv <= 0; mr <= 0;
     if (mbusy) begin
       if (mwait > 1) mwait <= mwait - 1;
       else begin mbusy <= 0; if (mrd_wanted) begin mrv <= 1; for (int i = 0; i < 8; i++) mrd[255 - 32*i -: 32] <= mem[{ma_q, 3'(i)}]; end end
@@ -45,26 +57,11 @@ module tb_virt;
     end
   end
   logic mrd_wanted = 0; logic [26:5] ma_q;
-  `define BANK(b) {l2_c.g_bank[b].g_byte[3].ram[ba_], l2_c.g_bank[b].g_byte[2].ram[ba_], l2_c.g_bank[b].g_byte[1].ram[ba_], l2_c.g_bank[b].g_byte[0].ram[ba_]}
-  function automatic int l2way(logic [31:0] x);
-    if (l2 != 0) for (int w = 0; w < 4; w++)
-      if (l2_c.tag_ram[w][x[14:5]].valid[x[4]] && l2_c.tag_ram[w][x[14:5]].tag == x[26:15]) return w;
-    return -1;
-  endfunction
-  function automatic logic [31:0] ramword(logic [31:0] x);
-    automatic int w = l2way(x); automatic logic [12:0] ba_ = {x[14:4], 2'(w)};
-    if (w < 0) return mem[x[31:2]];
-    case (2'(w) + x[3:2]) 2'd0: return `BANK(0); 2'd1: return `BANK(1); 2'd2: return `BANK(2); default: return `BANK(3); endcase
-  endfunction
-  function automatic void ramput(logic [31:0] x, logic [31:0] v);
-    automatic int w = l2way(x); automatic logic [12:0] ba_ = {x[14:4], 2'(w)};
-    mem[x[31:2]] = v;                               // a dirty line is written back later, with the same data
-    if (w >= 0) case (2'(w) + x[3:2]) 2'd0: `BANK(0) = v; 2'd1: `BANK(1) = v; 2'd2: `BANK(2) = v; default: `BANK(3) = v; endcase
-  endfunction
-  function automatic logic [7:0] rb(logic [31:0] x); automatic logic [31:0] v = ramword(x); return v[31 - 8*x[1:0] -: 8]; endfunction
+  `include "../l2_peek.svh"
+  function automatic logic [7:0] rb(logic [31:0] x); automatic logic [31:0] v = l2 != 0 ? ramword(x) : mem[x[31:2]]; return v[31 - 8*x[1:0] -: 8]; endfunction
   function automatic logic [15:0] rh(logic [31:0] x); return {rb(x), rb(x+1)}; endfunction
   function automatic logic [31:0] rl(logic [31:0] x); return {rh(x), rh(x+2)}; endfunction
-  function automatic void wb(logic [31:0] x, logic [7:0] v); automatic logic [31:0] o = ramword(x); o[31 - 8*x[1:0] -: 8] = v; ramput(x, o); endfunction
+  function automatic void wb(logic [31:0] x, logic [7:0] v); automatic logic [31:0] o = l2 != 0 ? ramword(x) : mem[x[31:2]]; o[31 - 8*x[1:0] -: 8] = v; if (l2 != 0) ramput(x, o); else mem[x[31:2]] = o; endfunction
   function automatic void wh(logic [31:0] x, logic [15:0] v); wb(x, v[15:8]); wb(x+1, v[7:0]); endfunction
   function automatic void wl(logic [31:0] x, logic [31:0] v); wh(x, v[31:16]); wh(x+2, v[15:0]); endfunction
 
@@ -243,9 +240,9 @@ module tb_virt;
           end
           if (last) busy <= 0; else begin beat <= beat + 1; waits <= blat; if (blat <= 1) answer({b_a[31:4], 2'(b_a[3:2] + 2'(beat) + 2'd1), 2'b0}); end
         end else if (!tea_n) busy <= 0;
-        else if (waits <= 1) begin if (l2_quiet) answer(ba); end else waits <= waits - 1;
+        else if (waits <= 1) answer(ba); else waits <= waits - 1;
       end
-      if (l2_start) transfers <= transfers + 1;
+      if (l2 != 0) begin if (!ts_n) transfers <= transfers + 1; end
       else if (!ts_n && (!busy || (!ta_n && last) || !tea_n)) begin
         busy <= 1; b_a <= a; b_rw <= rw_n; b_siz <= siz; b_tt <= tt; beat <= 0; waits <= inram(a) ? lat : 2; transfers <= transfers + 1;
       end

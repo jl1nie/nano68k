@@ -44,7 +44,7 @@ if os.path.exists(f"{D}/qemu"):
     for i in range(longs(q, 0x7010, 1)[0]):
         qemu[longs(q, 0x1C000 + 8 * i, 2)] = longs(q, 0x100000 + 512 * i, 128)
 clean = {}
-for tag in ("through", "copyback", "uncached", "trace", "half"):
+for tag in ("through", "copyback", "uncached", "trace", "half", "system"):
     sum_ = collections.Counter()
     twice = set()
     for s in range(count):
@@ -75,7 +75,7 @@ for tag in ("through", "copyback", "uncached", "trace", "half"):
     if twice != {38, 39}:
         error(f"{tag}: device read twice in snippets {sorted(twice)}")
     print(f"{tag}: " + ", ".join(f"{sum_[k]} {k}" for k in ("runs", "faults", "interrupts", "traced", "failed")))
-    if tag in ("copyback", "half") and not sum_["interrupts"] or tag == "trace" and not sum_["traced"]:
+    if tag in ("copyback", "half", "system") and not sum_["interrupts"] or tag == "trace" and not sum_["traced"]:
         error(f"{tag}: no interrupts or traces")
 
 for (s, off), r in sorted(clean.items()):

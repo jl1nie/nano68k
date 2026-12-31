@@ -20,10 +20,14 @@ elif command -v qemu-system-m68k >/dev/null; then
   (sleep 10; echo "pmemsave 0 0x200000 \"$tmp/qemu\""; sleep 2; echo quit) |
     qemu-system-m68k -M virt -cpu m68040 -m 32 -kernel "$tmp/sweep.elf" -display none -serial none -monitor stdio >/dev/null
 fi
-verilator --binary --timing -j 8 --build-jobs 8 -O3 -Wno-fatal -Wno-lint -Wno-style -Werror-PINMISSING \
-  --top-module tb_ap040 --Mdir "$tmp/obj" -o tb -I"$r" -I"$r/fpu" "$r/ap68040_pkg.sv" "$r/gen/ap68040_upkg.sv" \
-  $(ls "$r"/ap68040*.sv | grep -v _pkg) "$r/fpu/ap040_fpu.v" sim/ap040/tb_ap040.sv >"$tmp/build.log" 2>&1 ||
-  { grep Error "$tmp/build.log" >&2; exit 1; }
+build() { # TOP DIRECTORY FILES
+  local top=$1 dir=$2; shift 2
+  verilator --binary --timing -j 8 --build-jobs 8 -O3 -Wno-fatal -Wno-lint -Wno-style -Werror-PINMISSING -Isim/ap040 \
+  --top-module "$top" --Mdir "$tmp/$dir" -o tb -I"$r" -I"$r/fpu" "$r/ap68040_pkg.sv" "$r/gen/ap68040_upkg.sv" \
+  $(ls "$r"/ap68040*.sv | grep -v _pkg) "$r/fpu/ap040_fpu.v" "$@" >"$tmp/$dir.log" 2>&1 ||
+  { grep Error "$tmp/$dir.log" >&2; return 1; }; }
+build tb_sys040 system rtl/system/bus040.sv rtl/memory/l2_cache.sv sim/ap040/tb_sys040.sv & other=$!
+build tb_ap040 obj sim/ap040/tb_ap040.sv; wait $other
 n=$(grep -c "^ snip" sim/ap040/snippets.inc)
 { # TAG PROGRAM OPTIONS
   for m in 0 1 2 3; do
@@ -35,8 +39,9 @@ n=$(grep -c "^ snip" sim/ap040/snippets.inc)
     echo "copyback.$i sweep $s +mode=20 +wait=7 +irq=1"
     echo "uncached.$i sweep $s +mode=40 +half=1"
     echo "trace.$i sweep $s +mode=20 +sr=8000"
+    echo "system.$i sweep $s +mode=20 +wait=9 +irq=1"
     echo "half.$i sweep $s +mode=0 +half=1 +wait=15 +irq=1"
   done
 } | xargs -P "${JOBS:-$(( ($(nproc) + 1) / 2 ))}" -L1 sh -c \
-  't=$1; p=$2; shift 2; "$0/obj/tb" "+prog=$0/$p.hex" "+dump=$0/$t.mem" "$@" >"$0/$t.log" 2>&1' "$tmp"
+  't=$1; p=$2; shift 2; o=obj; case $t in system*) o=system; esac; "$0/$o/tb" "+prog=$0/$p.hex" "+dump=$0/$t.mem" "$@" >"$0/$t.log" 2>&1' "$tmp"
 python3 -I scripts/check-ap68040.py "$tmp" "$n" "${x}addr2line"
