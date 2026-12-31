@@ -1,0 +1,36 @@
+expect nano68k 138K boot
+mark ROM
+expect starting
+mark kernel loaded
+expect avail memory
+mark kernel start
+expect root on ld0a
+mark devices
+expect Enter pathname of shell or RETURN for sh:
+mark init
+send 
+expect # 
+mark shell
+send ls /; echo ls$((1+1))
+expect ls2
+expect # 
+mark first ls
+send ls /; echo ls$((1+1))
+expect ls2
+expect # 
+mark second ls
+send mount -u -o rw / && echo rw$((1+1))
+expect rw2
+mark rw
+send dd if=/bin/sh of=/tmp/sh bs=8k && sync && cksum </bin/sh && cksum </tmp/sh && echo copied$((1+1))
+expect copied2
+mark file copy
+send awk 'BEGIN{printf "%.6f\n", exp(1)*sqrt(2)}'
+expect 3.844231
+mark FPU
+send sync; mount -u -o ro /; fsck_ffs -fn /dev/rld0a; echo fsck$?.
+expect fsck0.
+mark fsck
+send reboot
+expect nano68k 138K boot
+mark restart

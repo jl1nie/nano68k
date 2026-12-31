@@ -23,7 +23,7 @@ is required.
 
 ## The same port on the 138K
 
-2026-12-31. **Status: chosen for the 138K; starts to a shell in simulation, longer tests are running.** Kernel configuration `N138`, option `NANO138`;
+2026-12-31. **Status: chosen for the 138K; passes in simulation, no real board yet.** Kernel configuration `N138`, option `NANO138`;
 without the option nothing changes for the Nano. Devices: [138K devices](../system/m138k-devices.md).
 
 - **Start.** Entered by the 138K's boot ROM. The kernel ignores the boot record: it takes clock and RAM size from the control registers and stops with
@@ -37,6 +37,14 @@ without the option nothing changes for the Nano. Devices: [138K devices](../syst
   buffer that does not start on a cache line goes through one that does. Retries and errors as below, but for the whole request.
 - **Accepted when** it starts from the card in the whole-system simulation, passes `regress`, `swap` and a file check, and the Nano's kernel is
   unchanged. Then the same commands are timed on both systems.
+
+Results in the whole-system simulation, 25 MHz, memory latency 16 clocks, scripts in sim/ap040:
+
+- `n138-start.txt`, 32 MiB of RAM: devices at 0.86 s, shell at 5.3 s, second `ls /` 0.1 s, a copied file compares equal, FPU result right, clean `fsck`, and
+  `reboot` returns to the boot ROM. PASS.
+- `regress` and `swap`, 8 MiB of RAM: all checks pass; swapping from 9.8 to 27.2 s; no bus errors.
+- The first version translated instruction fetches from FFxxxxxx transparently too. After a trap from a signal handler's return code on the
+  user's stack, the CPU prefetched there as supervisor and reached the bus, 4 times in `regress`. Now only data is transparent, and it no longer happens.
 
 ## Behavior
 

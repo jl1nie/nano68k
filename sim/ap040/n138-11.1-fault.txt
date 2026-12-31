@@ -1,0 +1,25 @@
+expect root on ld0a
+mark devices
+expect login: 
+mark login prompt
+send root
+expect # 
+mark logged in
+send dd if=/dev/rld0b of=/tmp/d bs=512 count=19 2>/dev/null; chmod +x /tmp/d; /tmp/d /dev/rld0b 400; echo disk$((1+1))
+expect ok   open
+fault read
+pause 700
+fault write
+pause 700
+fault silent
+pause 700
+fault response
+pause 700
+fault late
+expect disk2
+expect # 
+mark raw disk test with faults
+send dmesg | grep -c retrying; dmesg | tail -20; cksum < /usr/lib/libm.so; echo err$((1+1))
+expect err2
+expect # 
+mark end

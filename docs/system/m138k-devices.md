@@ -234,9 +234,14 @@ RAMs. The bench runs at 25 MHz only; the controller has no part that depends on 
 - The card model was written from the same specification as the controller. **No real card has been tried**, and the delays of pins, board and card are not in the timing constraints yet.
 - If a response is bad or missing, short blocks may already have arrived before it; they are written and counted.
 
+**Step 5, NetBSD drivers, 2026-12-31, whole-system simulation at 25 MHz, card model:** NetBSD 11.1 with the drivers in os/netbsd/virt68k starts from the card to a login.
+Its disk test makes 400 transfers (237 aligned, 163 not) while the card gives a bad CRC on a read, a rejected write, no response, a bad response and data that never comes: all are
+retried, 0 failures. Restarting failed because of the fault below, and has not been repeated with 11.1 since. No real card was used. NetBSD 1.6.2's results are in
+[its port](../os/nano68k-port.md#the-same-port-on-the-138k).
+
 **Restart fault, found and fixed 2026-12-31:** the AP68040 keeps its caches through a reset, and serves hits from the data cache even while CACR disables it.
 NetBSD 11.1 restarted with address 4 in that cache, so the CPU took a wrong start address instead of the ROM's and halted. Now the CPU's CDIS input is
-active while the overlay is on, from reset until the ROM has emptied the caches and ends it. The "restart" case of check-boot040.sh leaves wrong
+active while the overlay is on. The ROM ends the overlay in its second instruction and empties the caches before it reads any RAM. The "restart" case of check-boot040.sh leaves wrong
 vectors in the cache; it fails without the fix.
 
 **Step 4, 2026-12-31:** rtl/system/boot040.S (1,848 bytes) in rtl/system/m138k_system.sv, which joins CPU, adapter, L2, all devices and the ROM. scripts/check-boot040.sh

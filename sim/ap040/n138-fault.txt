@@ -1,0 +1,25 @@
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send swapctl -a /dev/ld0b && swap; echo done$?.
+expect free pages before
+fault write
+expect error 0x
+mark write
+fault response
+expect error 0x
+mark response
+expect filled
+fault read
+expect error 0x
+mark read
+fault silent
+expect error 0x
+mark silent
+expect downwards
+fault late
+expect error 0x
+mark late
+expect SWAP PASSED
+expect done0.
+mark swap with faults
