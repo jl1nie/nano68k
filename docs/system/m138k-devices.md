@@ -137,7 +137,7 @@ FIFOs hold 256 bytes each: 22 ms of reception at 115,200 baud. A write to a full
 | 04 | rw | Command argument |
 | 08 | w | Command, starts it: bits 5:0 index, 6 response, 7 long response (136 bits), 8 check its CRC, 9 check its index, 10 wait while busy, 11 data, 12 data comes from the card |
 | 0C | r, w1c | Bit 0 busy, 1 done, 2 no response, 3 bad response, 4 data timeout, 5 data error, 6 segment error (1 to 6 w1c) |
-| 10-1C | r | Response, bits 31:0 of it at 10 |
+| 10-1C | r | Response without its CRC byte: the 32 bits of a short one at 10; of a long one bits 39:8 at 10 up to bits 127:104 at 1C, as sdmmc(4) wants them |
 | 20 | rw | Bits 31:16 block length in bytes: 8, 64 or 512; bits 15:0 number of blocks, 1 to 128 |
 | 24 | rw | Timeout for data and busy, in SD clocks |
 | 28 | r | Blocks completed without error |
@@ -152,8 +152,12 @@ FIFOs hold 256 bytes each: 22 ms of reception at 115,200 baud. A write to a full
 - Read: every data line's CRC16 is checked. Write: CRC16 is sent, the card's answer must be "accepted", and busy ends before the next block.
 - done rises when response, data, busy and the last DMA write are all finished. From then on a CPU read gets the
   new data. **A block with an error is never counted at 28**, and the transfer stops there. RAM behind the counted blocks is undefined.
-- A new command clears bits 1 to 6. While busy, only status, block count and abort are accepted; other writes are ignored. Abort ends within one DMA
-  request and sets done.
+- A new command clears bits 1 to 6. While busy, only status, block count and abort work; other writes are ignored and other reads undefined.
+- Abort ends the data transfer or the wait for busy, and sets done. A command on its way is still sent and its response awaited, at most 250 SD clocks, because a
+  card that got half a command would swallow the next one. Data received by then is still written, so the count at 28 stays true.
+- The RESET instruction aborts too, disables the interrupt and then clears all registers except the segments; wait for busy to end before the next command.
+  After a reset the clock is off and N is 255. A command turns the clock on while it runs.
+- Invalid block lengths and counts, and a segment of length 0, also set bit 6.
 - No response within 64 SD clocks sets bit 2. Everything also works by polling, for the ROM and crash dumps.
 - Software sends CMD12 after a multi-block transfer, as sdmmc(4) does by default. Blocks the card sends beyond the count are ignored.
 - Only 3.3 V and default speed, at most 25 MHz. N = 0 gives 12.5 or 16.9 MHz; start with at most 400 kHz. No card detect line is known.
@@ -212,6 +216,14 @@ Two runs with the corrected driver, same circuits, have shown none after attach 
 **Step 2, 2026-12-31:** rtl/system/serial.sv, tested behind virt_devices.sv. scripts/check-serial.sh passes with three seeds at each of 25 and 33.75 MHz, 3,000
 random bytes each way with pauses of the reader, and catches all 16 broken variants. The bench measures every bit sent in clocks. Both blocks
 routed together with registers around them at 33.75 MHz: 105.6 MHz, no setup or hold violations, 1,207 logic units including those registers, two block RAMs. No kernel driver uses the port yet.
+
+**Step 3, 2026-12-31:** rtl/system/sd_host.sv with the card model sim/sd_native.sv, through bus040 and L2. scripts/check-sd-host.sh passes with six seeds, about 1,000 card
+commands each, half of the random transfers with a fault, an abort or a RESET. After every transfer all of RAM and the whole card are compared. All 20 broken variants
+are caught. Routed alone with registers around it at 33.75 MHz: 84.3 MHz, no setup or hold violations, 1,718 logic units including those registers, two block
+RAMs. The bench runs at 25 MHz only; the controller has no part that depends on the CPU's frequency.
+
+- The card model was written from the same specification as the controller. **No real card has been tried**, and the delays of pins, board and card are not in the timing constraints yet.
+- If a response is bad or missing, short blocks may already have arrived before it; they are written and counted.
 
 ## Open
 
