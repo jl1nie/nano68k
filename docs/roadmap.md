@@ -62,7 +62,7 @@ This follows CPU selection and precedes the M1 memory map and peripheral specs, 
 - [x] 138K: [AP68040 acceptance tests](m0/ap68040-acceptance.md#results), on RTL.
 - [x] 138K: [devices virt68k needs](system/m138k.md), with a proposal for the board.
 - [x] 138K: [device specification](system/m138k-devices.md): interrupts, time, serial port, SD card, boot ROM.
-- [ ] 138K: device circuits, each tested in simulation. Done: interrupts, time, control, the serial port and the SD controller ([results](system/m138k-devices.md#results)). Open: boot ROM, kernel drivers, whole system.
+- [ ] 138K: device circuits, each tested in simulation. Done: interrupts, time, control, the serial port, the SD controller and the boot ROM ([results](system/m138k-devices.md#results)). Open: kernel drivers, the kernel on the whole system.
 - [ ] 138K: NetBSD 11.1 on the AP68040 in simulation, with a speed estimate.
 - [x] Nano: measure a reduced NetBSD 11.1 in 8 MiB on an emulator. [Result](os/netbsd-8mib.md): it runs with swap but at the limit, and a full boot is estimated at 8 to 16 minutes.
 - [x] Nano: measure older releases the same way. [Result](os/netbsd-old.md): the stock NetBSD 1.6.2 kernel completes the workload in 7.75 MiB without swap.

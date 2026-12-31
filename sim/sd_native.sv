@@ -1,12 +1,12 @@
 // SD card on the native bus, after the SD Physical Layer Simplified Specification. Faults on request. For sim/tb_sd_host.sv
 // Beyond a real card: any block length set by CMD16 works for reads and writes, at byte address argument * length.
 `timescale 1ns/1ps
-module sd_native(input logic sclk, cmd, input logic [3:0] dat, output logic cmd_o, cmd_oe, output logic [3:0] dat_o, dat_oe);
-  localparam int SIZE = 131072;
+module sd_native #(parameter int SIZE = 131072) (input logic sclk, cmd, input logic [3:0] dat, output logic cmd_o, cmd_oe, output logic [3:0] dat_o, dat_oe);
   logic [7:0] mem [SIZE]; logic [7:0] rep [64];     // rep: answers to register reads
   int blen = 512; logic wide = 0, app = 0, ready = 0; int acmd41 = 0, commands = 0, last_idx = -1; logic [31:0] last_arg;
   // faults; at: number of the block they hit
   int f_silent = 0, f_rcrc = 0, f_ridx = 0, f_rend = 0, f_rtrans = 0, at = -1, f_line = 0, f_bit = 0; logic f_dcrc = 0, f_dend = 0, f_dsilent = 0, f_nostat = 0, f_busy = 0; logic [2:0] f_stat = 3'b010; logic release_busy = 0;
+  int f_times = 1 << 30; logic f_dead = 0, f_notready = 0, old = 0;   // faults of data: how often; no card; never ready; a card with byte addresses
   logic tx = 0, rx = 0, multi = 0, stop = 0, from_rep = 0, answered = 0; int start = 0, sent = 0, taken = 0;
   initial begin cmd_o = 1; cmd_oe = 0; dat_o = 15; dat_oe = 0; end
 
@@ -50,7 +50,7 @@ module sd_native(input logic sclk, cmd, input logic [3:0] dat, output logic cmd_
   logic [47:0] f; int quiet = 100, i0;
   initial forever begin                             // commands
     @(posedge sclk); quiet++;
-    if (!cmd && !cmd_oe) begin
+    if (!cmd && !cmd_oe && !f_dead) begin
       if (quiet < 8) $fatal(1, "command %0d clocks after the last", quiet);
       f = 0; for (int i = 46; i >= 0; i--) begin @(posedge sclk); f[i] = cmd; end
       if (!f[46] || !f[0] || f[7:1] != crc7(f[47:8], 40)) $fatal(1, "bad command %h", f);
@@ -58,7 +58,7 @@ module sd_native(input logic sclk, cmd, input logic [3:0] dat, output logic cmd_
       if (app) begin
         app = 0; case (i0)
           6: begin wide = last_arg[1]; r1(6, 32'h920); end
-          41: begin acmd41++; ready = acmd41 > 2; r1(63, {ready, 31'h40FF8000}, 8'hFF); end
+          41: begin acmd41++; ready = acmd41 > 2 && !f_notready; if (last_arg[30] && old || !last_arg[30] && !old) $fatal(1, "ACMD41 %h", last_arg); r1(63, {ready, !old, 30'h00FF8000}, 8'hFF); end
           13, 51: begin blen = i0 == 13 ? 64 : 8; from_rep = 1; multi = 0; stop = 0; sent = 0; tx = 1; r1(6'(i0), 32'h920); end
           default: $fatal(1, "ACMD%0d", i0);
         endcase
@@ -68,13 +68,13 @@ module sd_native(input logic sclk, cmd, input logic [3:0] dat, output logic cmd_
         3: r1(3, 32'hB3680500);
         6: begin blen = 64; from_rep = 1; multi = 0; stop = 0; sent = 0; tx = 1; r1(6, 32'h900); end
         7: begin r1(7, 32'h700); fork r1b_busy($urandom_range(40)); join_none end
-        8: r1(8, last_arg);
+        8: if (!old) r1(8, last_arg);
         9: r2(CSD);
         12: begin stop = 1; repeat (3) @(posedge sclk); r1(12, 32'hB00); fork r1b_busy($urandom_range(40)); join_none end
         13: r1(13, 32'h900);
         16: begin blen = last_arg; r1(16, 32'h900); end
-        17, 18: begin from_rep = 0; start = last_arg * blen; multi = i0 == 18; stop = 0; sent = 0; tx = 1; r1(6'(i0), 32'h900); end
-        24, 25: begin start = last_arg * blen; multi = i0 == 25; stop = 0; taken = 0; answered = 0; rx = 1; r1(6'(i0), 32'h900); answered = 1; end
+        17, 18: begin from_rep = 0; start = old ? last_arg : last_arg * blen; multi = i0 == 18; stop = 0; sent = 0; tx = 1; r1(6'(i0), 32'h900); end
+        24, 25: begin start = old ? last_arg : last_arg * blen; multi = i0 == 25; stop = 0; taken = 0; answered = 0; rx = 1; r1(6'(i0), 32'h900); answered = 1; end
         55: begin app = 1; r1(55, 32'h120); end
         default: $fatal(1, "CMD%0d", i0);
       endcase
@@ -102,7 +102,7 @@ module sd_native(input logic sclk, cmd, input logic [3:0] dat, output logic cmd_
           v = {c[3][i], c[2][i], c[1][i], c[0][i]}; if (f_dcrc && sent == at && bits == f_bit) v[wide ? f_line : 0] ^= 1; bits++; putd(v);
         end
         v = 15; if (f_dend && sent == at) v[wide ? f_line : 0] = 0; if (!stop) putd(v);
-        @(negedge sclk); #(late()) dat_oe = 0; sent++;
+        @(negedge sclk); #(late()) dat_oe = 0; if (f_dcrc && sent == at) begin f_times--; if (f_times == 0) f_dcrc = 0; end sent++;
       end while (multi && !stop);
     end
   end

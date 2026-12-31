@@ -168,11 +168,20 @@ for memory that does not start and end on 16 bytes, so a cache line never holds 
 ## Boot ROM
 
 1. After system reset the overlay shows the ROM at 0, for the reset vectors only: the start address lies at FFFF0000 and the
-   first instructions end the overlay. Caches and MMU are off.
-2. Banner, test of RAM and interrupts, card start-up at no more than 400 kHz, then full speed. Then the kernel is loaded in the
-   [Nano's boot image format](nano.md#boot), with CRC and sum checked, three tries per read, and the reason printed on failure.
-3. The ROM writes the boot record behind the kernel and jumps to the entry as QEMU's virt machine does: supervisor mode, interrupts masked,
-   MMU off, caches off and empty.
+   first instructions end the overlay. Data cache and MMU are off. The program moves into the top 64 KiB of RAM and runs from there with the instruction cache on.
+2. Banner. Test of RAM: address and data lines over the whole size, after pushing the test words out of L2, and every word of the ROM's own area.
+   With key 0 held, every word of RAM. Then one timer interrupt.
+3. The card starts at no more than 400 kHz and continues with four lines at half the CPU clock. Then the kernel is loaded in the
+   [Nano's boot image format](nano.md#boot) with these differences: the magic is 4E383438, so neither machine starts the other's image; the load address is a multiple of 16
+   and at least 400; image and records end below the top 64 KiB. Three tries per read, up to 64 KiB each. The sum is checked.
+4. The ROM writes the boot record behind the kernel and jumps to the entry as QEMU's virt machine does: supervisor mode, interrupts masked,
+   MMU off, caches off and empty, VBR 0, all interrupts disabled at their sources.
+5. On any error it prints the reason, sets bit 6 of the progress code and stops; Ctrl-R on the serial port restarts the machine. So does an unexpected exception, printed with
+   vector offset and address.
+
+Progress codes: 1 RAM, 2 move, 3 interrupt, 9 card, 10 header, 11 kernel, 12 start.
+
+The image starts at card sector 8. The first 8 MiB of the card belong to label and image, because an 11.1 kernel has over 3 MiB; file systems start at sector 16384.
 
 Records: the ones for machine, CPU, FPU, MMU, memory and command line, then controllers, timer and control as in QEMU. The console and virtio records are left
 out. One record of our own, tag 86E8, holds longs: version 1, CPU clock in Hz, serial address and interrupt, SD address and interrupt,
@@ -224,6 +233,12 @@ RAMs. The bench runs at 25 MHz only; the controller has no part that depends on 
 
 - The card model was written from the same specification as the controller. **No real card has been tried**, and the delays of pins, board and card are not in the timing constraints yet.
 - If a response is bad or missing, short blocks may already have arrived before it; they are written and counted.
+
+**Step 4, 2026-12-31:** rtl/system/boot040.S (1,848 bytes) in rtl/system/m138k_system.sv, which joins CPU, adapter, L2, all devices and the ROM. scripts/check-boot040.sh
+runs it at 25 MHz with the card model and a memory of 512 KiB: 22 cases pass. The small image starts from block and byte addressed cards and after one or two bad
+reads, checks the state it is started in and the whole record, and can restart the machine. Every failure is reported with the right text and progress code: memory address and data
+lines, no timer interrupt, no card, card not ready, six damaged images, lasting read errors, an unexpected exception. Ctrl-R works after a card is inserted. All 8 broken ROMs are
+caught. An address in the device area without a device gives a bus error. **No kernel has been started this way yet.**
 
 ## Open
 
