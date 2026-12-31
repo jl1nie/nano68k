@@ -70,7 +70,7 @@ the scanout takes are not modelled, so hardware will be slower.
 | Server program | 740 KB on the card |
 | From starting the server until a client gets an answer | about 8 s |
 | Until a shell runs in the first xterm | about 17 s |
-| twm, two xterms, xclock and xcalc in single-user mode | no swap in use; xcalc had no window yet after 36 s |
+| twm, two xterms, xclock and xcalc in single-user mode | no swap in use; xcalc needs between 36 and 57 s until its window is complete |
 | xcalc alone | window with all buttons between 20 and 35 s after its start |
 
 Where the time goes was not measured. `-noreset` saves only 0.4 s of it.

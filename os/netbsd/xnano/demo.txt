@@ -12,7 +12,7 @@ send xclock -geometry 200x200+1000+60 & xcalc -geometry +700+60 & echo two$((1+1
 expect two2
 send xterm -geometry 60x12+560+460 -e sh -c 'echo "NetBSD 1.6.2 on the Nano"; echo second$((1+1)) >/dev/console; exec sh' &
 expect second2
-pause 15000
+pause 35000
 shot picture
 send 
 expect # 
