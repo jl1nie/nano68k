@@ -15,6 +15,7 @@
 
 static int fb = -1;
 static CARD8 *picture;
+static volatile CARD32 *regs;		/* NULL: no drawing circuit, the CPU draws */
 
 static Bool
 nanoCardInit(KdCardInfo *card)
@@ -30,6 +31,10 @@ nanoCardInit(KdCardInfo *card)
 		close(fb);
 		return (FALSE);
 	}
+	regs = (volatile CARD32 *)mmap(NULL, FBIO_REGS_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fb, FBIO_REGS);
+	if (regs == (volatile CARD32 *)MAP_FAILED || getenv("XNANO_CPU") != NULL)
+		regs = NULL;
+	ErrorF("Drawing with the %s\n", regs != NULL ? "BitBLT circuit" : "CPU");
 	return (TRUE);
 }
 
@@ -54,6 +59,7 @@ nanoScreenInit(KdScreenInfo *screen)
 	screen->fb[0].pixelStride = FBIO_WIDTH;
 	screen->fb[0].byteStride = FBIO_WIDTH * depth / 8;
 	screen->fb[0].frameBuffer = picture;
+	screen->dumb = regs == NULL || depth != 2;	/* the circuit has 2 bits only */
 	return (TRUE);
 }
 
@@ -118,11 +124,147 @@ nanoPutColors(ScreenPtr screen, int n, int count, xColorItem *c)
 {
 }
 
+/* ---- BitBLT circuit: docs/video/display138.md ---- */
+
+#define STATUS		(0x10 / 4)
+#define  BUSY		0x08
+#define DST		(0x40 / 4)
+#define DBASE		(0x44 / 4)
+#define SRC		(0x48 / 4)
+#define SBASE		(0x4c / 4)
+#define PITCH		(0x50 / 4)
+#define SIZE		(0x54 / 4)
+#define COLOR		(0x58 / 4)
+#define COMMAND		(0x5c / 4)
+#define  FILL		0
+#define  COPY		1
+#define  ROP(r)		((r) << 2)
+#define PAIR(y, x)	((CARD32)(y) << 16 | (x))
+#define LINE		(FBIO_WIDTH / 4)
+
+static CARD32 command;
+
+static void
+nanoSync(ScreenPtr screen)
+{
+
+	while (regs[STATUS] & BUSY)
+		;
+}
+
+/* Raster operation of the circuit for one of X, or -1. */
+static int
+nanoRop(int alu, Pixel planemask)
+{
+
+	if ((planemask & 3) != 3)
+		return (-1);
+	switch (alu) {
+	case GXcopy:	return (0);
+	case GXxor:	return (1);
+	case GXand:	return (2);
+	case GXor:	return (3);
+	}
+	return (-1);
+}
+
+/* What stays the same for all commands of the server; another program may have used the circuit. */
+static void
+nanoPrepare(void)
+{
+
+	nanoSync(NULL);
+	regs[DBASE] = regs[SBASE] = 0;
+	regs[PITCH] = PAIR(LINE, LINE);
+}
+
+static Bool
+nanoPrepareSolid(DrawablePtr drawable, int alu, Pixel planemask, Pixel fg)
+{
+	int rop;
+
+	switch (alu) {
+	case GXclear:	alu = GXcopy; fg = 0; break;
+	case GXset:	alu = GXcopy; fg = 3; break;
+	case GXinvert:	alu = GXxor; fg = 3; break;
+	}
+	if ((rop = nanoRop(alu, planemask)) < 0)
+		return (FALSE);
+	nanoPrepare();
+	regs[COLOR] = fg & 3;
+	command = FILL | ROP(rop);
+	return (TRUE);
+}
+
+static void
+nanoSolid(int x1, int y1, int x2, int y2)
+{
+
+	nanoSync(NULL);
+	regs[DST] = PAIR(y1, x1);
+	regs[SIZE] = PAIR(y2 - y1, x2 - x1);
+	regs[COMMAND] = command;
+}
+
+static Bool
+nanoPrepareCopy(DrawablePtr src, DrawablePtr dst, Bool upsidedown, Bool reverse, int alu, Pixel planemask)
+{
+	int rop;
+
+	if ((rop = nanoRop(alu, planemask)) < 0)
+		return (FALSE);
+	nanoPrepare();
+	command = COPY | ROP(rop);
+	return (TRUE);
+}
+
+/* The circuit itself takes care of overlap. */
+static void
+nanoCopy(int srcx, int srcy, int dstx, int dsty, int width, int height)
+{
+
+	nanoSync(NULL);
+	regs[SRC] = PAIR(srcy, srcx);
+	regs[DST] = PAIR(dsty, dstx);
+	regs[SIZE] = PAIR(height, width);
+	regs[COMMAND] = command;
+}
+
+static void
+nanoDone(void)
+{
+}
+
+/* kaa.c names it, but the server is built without 24 bits per pixel. Never called. */
+void
+fbGlyph24(FbBits *dst, FbStride dstStride, int dstBpp, FbStip *stip, FbBits fg, int x, int height)
+{
+}
+
+static KaaScreenPrivRec nanoKaa = {
+	nanoPrepareSolid, nanoSolid, nanoDone, nanoPrepareCopy, nanoCopy, nanoDone
+};
+
+static Bool
+nanoInitAccel(ScreenPtr screen)
+{
+
+	return (kaaDrawInit(screen, &nanoKaa));
+}
+
+static void
+nanoAccel(ScreenPtr screen)
+{
+
+	if (regs != NULL)
+		nanoSync(screen);
+}
+
 static KdCardFuncs nanoFuncs = {
 	nanoCardInit, nanoScreenInit, nanoInitScreen, nanoPreserve, nanoEnable,
 	nanoDPMS, nanoDisable, nanoPreserve, nanoScreenFini, nanoCardFini,
 	0, 0, 0, 0, 0,			/* cursor */
-	0, 0, 0, 0, 0,			/* acceleration */
+	nanoInitAccel, nanoAccel, nanoAccel, nanoAccel, nanoAccel,
 	nanoGetColors, nanoPutColors
 };
 

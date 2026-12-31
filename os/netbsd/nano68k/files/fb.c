@@ -164,6 +164,11 @@ static void
 fb_mode(int depth)
 {
 
+#ifdef NANO138
+	/* The program may have died while the circuit was drawing. */
+	while (REG4(VIDEO_BASE, VIDEO_STATUS) & VIDEO_BLITBUSY)
+		;
+#endif
 	fb_control(0);			/* the depth changes only while off */
 	memset(MEMORY, 0, FB_SIZE);
 	fb_ri.ri_bits = MEMORY;
@@ -214,6 +219,10 @@ paddr_t
 fbmmap(dev_t dev, off_t off, int prot)
 {
 
+#ifdef NANO138
+	if (off == FBIO_REGS && (REG4(VIDEO_BASE, VIDEO_STATUS) & VIDEO_BLIT))
+		return (m68k_btop(VIDEO_BASE));
+#endif
 	if (off < 0 || off >= FB_SIZE)
 		return (-1);
 	return (m68k_btop(FB_PHYS + off));

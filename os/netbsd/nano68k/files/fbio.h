@@ -11,4 +11,11 @@
 #define FBIO_HEIGHT	720
 #define FBIO_SIZE	0x40000
 
+/*
+ * Where mmap has the display's registers, one page, on systems with a drawing circuit that cannot
+ * leave the framebuffer; elsewhere mmap fails. Registers: docs/video/display138.md
+ */
+#define FBIO_REGS	0x100000
+#define FBIO_REGS_SIZE	0x1000
+
 #endif

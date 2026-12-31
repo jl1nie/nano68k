@@ -3,7 +3,7 @@
 Contract for milestone 5. The scanout of the Nano ([scanout.md](scanout.md)) is reused unchanged in mode 0: 1280x720 at 60 Hz,
 1 or 2 bits a pixel. New are its path to memory, its registers and, if measurements ask for it, a BitBLT circuit.
 
-**Status: specified 2026-12-31. Memory path, registers, window and system pass in simulation and are routed; the kernel shows its console. X is measured; BitBLT passes in simulation, not yet synthesised or used by a driver.**
+**Status: specified 2026-12-31. Memory path, registers, window and system pass in simulation and are routed; the kernel shows its console. X is measured; BitBLT passes in simulation, is routed and draws for Xnano. No board yet.**
 
 ## Memory
 
@@ -107,6 +107,12 @@ NetBSD 1.6.2 with Xnano on the whole-system bench at 25 MHz, memory latency 16 a
 
 The difference of 26 ms per line is about one uncached read of 16 more clocks for every long word, so nearly all of the time is the copy. The script's mark "100 lines
 scrolled" is not used: it is set when the shell has written the lines, before xterm has drawn them.
+
+**With BitBLT, 2026-12-31**, same script, latency 16, one run: Enter, two lines of scrolling, takes 20.5 ms from the first to the last pixel, so **10 ms per line** by the same count
+(before: 157.8 ms and 79 ms). From the key to the last pixel 40 ms (before: 179 ms). Memory writes 11,304 (before: 75,888), now whole lines of 32 bytes for the most part. A key to its
+character stays at 11 ms: glyphs are still drawn by the CPU. The picture after the script is the same as without BitBLT in every pixel. Latency 32 was not measured with BitBLT.
+A session with twm, xclock, xcalc and two xterms was drawn once by the circuit and once by the CPU with the same server; the two pictures
+are identical, 3 s and 8 s after the last window (script sim/ap040/n138-x.txt). Bus errors: 0.
 
 Rough estimate for 1, made before: 37,500 long words of picture at 20 to 30 clocks each for read and write, 30 to 45 ms. Close to the limit, so it is measured, not assumed.
 

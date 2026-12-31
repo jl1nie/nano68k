@@ -28,7 +28,7 @@ files() { local d=$1; shift; for f in "$@"; do echo "$d/$f.c"; done; }
   files $sv/mi cbrt mivaltree mipolyseg mipolyrect mipoly mipolycon mipolygen mipolyutil mifillrct miwideline mispans miarc mizerarc mifillarc miwindow micursor miregion mipolytext mibitblt mipolypnt mipushpxl miexpose miglblt mizerline mizerclip mifpolycon midash mibstore mibank miinitext mieq mipointer misprite midispcur miscrinit miclipn migc micmap mioverlay
   files $t/fb fballpriv fbarc fbbits fbblt fbbltone fbbstore fbcmap fbcopy fbfill fbfillrect fbfillsp fbgc fbgetsp fbglyph fbimage fbline fboverlay fbpixmap fbpoint fbpush fbscreen fbseg fbsetsp fbsolid fbstipple fbtile fbutil fbwindow fb24_32
   files $sv/Xext shape bigreq xcmisc xtest xtest1di xtest1dd sleepuntil
-  files $kd kcmap kcolor kdrive kinfo kinput kmap knoop kasync kmode kcurscol
+  files $kd kcmap kcolor kdrive kinfo kinput kmap knoop kasync kaa kmode kcurscol
   files $t/dix main dispatch; files /here nano; } > srv.txt
 { files $xc/lib/font/bitmap bitmap bitmapfunc bitmaputil bitscale fontink pcfread bdfread bdfutils
   files $xc/lib/font/fontfile bitsource bufio decompress defaults dirfile fileio filewr fontdir fontfile fontscale gunzip register renderers fontenc fontencc encparse

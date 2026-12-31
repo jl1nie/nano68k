@@ -70,6 +70,9 @@
 #define   VIDEO_2BIT	0x0002
 #define  VIDEO_START	0x08		/*  bytes, a multiple of 128 */
 #define  VIDEO_PALETTE	0x0c
+#define  VIDEO_STATUS	0x10
+#define   VIDEO_BLIT	0x0004		/*   BitBLT is built in */
+#define   VIDEO_BLITBUSY 0x0008
 
 #define FB_PHYS		0xff800000	/* the top of RAM again, never cached */
 #define FB_MEMORY	FB_PHYS		/* seen through TT1 */
