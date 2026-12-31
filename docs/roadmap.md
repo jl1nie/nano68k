@@ -11,8 +11,9 @@ Status: proposed. Frequencies are operating CPU clock targets; RAM values are ac
 | M4 | Tang 138K | 33.75 MHz | 32/64 MiB | Native TinyX, on-target ku |
 | M5 | Tang 138K | 33.75 MHz | 128 MiB | Standalone TurboKu IDE and self-hosting |
 | M6 | Tang 138K | 40 MHz | 128 MiB | Optional tuning/stretch |
+| S1 | Tang 138K, AE350 hard core | set by the chip | 1 GB | Side goal: Linux, with a GPU in the fabric |
 
-RAM profiles are test targets. Verify installed capacity and memory interface on the 138K module before M3. If an 8 MiB kernel cannot boot after reasonable footprint tuning, move M2 to Tang Console without weakening the MMU or delaying the project. Do not treat M6 as a release blocker.
+RAM profiles are test targets. Verify installed capacity and memory interface on the 138K module before M3. If an 8 MiB kernel cannot boot after reasonable footprint tuning, move M2 to Tang Console without weakening the MMU or delaying the project. Do not treat M6 or S1 as a release blocker.
 
 ## Timing policy
 
@@ -137,6 +138,15 @@ Gate: standalone development workstation, not merely a screenshot or successful 
 - [ ] Characterize the post-route clock sweep toward 64 MHz; tune measured critical paths and cache/memory stalls.
 - [ ] Re-run complete regressions and mixed video/CPU stress after each optimization.
 - [ ] Only claim achieved operating frequency after stable hardware tests with timing closure.
+
+## S1 — Side goal: Linux on the AE350
+
+A separate bitstream for the same board, started after the M3 memory and display blocks work. See the [plan](ae350-linux.md).
+
+- [ ] Linux from SD to a shell, with timing closed.
+- [ ] 720p console.
+- [ ] 2D engine, shared with the 68040 workstation.
+- [ ] 3D engine, optional.
 
 ## Historical memory profiles
 
