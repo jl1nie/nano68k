@@ -240,6 +240,10 @@ reads, checks the state it is started in and the whole record, and can restart t
 lines, no timer interrupt, no card, card not ready, six damaged images, lasting read errors, an unexpected exception. Ctrl-R works after a card is inserted. All 8 broken ROMs are
 caught. An address in the device area without a device gives a bus error. **No kernel has been started this way yet.**
 
+**Whole system routed, 2026-12-31** (estimate of the tools, one run): m138k_system with the Gowin version of the CPU on the GW5AST-138C, constraint 33.75 MHz: 34.7 MHz, slack 0.84 ns, no setup
+or hold violations. 54,318 logic units (40%), 14,501 registers, 215 of 340 block RAMs, 21 DSP blocks. The slowest paths are all inside the CPU. The memory controller, video, pin
+constraints and pin delays are missing, and the memory port ended in registers, so the margin at 33.75 MHz is thin; at the required 25 MHz it is 11 ns.
+
 ## Open
 
 Pins and pull-ups against the schematic. Whether the USB bridge passes the serial port through unchanged: another project [reuses its
