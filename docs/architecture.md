@@ -44,7 +44,7 @@ Before booting NetBSD, test supervisor/user access, address translation, invalid
 
 | Metric | Nano target | Tang Console target |
 |---|---:|---:|
-| CPU operational clock | 20 MHz | 20 MHz initially, 50 MHz provisional |
+| CPU operational clock | 20 MHz | 25 MHz, 33.75 MHz stretch |
 | Sequential memory bandwidth | 60 MB/s | 200 MB/s |
 | Random controller read latency | ≤200 ns | ≤150 ns |
 | Active framebuffer average read at 720p, 8 bpp, 60 Hz | optional | 55.3 MB/s |
@@ -74,7 +74,7 @@ For local video, use a linear indexed framebuffer in external RAM, programmable 
 
 **Changed 2026-12-31: the first target is 2 bits a pixel, four grays, with the Nano's X server** (225 KiB, 13.8 MB/s); the 8 bpp plan below is for later.
 
-Begin with a simple test pattern, then map the framebuffer through NetBSD wsdisplay. Use 8 bpp as the compatibility-first target; packed 4 bpp is an optimization only after verifying TinyX's actual framebuffer format. The active-period peak and refresh/burst overhead are additional constraints. No GPU or hardware drawing acceleration is required initially. Qualify HDMI timing independently on each board. Keyboard and pointer input must be usable without a host PC in the final machine; select an input interface according to the available FPGA budget.
+Begin with a simple test pattern, then map the framebuffer through NetBSD wsdisplay. Use 8 bpp as the compatibility-first target; packed 4 bpp is an optimization only after verifying TinyX's actual framebuffer format. The active-period peak and refresh/burst overhead are additional constraints. A [BitBLT circuit](video/display138.md) for copies and fills was added on 2026-12-31, after measuring that the CPU alone scrolls too slowly. Qualify HDMI timing independently on each board. Keyboard and pointer input must be usable without a host PC in the final machine; select an input interface according to the available FPGA budget.
 
 ## TurboKu
 

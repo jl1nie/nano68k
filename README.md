@@ -15,21 +15,28 @@ The point is not to reproduce a particular historical workstation. It is to expl
 - Run standard NetBSD/m68k userland and existing X11 applications, first with a host X server and eventually with local TinyX.
 - Port the ku compiler to m68k/NetBSD, preserving the language specification and the 6809 backend.
 - Create an original, native X11 TurboKu IDE with a project tree, editor, semantic navigation, build diagnostics, terminal and debugging support. The final edit–build–run loop does not require a host PC.
-- Deliver a Tang 138K configuration with a 68040-class CPU and FPU at 25 MHz, provisionally 33.75 MHz, with 128 MiB RAM and 1280 × 720 indexed-colour video.
+- Deliver a Tang 138K configuration with a 68040-class CPU and FPU at 25 MHz (33.75 MHz as a stretch), with 128 MiB RAM and 1280 × 720 video, first in four grays.
 
 The 16 MiB historical profile is a system-level footprint challenge, not an artificial limit on the compiler. The full 128 MiB configuration should be available for development.
 
 ## Status
 
-M0 ended with a [conditional go](docs/m0/report.md); M1 is next. The [CPU decision](docs/m0/cpu-selection.md) is AP68040 for the 138K and TG68K for the Nano. A [grayscale HDMI path](docs/video/scanout.md) is simulated and routed on the Nano beside the CPU with an [SDRAM controller](docs/memory/sdram.md). In simulation the CPU [runs from SDRAM with translation on and draws](docs/memory/cpu-bus.md). The [Nano 20K CPU and MMU probe](docs/m0/native.md) passes a translated-netlist simulation. Post-route estimates meet 16 MHz and, narrowly, 27 MHz using about half the logic; see [fit and timing](docs/m0/fit.md). Board operation remains unverified.
-See the [27 MHz board LED test](docs/m0/nano.md) for the separate pin-constrained build.
+As of 2026-12-31, **everything below is simulated or a place and route estimate; nothing has run on a board yet.**
+
+- **Tang Nano 20K** (TG68K with our own MMU, 8 MiB): NetBSD 1.6.2 starts to multi-user, with swap, a console on the screen and an X server with xterm and twm.
+- **Tang Console 138K** ([AP68040](docs/m0/cpu-selection.md) with MMU and FPU): NetBSD 1.6.2 runs on the whole simulated machine at 25 MHz, with SD card, a 1280 x 720 display in four grays and X.
+  A [BitBLT circuit](docs/video/display138.md) scrolls a large xterm by one line in 10 ms. The routed estimate is 31.5 MHz with 46% of the logic.
+- **Next:** [keyboard and mouse](docs/system/input138.md), the ku compiler for m68k, a first TurboKu IDE, and the board itself.
+
+The [roadmap](docs/roadmap.md) has the details.
 
 ## Documentation
 - [Windows GOWIN EDA project setup](docs/m0/nano.md#windows-ide)
 
 - [Architecture and engineering requirements](docs/architecture.md)
 - [Nano hardware specification](docs/system/nano.md)
-- [NetBSD port to the Nano](docs/os/nano68k-port.md) and its [X server](docs/os/xserver.md)
+- 138K: [devices](docs/system/m138k-devices.md), [display and BitBLT](docs/video/display138.md), [keyboard and mouse](docs/system/input138.md)
+- [NetBSD port to the Nano and the 138K](docs/os/nano68k-port.md) and its [X server](docs/os/xserver.md)
 - [Milestones and acceptance criteria](docs/roadmap.md)
 - [M0 implementation feasibility issue draft](docs/issues/0001-m0-feasibility.md)
 - [Japanese overview](docs/ja/README.md)

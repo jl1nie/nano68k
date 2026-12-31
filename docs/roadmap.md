@@ -1,6 +1,28 @@
 # Roadmap and acceptance criteria
 
-Status: proposed. Frequencies are operating CPU clock targets; RAM values are accessible physical RAM for the test profile, not a guarantee of a working OS.
+## Where things stand, 2026-12-31
+
+**Nothing has run on a board: there is none yet.** All results are from simulation and from the tools' estimates after place and route.
+
+| | Done | Open |
+|---|---|---|
+| Nano 20K, TG68K (M1, M2) | NetBSD 1.6.2 to a multi-user start, swap, text display, X server with xterm and twm, in simulation; circuits routed at 16.2 MHz | everything on the board |
+| 138K hardware (M3, M4) | AP68040, 128 KiB L2 cache, bus, interrupts, timer, serial port, SD controller, boot ROM, 720p display in four grays, [BitBLT](video/display138.md); routed together: 31.5 MHz against 25 MHz needed, 46% of the logic | memory controller for the board's RAM, HDMI pins, [keyboard and mouse](system/input138.md) (specified, circuit begun) |
+| 138K software (M3, M4) | NetBSD 1.6.2: start, restart, swap, card errors, full installation with login; X with twm, xterm, xclock and xcalc; scrolling a large window by one line takes 10 ms | drivers for keyboard and mouse; the full installation is being repeated with the latest kernel |
+| ku and TurboKu IDE (M4, M5) | first version of the IDE chosen: NeXT-like, four grays | everything: m68k backend, ABI, IDE |
+
+**Next, in this order.** The first three need no board.
+
+1. Keyboard and mouse: circuit, kernel driver, X server, then the choice of a USB host core.
+2. m68k backend of the ku compiler for NetBSD 1.6.2 (ELF).
+3. First version of the TurboKu IDE on the simulated machine.
+4. With the board: pins, memory controller, HDMI, SD card and serial port, then the board tests of M1 to M4.
+
+The project licence is still to be decided. AP68040 is under GPL-2.0 or later; a candidate for the USB core is under Apache-2.0, which goes together with version 3 of the GPL only.
+
+## Milestones
+
+Frequencies are operating CPU clock targets; RAM values are accessible physical RAM for the test profile, not a guarantee of a working OS.
 
 | Milestone | Platform | CPU target | RAM profile | Result |
 |---|---|---:|---:|---|
@@ -8,8 +30,8 @@ Status: proposed. Frequencies are operating CPU clock targets; RAM values are ac
 | M1 | Nano 20K, TG68K | 20 MHz | 8 MiB | CPU/MMU, new SDRAM subsystem and grayscale HDMI |
 | M2 | Nano 20K, TG68K | 20 MHz | 8 MiB | Minimal NetBSD and remote X11 |
 | M3 | Tang 138K, AP68040 | 25 MHz (33.75 MHz stretch) | 16/32 MiB | external RAM, stable NetBSD |
-| M4 | Tang 138K | 33.75 MHz | 32/64 MiB | Native TinyX, on-target ku |
-| M5 | Tang 138K | 33.75 MHz | 128 MiB | Standalone TurboKu IDE and self-hosting |
+| M4 | Tang 138K | 25 MHz (33.75 MHz stretch) | 32/64 MiB | Native TinyX, on-target ku |
+| M5 | Tang 138K | 25 MHz (33.75 MHz stretch) | 128 MiB | Standalone TurboKu IDE and self-hosting |
 | M6 | Tang 138K | 40 MHz | 128 MiB | Optional tuning/stretch |
 | S1 | Tang 138K, AE350 hard core | set by the chip | 1 GB | Side goal: Linux, with a GPU in the fabric |
 
@@ -25,7 +47,7 @@ From M1 every timing gate requires, post-route:
 - no setup or hold violations;
 - worst CPU-domain setup slack of at least 10% of the period.
 
-The 138K targets follow the AP68040 fits in the [CPU selection](m0/cpu-selection.md): about 42 MHz is the measured ceiling. They stay provisional until the core runs with its real bus and memory. Pipelining or microstate changes need an explicit reviewed decision and a full fault-restart regression.
+The 138K targets follow the AP68040 fits in the [CPU selection](m0/cpu-selection.md): about 42 MHz is the measured ceiling. With its bus, L2 cache, devices, display and BitBLT it reaches 31.5 MHz (one run); without BitBLT it was 33.6 MHz. The slowest paths are inside the CPU. Pipelining or microstate changes need an explicit reviewed decision and a full fault-restart regression.
 
 ## M0 — CPU/MMU feasibility
 
@@ -65,15 +87,14 @@ This follows CPU selection and precedes the M1 memory map and peripheral specs, 
 - [x] 138K: [AP68040 acceptance tests](m0/ap68040-acceptance.md#results), on RTL.
 - [x] 138K: [devices virt68k needs](system/m138k.md), with a proposal for the board.
 - [x] 138K: [device specification](system/m138k-devices.md): interrupts, time, serial port, SD card, boot ROM.
-- [ ] 138K: device circuits, each tested in simulation. Done: interrupts, time, control, the serial port, the SD controller and the boot ROM ([results](system/m138k-devices.md#results)). Open: kernel drivers, the kernel on the whole system.
+- [x] 138K: device circuits, each tested in simulation ([results](system/m138k-devices.md#results)), kernel drivers, and [NetBSD 1.6.2 on the whole system](os/nano68k-port.md#the-same-port-on-the-138k).
 - [x] 138K: NetBSD 11.1 on the AP68040 in simulation, with a speed estimate. [Result](system/m138k.md): it runs, but too slowly for daily use.
 - [x] Nano: measure a reduced NetBSD 11.1 in 8 MiB on an emulator. [Result](os/netbsd-8mib.md): it runs with swap but at the limit, and a full boot is estimated at 8 to 16 minutes.
 - [x] Nano: measure older releases the same way. [Result](os/netbsd-old.md): the stock NetBSD 1.6.2 kernel completes the workload in 7.75 MiB without swap.
 - [x] Nano: build the NetBSD 1.6.2 tools and a luna68k kernel on a current host. [Result](os/netbsd-1.6.2-build.md): it builds and a kernel boots; the FPU emulator must be replaced by the newer one.
-- [ ] 138K: verify the candidate's CPU, MMU and FPU support, required devices, boot protocol and licence from primary sources.
-- [ ] 138K: where an emulator exists, boot the candidate there to obtain a reference before RTL work.
+- [x] 138K: the candidate's CPU, MMU and FPU support, devices and boot protocol, shown by running it in the whole-system simulation.
 
-Gate: a recorded port decision with the list of devices and interfaces M1 must implement. Passed for the Nano; the 138K part is due before M3.
+Gate: a recorded port decision with the list of devices and interfaces M1 must implement. Passed for the Nano and, on 2026-12-31, for the 138K.
 
 ## M1 — Verified CPU/MMU and SDRAM on Nano
 
@@ -119,12 +140,13 @@ Gate: stable NetBSD, with measured memory scaling and documented performance.
 
 Decided 2026-12-31: 1280x720 with **2 bits a pixel, four grays**, as on the Nano; 8 bpp is no longer the first target. A [BitBLT circuit](video/display138.md) (copy, fill, glyphs) is needed: one line of scrolling in a large window takes 79 ms without it and 10 ms with it (simulation, 25 MHz).
 
-- [ ] Implement 720p video DMA, indexed palette, line buffers and framebuffer mapping; prove no display underrun with CPU stress.
-- [ ] Validate the Nano's X server with a 2 bpp framebuffer and existing X11 applications.
+- [x] Implement 720p video DMA, palette, line buffers and framebuffer mapping, in simulation and routed. HDMI output on the board is open.
+- [x] Fill and copy with a [BitBLT circuit](video/display138.md), used by the X server, in simulation and routed.
+- [x] Validate the Nano's X server with a 2 bpp framebuffer and existing X11 applications (xterm, twm, xclock, xcalc), in simulation.
 - [ ] Add input, keyboard and mouse ([138K plan](system/input138.md)); the final desktop must not require a host.
 - [ ] Port ku backend and NetBSD ABI/ELF target; run common language conformance and differential tests against the host compiler.
 - [ ] Bootstrap and run ku on the target; validate deterministic self-hosting (compare normalized build artifacts if timestamps or paths differ).
-- [ ] Close timing at 33.75 MHz; measure desktop and compiler workloads in the 16/32/64 MiB profiles.
+- [ ] Close timing at 25 MHz on the complete board design (33.75 MHz is a stretch target); measure desktop and compiler workloads in the 16/32/64 MiB profiles.
 
 Gate: local X desktop and native compiler successfully build and execute a nontrivial ku project.
 
@@ -144,7 +166,7 @@ Gate: standalone development workstation, not merely a screenshot or successful 
 
 ## M6 — Optional performance tuning
 
-- [ ] Characterize the post-route clock sweep toward 64 MHz; tune measured critical paths and cache/memory stalls.
+- [ ] Characterize the post-route clock sweep toward 40 MHz; tune measured critical paths and cache/memory stalls.
 - [ ] Re-run complete regressions and mixed video/CPU stress after each optimization.
 - [ ] Only claim achieved operating frequency after stable hardware tests with timing closure.
 
