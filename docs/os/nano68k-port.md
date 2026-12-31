@@ -47,6 +47,8 @@ Results in the whole-system simulation, 25 MHz, memory latency 16 clocks, script
 - `n138-fault.txt`, 8 MiB: swapping while the card rejects a write, gives a bad response, a bad CRC, no response, and data that never comes. All five are reported and
   retried, every word checked afterwards, PASS.
 - Complete installation with all standard services (`full-root.sh`), 32 MiB: login prompt at 44.9 s, login 2.8 s, second `ls /` 0.09 s, `ps -ax` with `vmstat -s` 0.7 s.
+- The same installation, repeated with the latest kernel and the display on: passes with 0 bus errors. Login prompt at 45.2 s, login 2.9 s, second `ls /` 0.09 s, restart at 71.7 s. `ps -ax` and `vmstat -s`
+  now take 1.6 s and 1.3 s (before 0.7 s and 0.5 s). Both print many lines, which the CPU now also draws on the screen; that this is the cause was not measured.
 - The first version translated instruction fetches from FFxxxxxx transparently too. After a trap from a signal handler's return code on the
   user's stack, the CPU prefetched there as supervisor and reached the bus, 4 times in `regress`. Now only data is transparent, and it no longer happens.
 
