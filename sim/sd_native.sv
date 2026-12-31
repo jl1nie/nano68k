@@ -1,9 +1,15 @@
 // SD card on the native bus, after the SD Physical Layer Simplified Specification. Faults on request. For sim/tb_sd_host.sv
+// +strict (set by the bench): NetBSD's probing is answered like a real card: silence for CMD1, 5, 52, other addresses and a second CMD2, ACMD41 without voltages.
 // Beyond a real card: any block length set by CMD16 works for reads and writes, at byte address argument * length.
 `timescale 1ns/1ps
-module sd_native #(parameter int SIZE = 131072) (input logic sclk, cmd, input logic [3:0] dat, output logic cmd_o, cmd_oe, output logic [3:0] dat_o, dat_oe);
-  logic [7:0] mem [SIZE]; logic [7:0] rep [64];     // rep: answers to register reads
-  int blen = 512; logic wide = 0, app = 0, ready = 0; int acmd41 = 0, commands = 0, last_idx = -1; logic [31:0] last_arg;
+module sd_native #(parameter int SIZE = 131072, CSIZE = 256) (input logic sclk, cmd, input logic [3:0] dat, output logic cmd_o, cmd_oe, output logic [3:0] dat_o, dat_oe);
+  localparam bit LARGE = SIZE > 1 << 24;            // more bytes than Verilator allows elements: then 32-bit words, first byte on the left
+  logic [7:0] mem [LARGE ? 1 : SIZE]; logic [31:0] words [LARGE ? SIZE / 4 : 1];
+  function automatic logic [7:0] peek(int i); return LARGE ? words[i / 4][31 - 8 * (i % 4) -: 8] : mem[i]; endfunction
+  function automatic void write(int i, logic [7:0] v); if (LARGE) words[i / 4][31 - 8 * (i % 4) -: 8] = v; else mem[i] = v; endfunction
+  logic [7:0] rep [64];                             // answers to register reads
+  int blen = 512, tlen = 512; logic wide = 0, app = 0, ready = 0; int acmd41 = 0, commands = 0, last_idx = -1; logic [31:0] last_arg;
+  // blen: set by CMD16, tlen: of the running read; reading a register does not change blen
   // faults; at: number of the block they hit
   int f_silent = 0, f_rcrc = 0, f_ridx = 0, f_rend = 0, f_rtrans = 0, at = -1, f_line = 0, f_bit = 0; logic f_dcrc = 0, f_dend = 0, f_dsilent = 0, f_nostat = 0, f_busy = 0; logic [2:0] f_stat = 3'b010; logic release_busy = 0;
   int f_times = 1 << 30; logic f_dead = 0, f_notready = 0, old = 0;   // faults of data: how often; no card; never ready; a card with byte addresses
@@ -46,7 +52,8 @@ module sd_native #(parameter int SIZE = 131072) (input logic sclk, cmd, input lo
     #(late()) dat_o[0] = 1; @(negedge sclk); #1 dat_oe = 0;
   endtask
 
-  localparam logic [119:0] CID = 120'h03534453_4C303847_80123456_78012E, CSD = 120'h400E0032_5B590000_0100_7F80_0A4040;
+  logic strict = 0, known = 0; localparam logic [119:0] CID = 120'h03534453_4C303847_80123456_78012E, CSD = {56'h400E00325B5900, 2'b0, 22'd0, 40'h7F800A4040};
+  int csize = CSIZE;                                // capacity: csize + 1 times 512 KiB
   logic [47:0] f; int quiet = 100, i0;
   initial forever begin                             // commands
     @(posedge sclk); quiet++;
@@ -58,22 +65,25 @@ module sd_native #(parameter int SIZE = 131072) (input logic sclk, cmd, input lo
       if (app) begin
         app = 0; case (i0)
           6: begin wide = last_arg[1]; r1(6, 32'h920); end
-          41: begin acmd41++; ready = acmd41 > 2 && !f_notready; if (last_arg[30] && old || !last_arg[30] && !old) $fatal(1, "ACMD41 %h", last_arg); r1(63, {ready, !old, 30'h00FF8000}, 8'hFF); end
-          13, 51: begin blen = i0 == 13 ? 64 : 8; from_rep = 1; multi = 0; stop = 0; sent = 0; tx = 1; r1(6'(i0), 32'h920); end
+          23: r1(23, 32'h920);                      // blocks to erase before writing: only a hint
+          55: begin app = 1; r1(55, 32'h120); end           // repeated after a lost response: CMD55 again
+          41: if (strict && last_arg[23:0] == 0) r1(63, {2'b0, 30'h00FF8000}, 8'hFF); else begin acmd41++; ready = acmd41 > 2 && !f_notready; if (last_arg[30] && old || !last_arg[30] && !old) $fatal(1, "ACMD41 %h", last_arg); r1(63, {ready, !old, 30'h00FF8000}, 8'hFF); end
+          13, 51: begin tlen = i0 == 13 ? 64 : 8; from_rep = 1; multi = 0; stop = 0; sent = 0; tx = 1; r1(6'(i0), 32'h920); end
           default: $fatal(1, "ACMD%0d", i0);
         endcase
       end else case (i0)
-        0: begin wide = 0; ready = 0; acmd41 = 0; blen = 512; end
-        2: r2(CID);
+        0: begin known = 0; wide = 0; ready = 0; acmd41 = 0; blen = 512; end
+        2: begin if (!strict || !known) r2(CID); known = 1; end
         3: r1(3, 32'hB3680500);
-        6: begin blen = 64; from_rep = 1; multi = 0; stop = 0; sent = 0; tx = 1; r1(6, 32'h900); end
-        7: begin r1(7, 32'h700); fork r1b_busy($urandom_range(40)); join_none end
+        6: begin tlen = 64; from_rep = 1; multi = 0; stop = 0; sent = 0; tx = 1; r1(6, 32'h900); end
+        1, 5, 52: if (!strict) $fatal(1, "CMD%0d", i0);
+        7: if (!strict || last_arg[31:16] == 16'hB368) begin r1(7, 32'h700); fork r1b_busy($urandom_range(40)); join_none end
         8: if (!old) r1(8, last_arg);
-        9: r2(CSD);
+        9: r2(CSD | 120'(csize) << 40);
         12: begin stop = 1; repeat (3) @(posedge sclk); r1(12, 32'hB00); fork r1b_busy($urandom_range(40)); join_none end
         13: r1(13, 32'h900);
         16: begin blen = last_arg; r1(16, 32'h900); end
-        17, 18: begin from_rep = 0; start = old ? last_arg : last_arg * blen; multi = i0 == 18; stop = 0; sent = 0; tx = 1; r1(6'(i0), 32'h900); end
+        17, 18: begin from_rep = 0; tlen = blen; start = old ? last_arg : last_arg * blen; multi = i0 == 18; stop = 0; sent = 0; tx = 1; r1(6'(i0), 32'h900); end
         24, 25: begin start = old ? last_arg : last_arg * blen; multi = i0 == 25; stop = 0; taken = 0; answered = 0; rx = 1; r1(6'(i0), 32'h900); answered = 1; end
         55: begin app = 1; r1(55, 32'h120); end
         default: $fatal(1, "CMD%0d", i0);
@@ -90,8 +100,8 @@ module sd_native #(parameter int SIZE = 131072) (input logic sclk, cmd, input lo
         repeat ($urandom_range(3) == 0 ? $urandom_range(300, 1) : $urandom_range(8, 1)) if (!stop) @(posedge sclk);
         if (f_dsilent && sent == at) begin f_dsilent = 0; while (!stop && !tx) @(posedge sclk); break; end
         for (int i = 0; i < 4; i++) c[i] = 0; bits = 0; putd(0);
-        for (int k = 0; k < blen && !stop; k++) begin
-          b = from_rep ? rep[k] : mem[(start + sent * blen + k) % SIZE];
+        for (int k = 0; k < tlen && !stop; k++) begin
+          b = from_rep ? rep[k] : peek((start + sent * tlen + k) % SIZE);
           for (int j = 0; j < (wide ? 2 : 8) && !stop; j++) begin
             v = wide ? (j == 0 ? b[7:4] : b[3:0]) : {3'b111, b[7-j]};
             for (int i = 0; i < 4; i++) c[i] = crc16(c[i], v[i]);
@@ -126,7 +136,7 @@ module sd_native #(parameter int SIZE = 131072) (input logic sclk, cmd, input lo
         if (taken == at && f_nostat) begin f_nostat = 0; while (!stop) @(posedge sclk); break; end
         @(negedge sclk); for (int j = 0; j < 5; j++) begin @(negedge sclk); #(late()) dat_o[0] = j == 0 ? 0 : j == 4 ? 1 : st[3-j]; dat_oe = 1; end
         if (st == 3'b010) begin
-          for (int k = 0; k < blen; k++) mem[(start + taken * blen + k) % SIZE] = buff[k];
+          for (int k = 0; k < blen; k++) write((start + taken * blen + k) % SIZE, buff[k]);
           if (f_busy && taken == at) begin @(negedge sclk); #(late()) dat_o[0] = 0; while (!release_busy) #100; f_busy = 0; release_busy = 0; @(negedge sclk); #(late()); end
           else if ($urandom_range(3) != 0) begin @(negedge sclk); #(late()) dat_o[0] = 0; repeat ($urandom_range(5) == 0 ? $urandom_range(400) : $urandom_range(10)) @(negedge sclk); #(late()); end
           dat_o[0] = 1; taken++;

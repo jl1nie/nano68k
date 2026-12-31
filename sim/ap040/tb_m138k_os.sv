@@ -1,0 +1,88 @@
+// An operating system on the whole 138K: boot ROM, card with a file system, terminal on the serial line. 25 MHz.
+// +card=FILE (changed only with +keep=FILE: the card is written there at the end) +script=FILE +times=FILE +limit=MS +lat=N +beat=MS
+// Script lines: "expect TEXT", "send TEXT", "sendraw HEX" (one byte), "mark NAME", "pause MS",
+// "fault KIND" (the card's next chance: read = bad CRC, write = rejected, silent = no response, response = bad CRC there, late = data never comes). Every character takes its real time on the line
+`timescale 1ns/1ps
+module tb_m138k_os;
+  parameter int RAM = 32 * 1048576, CARD = 512 * 1048576;
+  logic clk = 0, rst_n = 0; always #20 clk = !clk;
+  longint cyc = 0, mark = 0, limit = 0; int lat = 16; always @(posedge clk) cyc <= cyc + 1;
+  logic [7:0] progress; logic stopped, panicked, uart_rx = 1, uart_tx;
+  logic sd_clk, sd_cmd_o, sd_cmd_oe, c_cmd_o, c_cmd_oe; logic [3:0] sd_dat_o, sd_dat_oe, c_dat_o, c_dat_oe;
+  wire cmd = sd_cmd_oe ? sd_cmd_o : c_cmd_oe ? c_cmd_o : 1'b1; wire [3:0] dat = (sd_dat_o & sd_dat_oe) | (c_dat_o & c_dat_oe) | ~(sd_dat_oe | c_dat_oe);
+  logic m_reset, m_valid, m_write, m_ready = 0, m_rvalid = 0; logic [26:5] m_addr; logic [255:0] m_wdata, m_rdata = 0; logic [31:0] m_be;
+  m138k_system #(.RAM_BYTES(RAM)) dut(.clk, .rst_n, .keys(16'h0), .progress, .stopped, .panicked, .uart_rx, .uart_tx, .sd_clk, .sd_cmd_o, .sd_cmd_oe, .sd_cmd_i(cmd), .sd_dat_o, .sd_dat_oe, .sd_dat_i(dat),
+    .m_reset, .m_valid, .m_write, .m_ready, .m_rvalid, .m_addr, .m_wdata, .m_be, .m_rdata);
+  sd_native #(.SIZE(CARD)) card(.sclk(sd_clk), .cmd, .dat, .cmd_o(c_cmd_o), .cmd_oe(c_cmd_oe), .dat_o(c_dat_o), .dat_oe(c_dat_oe));
+
+  // memory: lat clocks from request to data
+  logic [255:0] mem [RAM / 32]; int left = 0; logic rd = 0; logic [26:5] q;
+  always @(posedge clk) begin
+    m_rvalid <= 0; m_ready <= 0;
+    if (left > 1) left--; else if (left == 1) begin left = 0; if (rd) begin m_rvalid <= 1; m_rdata <= mem[q]; end end
+    else if (m_valid && !m_ready) m_ready <= 1;
+    if (m_valid && m_ready) begin
+      if (m_addr >= RAM / 32) $fatal(1, "memory address %h", {m_addr, 5'd0});
+      left = lat - 2; rd = !m_write; q = m_addr; if (m_write) for (int i = 0; i < 32; i++) if (m_be[31-i]) mem[m_addr][255 - 8*i -: 8] = m_wdata[255 - 8*i -: 8];
+    end
+  end
+
+  // +beat=MS: state of the machine in the log, to find out where it hangs
+  int beat = 0; initial void'($value$plusargs("beat=%d", beat));
+  always @(posedge clk) if (beat != 0 && cyc % (beat * 25000) == 0)
+    $display("%0.3f s: address %h%s, pc %h, run %b, serial idle %b, card idle %b, levels %b, card commands %0d, last %0d", now(), dut.a, dut.rw_n ? "" : " write", dut.cpu.be.wb_u.pc, dut.run, dut.s_idle, dut.d_idle, ~dut.ipl_n, card.commands, card.last_idx);
+
+  // terminal: seen is everything printed since the last expected text
+  string line = "", seen = "", file, l, what, arg; int times, script, fd, at, size, n = 0; logic over = 0, ok = 0; logic [7:0] b;
+  longint errors = 0; always @(posedge clk) if (rst_n && !dut.tea_n) begin errors <= errors + 1; if (errors < 20) $display("BUS ERROR at %h, %0.3f s", dut.a, real'(cyc) / 25e6); if (errors == 5000) over = 1; end
+  function automatic real now(); return real'(cyc) / 25e6; endfunction
+  initial forever begin
+    @(negedge uart_tx); repeat (217 + 108) @(posedge clk); for (int i = 0; i < 8; i++) begin b[i] = uart_tx; repeat (217) @(posedge clk); end
+    if (!uart_tx) $fatal(1, "no stop bit"); n++;
+    if (b == 8'h0A) begin if (find(line, "panic") >= 0 || find(line, "cannot mount root") >= 0) over = 1; $fwrite(times, "%0.3f %s\n", now(), line); $fflush(times); line = ""; end else if (b != 8'h0D) line = {line, string'(b)};
+    seen = {seen, string'(b)}; if (seen.len() > 4000) seen = seen.substr(2000, seen.len() - 1);
+  end
+  function automatic int find(string h, string w);
+    for (int i = 0; i + w.len() <= h.len(); i++) if (h[i] == w[0] && h.substr(i, i + w.len() - 1) == w) return i;
+    return -1;
+  endfunction
+  task automatic key(logic [7:0] c);
+    uart_rx = 0; repeat (217) @(posedge clk); for (int i = 0; i < 8; i++) begin uart_rx = c[i]; repeat (217) @(posedge clk); end uart_rx = 1; repeat (217) @(posedge clk);
+  endtask
+
+  initial begin
+    if (!$value$plusargs("card=%s", file)) $fatal(1, "no card"); fd = $fopen(file, "rb"); if (fd == 0) $fatal(1, "cannot open %s", file);
+    at = $fread(card.words, fd); $fclose(fd); if (at % 524288 != 0) $fatal(1, "card of %0d bytes: too large or no multiple of 512 KiB", at); size = at; card.csize = size / 524288 - 1; card.strict = 1;
+    for (int i = 0; i < 64; i++) card.rep[i] = 0; {card.rep[0], card.rep[1], card.rep[2]} = 24'h023580;                 // SCR: version 2, 1 and 4 lines
+    if (!$value$plusargs("times=%s", file)) file = "/dev/null"; times = $fopen(file, "w"); void'($value$plusargs("lat=%d", lat)); void'($value$plusargs("limit=%d", limit));
+    for (int i = 0; i < RAM / 32; i++) mem[i] = {8{32'hDEADBEEF ^ 32'(i * 32'h9E3779B1)}};
+    repeat (10) @(posedge clk); rst_n = 1;
+    if (!$value$plusargs("script=%s", file)) $fatal(1, "no script"); script = $fopen(file, "r");
+    while (!over && $fgets(l, script) != 0) begin
+      l = l.substr(0, l.len() - 2); at = find(l, " "); what = at < 0 ? l : l.substr(0, at - 1); arg = at < 0 || at + 1 >= l.len() ? "" : l.substr(at + 1, l.len() - 1);
+      if (what == "expect") begin
+        at = -1; while (!over && at < 0) begin repeat (500) @(posedge clk); at = find(seen, arg); over = over || panicked || stopped || (limit != 0 && cyc > limit * 25000); end
+        if (at >= 0) begin at += arg.len(); seen = at >= seen.len() ? "" : seen.substr(at, seen.len() - 1); end
+      end else if (what == "send") begin repeat (25000) @(posedge clk); foreach (arg[i]) key(arg[i]); key(8'h0D); end
+      else if (what == "sendraw") begin repeat (25000) @(posedge clk); key(8'(arg.atohex())); end
+      else if (what == "pause") repeat (arg.atoi() * 25000) @(posedge clk);
+      else if (what == "fault") begin
+        card.at = 0; case (arg)
+          "read": begin card.f_times = 1; card.f_bit = 77; card.f_dcrc = 1; end
+          "write": card.f_stat = 3'b101;
+          "silent": card.f_silent = 1;
+          "response": card.f_rcrc = 20;
+          "late": card.f_dsilent = 1;
+          default: $fatal(1, "fault %s", arg);
+        endcase
+        while (!over && (card.f_dcrc || card.f_stat != 3'b010 || card.f_silent != 0 || card.f_rcrc != 0 || card.f_dsilent)) begin repeat (500) @(posedge clk); over = limit != 0 && cyc > limit * 25000; end
+        $fwrite(times, "@@ fault %s: %0.3f s\n", arg, now()); $fflush(times);
+      end
+      else if (what == "mark") begin $fwrite(times, "@@ %s: %0.3f s, +%0d clocks\n", arg, now(), cyc - mark); $fflush(times); mark = cyc; end
+    end
+    ok = !over; $fwrite(times, "%0.3f %s\n", now(), line); $fclose(times);
+    if ($value$plusargs("keep=%s", file)) begin fd = $fopen(file, "wb"); for (int i = 0; i < size / 4; i++) $fwrite(fd, "%u", {<<8{card.words[i]}}); $fclose(fd); end
+    $display("%s %0.2f simulated seconds, %0d characters, %0d card commands, %0d bus errors, progress %h%s%s", ok ? "PASS" : "FAIL", now(), n, card.commands, errors, progress, stopped ? ", stopped" : "", panicked ? ", panicked" : "");
+    $finish;
+  end
+endmodule
