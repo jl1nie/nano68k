@@ -4,6 +4,7 @@
 module tb_display;
   localparam logic [21:0] FB = 22'h3FC000;           // framebuffer, in 32-byte lines
   localparam int ID = 0, CONTROL = 4, START = 8, PALETTE = 12, STATUS = 16, INTEN = 20, FRAMES = 24, SIZE = 28;
+  localparam int DST = 64, DBASE = 68, BLIT_SIZE = 84, COMMAND = 92;
   real half = 20.0;
   logic pix_clk = 0, clk = 0;
   always #6.734 pix_clk = ~pix_clk;
@@ -11,6 +12,8 @@ module tb_display;
   logic pix_reset = 1, rst_n = 0, dev_reset = 0, sel = 0, we = 0; logic [11:0] addr = 0; logic [3:0] be = 0; logic [31:0] wdata = 0;
   wire ack, err, irq, de, hsync, vsync; wire [31:0] rdata; wire [7:0] gray;
   wire m_valid; wire [26:5] m_addr; logic m_ready = 0, m_rvalid = 0; logic [255:0] m_rdata = 0;
+  // BitBLT's port stays shut here; tb_blit works it
+  logic l2_idle = 1, b_ready = 0, b_rvalid = 0; wire b_valid, b_write; wire [26:5] b_addr; wire [255:0] b_wdata; wire [31:0] b_be;
   display dut(.*);
 
   function automatic logic [31:0] word_of(input logic [24:0] a);
@@ -98,8 +101,23 @@ module tb_display;
     write(PALETTE, pal); write(START, offset); write(CONTROL, {30'd0, two, 1'b1});
   endtask
 
+  // BitBLT's registers in the same page: readback, done and its interrupt, busy, the RESET instruction
+  task automatic blit_registers;
+    write(INTEN, 0); write(STATUS, 32'h13);
+    write(DST, 32'h00030005); read(DST, 32'h00030005);
+    write(DBASE, 32'hFFFFFFFF); read(DBASE, 32'h7FFE0); read(CONTROL, 0); read(PALETTE, 32'h12345678);
+    write(BLIT_SIZE, 0); write(INTEN, 32'h10); if (irq) $fatal(1, "BitBLT interrupt without a command");
+    write(COMMAND, 1); read(COMMAND, 0); read(STATUS, 32'h14); if (!irq) $fatal(1, "no BitBLT interrupt");
+    write(STATUS, 1); read(STATUS, 32'h14);
+    write(STATUS, 32'h10); if (irq_at_end) $fatal(1, "BitBLT interrupt not cleared"); read(STATUS, 4);
+    l2_idle = 0; write(BLIT_SIZE, 32'h00010001); write(COMMAND, 0); read(STATUS, 32'h0C);
+    write(DST, 0); read(DST, 32'h00030005);
+    @(negedge clk) dev_reset = 1; clocks(2); dev_reset = 0; l2_idle = 1; read(DST, 0); read(STATUS, 4); read(INTEN, 0);
+    write(PALETTE, 32'h12345678); write(START, 32'hFFFFFFFF); write(INTEN, 32'hFFFFFFFF);
+  endtask
   task automatic cleared;
-    read(ID, 32'h4E385644); read(CONTROL, 0); read(START, 0); read(PALETTE, 0); read(STATUS, 0); read(INTEN, 0); read(FRAMES, 0);
+    read(ID, 32'h4E385644); read(CONTROL, 0); read(START, 0); read(PALETTE, 0); read(STATUS, 4); read(INTEN, 0); read(FRAMES, 0);
+    for (int o = DST; o <= COMMAND; o += 4) read(o, 0);
     read(SIZE, 32'h80000); if (irq) $fatal(1, "interrupt after reset");
   endtask
 
@@ -116,17 +134,19 @@ module tb_display;
     write(START, 32'hFFFFFFFF); read(START, 32'h7FF80);
     write(INTEN, 32'hFFFFFFFF); read(INTEN, 32'h13);
     write(ID, 0); write(SIZE, 0); write(FRAMES, 32'h55); write(STATUS, 32'hFFFFFFFF);
-    read(ID, 32'h4E385644); read(SIZE, 32'h80000); read(FRAMES, 0); read(STATUS, 0);
-    // refused: other offsets, the BitBLT ones among them, and other sizes, which change nothing
-    for (int o = 32; o < 4096; o += 4) begin
+    read(ID, 32'h4E385644); read(SIZE, 32'h80000); read(FRAMES, 0); read(STATUS, 4);
+    // refused: other offsets and other sizes, which change nothing
+    for (int o = 32; o < 4096; o += 4) if (o < DST || o > COMMAND) begin
       access(0, o); if (!refused) $fatal(1, "read of %h not refused", o);
       access(1, o, '1); if (!refused) $fatal(1, "write of %h not refused", o);
     end
     for (int o = 0; o < 32; o += 4) for (int l = 0; l < 15; l++) begin
       access(1, o, $urandom, 4'(l)); if (!refused) $fatal(1, "size %b at %h not refused", l, o);
       access(0, o, 0, 4'(l)); if (!refused) $fatal(1, "size %b at %h not refused", l, o);
+      access(1, DST + o, $urandom, 4'(l)); if (!refused) $fatal(1, "size %b at %h not refused", l, DST + o);
     end
     read(CONTROL, 0); read(PALETTE, 32'h12345678); read(START, 32'h7FF80); read(INTEN, 32'h13);
+    blit_registers();
     // RESET instruction
     write(CONTROL, 3); @(negedge clk) dev_reset = 1; clocks(3); dev_reset = 0; cleared();
     clocks(200); if (dut.scan.enable) $fatal(1, "on after reset");
@@ -135,7 +155,7 @@ module tb_display;
     show(1, 32'hf0a05010, 32'h1280); whole_frame();
     show(0, 32'hc8905818, 32'h2a00); whole_frame();
     show(1, 32'h20406080, 32'h7F000); whole_frame();
-    read_any(STATUS); if (got != 1) $fatal(1, "status %h while running", got);
+    read_any(STATUS); if (got != 5) $fatal(1, "status %h while running", got);
     read_any(FRAMES); f = int'(got); taken(); taken(); read(FRAMES, 32'(f + 2));
 
     // writes that change nothing leave the picture alone
@@ -149,13 +169,13 @@ module tb_display;
     // frame interrupt
     write(STATUS, 1); write(INTEN, 1); if (irq) $fatal(1, "interrupt without a cause");
     while (!irq) @(negedge clk);
-    read(STATUS, 1);
+    read(STATUS, 5);
     write(STATUS, 2); if (!irq_at_end) $fatal(1, "interrupt cleared by another bit");
     write(INTEN, 0); if (irq_at_end) $fatal(1, "masked interrupt still there at the acknowledge");
-    read(STATUS, 1); write(INTEN, 2); if (irq) $fatal(1, "frame interrupt while masked");
+    read(STATUS, 5); write(INTEN, 2); if (irq) $fatal(1, "frame interrupt while masked");
     write(INTEN, 1); if (!irq_at_end) $fatal(1, "no interrupt after unmasking");
     write(STATUS, 1); if (irq_at_end) $fatal(1, "cleared interrupt still there at the acknowledge");
-    read(STATUS, 0);
+    read(STATUS, 4);
 
     // underrun
     write(INTEN, 2); taken(); clocks(2000); if (irq) $fatal(1, "underrun without cause");

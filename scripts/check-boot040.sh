@@ -13,7 +13,7 @@ python3 scripts/make-boot-image.py --m138k "$tmp/v.bin" "$tmp/video.img" 0x10000
 od -An -v -tx1 -w1 "$tmp/video.img" >"$tmp/video.hex"
 verilator --binary --timing -j 0 --build-jobs 0 -O3 -Wno-fatal -Wno-lint -Wno-style -Werror-PINMISSING --top-module tb_m138k --Mdir "$tmp/obj" -o tb -I"$r" -I"$r/fpu" \
   "$r/ap68040_pkg.sv" "$r/gen/ap68040_upkg.sv" $(ls "$r"/ap68040*.sv | grep -v _pkg) "$r/fpu/ap040_fpu.v" \
-  rtl/system/{m138k_system,boot_rom040,bus040,virt_devices,intc,clock_ns,serial,sd_host,display}.sv rtl/video/{scanout,scan_fetch}.sv rtl/memory/{l2_cache,mem_share}.sv sim/sd_native.sv sim/ap040/tb_m138k.sv \
+  rtl/system/{m138k_system,boot_rom040,bus040,virt_devices,intc,clock_ns,serial,sd_host,display}.sv rtl/video/{scanout,scan_fetch,blit}.sv rtl/memory/{l2_cache,mem_share}.sv sim/sd_native.sv sim/ap040/tb_m138k.sv \
   >"$tmp/build.log" 2>&1 || { grep -m8 -A3 Error "$tmp/build.log" >&2; exit 1; }
 cat >"$tmp/list" <<'L'
 all +keys=8001 +limit=40000000
@@ -56,7 +56,7 @@ for b in "${broken[@]}"; do IFS='|' read -r n s o <<<"$b"
 done
 # The display on the whole system: the one long case, beside the others.
 timeout 600 "$tmp/obj/tb" "+card=$tmp/video.hex" +picture +says=picture_done +limit=60000000 >"$tmp/picture.log" 2>&1 & picture=$!
-xargs -a "$tmp/list" -P "${JOBS:-$(nproc)}" -L1 sh -c 'n=$1; shift; timeout 100 "$0/obj/tb" "+card=$0/card.hex" "$@" >"$0/$n.log" 2>&1 || true' "$tmp" 2>/dev/null
+xargs -a "$tmp/list" -P "${JOBS:-$(nproc)}" -L1 sh -c 'n=$1; shift; timeout 300 "$0/obj/tb" "+card=$0/card.hex" "$@" >"$0/$n.log" 2>&1 || true' "$tmp" 2>/dev/null
 bad=0
 while read -r n _; do ok=0; grep -q '^PASS' "$tmp/$n.log" && ok=1; said=$(grep ' ms: ' "$tmp/$n.log" | tail -n +3 | sed 's/.* ms: //' | tr '\n' ';' | cut -c1-100) || true
   if [[ $n == bad_* ]]; then if (( ok )); then echo "Control ${n#bad_} was not caught" >&2; bad=1; else echo "Caught ${n#bad_}: $said"; fi

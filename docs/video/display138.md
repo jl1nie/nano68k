@@ -3,7 +3,7 @@
 Contract for milestone 5. The scanout of the Nano ([scanout.md](scanout.md)) is reused unchanged in mode 0: 1280x720 at 60 Hz,
 1 or 2 bits a pixel. New are its path to memory, its registers and, if measurements ask for it, a BitBLT circuit.
 
-**Status: specified 2026-12-31. Memory path, registers, window and system pass in simulation and are routed; the kernel shows its console. X and the measurement are under way, no BitBLT.**
+**Status: specified 2026-12-31. Memory path, registers, window and system pass in simulation and are routed; the kernel shows its console. X is measured; BitBLT passes in simulation, not yet synthesised or used by a driver.**
 
 ## Memory
 
@@ -82,6 +82,10 @@ Between scanout's 32-bit port and mem_share. scanout asks for 8 words at a time,
 - "Seen" includes writes that still wait in L2's store buffer: the first BitBLT request waits until L2's memory port has been idle for one clock after COMMAND.
   Done is reported when the memory port has taken the last write; a later CPU read then gets the new data, because the controller keeps the order.
 - At most 4 reads outstanding, so that L2 keeps its share. The RESET instruction and dev_reset stop a command, but a request on its way is completed.
+- Readback: the registers give what was written, without the bits the circuit does not keep; COMMAND reads 0. Operation 3 does nothing and reports done.
+  Transparent has an effect on expand only.
+- The direction of a copy is chosen from the two first pixels when both pitches are equal, whatever the bases: right for rectangles that start less than
+  256 KiB apart. With different pitches it goes from the top and left, and overlapping rectangles are not defined. Nor is a destination wider than its pitch.
 - Speed at memory latency 16, display on, nothing else: a copy of 1000x600 pixels, source and destination equally aligned in 32 bytes, takes at most 60,000 clocks
   (2.4 ms); moved sideways by any number of pixels at most 90,000; a fill at most 30,000. A 6x13 glyph takes at most 1,500 clocks from COMMAND to done.
 - It must not lower the CPU clock: shifter and masks are pipelined, no path from memory data through the shifter to memory data in one clock.
@@ -166,6 +170,9 @@ Each step is one commit with its checks: (1) mem_share, scan_fetch; (2) display,
 no hold violations; 55,147 logic units (40%), 14,875 registers, 233 of 340 block RAMs, 21 DSP blocks. So the required 25 MHz are met with margin, 33.75 MHz just not (five
 endpoints, before 34.7 MHz without display). Memory controller, HDMI output, pin constraints and pin delays are missing.
 
+With BitBLT, same tool and constraints: CPU clock 31.5 MHz, pixel clock 167 MHz, no hold violations; 62,317 logic units (46%), 17,302 registers, 249 block RAMs (74%), 22 DSP blocks.
+The 19 slowest paths looked at are all inside the CPU, none in the BitBLT circuit. 25 MHz are met; 33.75 MHz now need work on placement or on the CPU.
+
 2026-12-31, step 4: NetBSD 1.6.2 finds the display and draws its boot messages; seen in a picture taken from the framebuffer, not compared with the serial line yet.
 
 Choices of display.sv that the text above leaves open:
@@ -174,3 +181,23 @@ Choices of display.sv that the text above leaves open:
 - STATUS bit 1 is set when scanout's underrun flag rises. That flag stays until scanout is switched off, so after clearing the bit a further
   underrun is reported only after the display has been switched off and on (a change of depth or palette does that).
 - A restart also resets the pixel side of scanout, as its contract demands that both resets overlap: the sync signals start again.
+
+2026-12-31, step 6 (BitBLT), simulation only (Verilator 5.032); not synthesised, so nothing about resources or clock:
+
+- **Point 8:** sim/tb_blit.sv (in scripts/check-display.sh) puts blit.sv behind a real mem_share with display reads, and a CPU on a real l2_cache, and compares
+  the whole framebuffer with a pixel-by-pixel model after each command. 3,000 random commands each at latency 1, 16 and 64 pass, with writes to the registers
+  while busy, commands started after CPU writes still in L2's store buffer, and both kinds of reset during a command. 12 broken variants of blit.sv are caught,
+  and 3 more of display.sv for the registers. With latency 1 no more than 2 reads are ever outstanding, with 16 and 64 there are 4.
+- Clocks from COMMAND to done at latency 16, memory taking a request a clock, display reading, nothing else:
+
+| Command | Clocks | Limit |
+|---|---:|---:|
+| Copy 1000x600, aligned (from x=0 or x=1 in both) | 39,785; 39,968 | 60,000 |
+| Copy moved 1 pixel left; right | 40,396; 40,630 | 90,000 |
+| Scroll up 13 lines, 1000x600, overlapping | 39,791 | 60,000 |
+| Fill 1000x600, from x=0; x=1 | 20,036; 20,213 | 30,000 |
+| 6x13 glyph; transparent | 308; 667 | 1,500 |
+
+- **Point 5** again: sim/ap040/display_image.S now has the CPU start six commands (fill, two overlapping copies, one with its interrupt, two glyph
+  expansions from a source written just before, XOR) and a fifth picture matches. After a restart the boot ROM's test of the address lines leaves one word
+  in the framebuffer (offset 0 with 1 MiB of RAM); the bench expects it. The 22 boot cases pass, the 8 broken ROMs are caught, check-bus040.sh passes.

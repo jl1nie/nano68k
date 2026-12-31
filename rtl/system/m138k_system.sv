@@ -58,12 +58,12 @@ module m138k_system #(
     .wdata(l2_wdata), .be(l2_be), .ack(l2_ack), .rdata(l2_rdata), .m_valid(c_valid), .m_ready(c_ready), .m_write(c_write), .m_addr(c_addr),
     .m_wdata(c_wdata), .m_be(c_be), .m_rvalid(c_rvalid), .m_rdata(c_rdata));
 
-  // ---- the memory port: display, L2 and, one day, BitBLT
+  // ---- the memory port: display, L2 and BitBLT
   logic v_valid, v_ready, v_rvalid; logic [26:5] v_addr;
-  logic blit_ready, blit_rvalid;
-  mem_share share(.clk, .rst_n(run), .s_valid({1'b0, c_valid, v_valid}), .s_ready({blit_ready, c_ready, v_ready}),
-    .s_write({1'b0, c_write, 1'b0}), .s_addr({22'd0, c_addr, v_addr}), .s_wdata({256'd0, c_wdata, 256'd0}),
-    .s_be({32'd0, c_be, 32'd0}), .s_rvalid({blit_rvalid, c_rvalid, v_rvalid}), .s_rdata(c_rdata),
+  logic b_valid, b_write, b_ready, b_rvalid; logic [26:5] b_addr; logic [255:0] b_wdata; logic [31:0] b_be;
+  mem_share share(.clk, .rst_n(run), .s_valid({b_valid, c_valid, v_valid}), .s_ready({b_ready, c_ready, v_ready}),
+    .s_write({b_write, c_write, 1'b0}), .s_addr({b_addr, c_addr, v_addr}), .s_wdata({b_wdata, c_wdata, 256'd0}),
+    .s_be({b_be, c_be, 32'd0}), .s_rvalid({b_rvalid, c_rvalid, v_rvalid}), .s_rdata(c_rdata),
     .m_valid, .m_ready, .m_write, .m_addr, .m_wdata, .m_be, .m_rvalid, .m_rdata);
 
   // ---- devices
@@ -88,7 +88,8 @@ module m138k_system #(
     .dma_ack, .dma_addr, .dma_wdata, .dma_be, .dma_rdata(l2_rdata), .sd_clk, .sd_cmd_o, .sd_cmd_oe, .sd_cmd_i, .sd_dat_o, .sd_dat_oe, .sd_dat_i);
   display #(.FB_BASE(27'(RAM_BYTES - 32'h0008_0000))) video(.clk, .rst_n(run), .dev_reset, .sel(display_sel), .we(dev_write),
     .addr(dev_addr[11:0]), .be(dev_be), .wdata(dev_wdata), .ack(v_ack), .err(v_err), .rdata(v_rdata), .irq(v_irq), .pix_clk, .pix_reset,
-    .de, .hsync, .vsync, .gray, .m_valid(v_valid), .m_ready(v_ready), .m_addr(v_addr), .m_rvalid(v_rvalid), .m_rdata(c_rdata));
+    .de, .hsync, .vsync, .gray, .m_valid(v_valid), .m_ready(v_ready), .m_addr(v_addr), .m_rvalid(v_rvalid), .m_rdata(c_rdata),
+    .l2_idle(!c_valid), .b_valid, .b_write, .b_ready, .b_rvalid, .b_addr, .b_wdata, .b_be);
   boot_rom040 rom(.clk, .a(dev_addr[12:2]), .q(rom_q));
   // The ROM can be read in any size. Writing it, or an address without a device, is a bus error.
   always_ff @(posedge clk) begin

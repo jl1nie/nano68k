@@ -38,12 +38,37 @@ module tb_m138k;
 
   // ---- +picture: what the program says it shows. Long word i of the framebuffer holds i times 9E3779B1.
   int pictures = 0, asked = 0;
+  // picture 5: the image's BitBLT commands, done pixel by pixel on a copy of the framebuffer
+  logic [31:0] fbm[131072];
+  function automatic logic [1:0] pixel_at(int p); return fbm[p >> 4][31 - 2*(p % 16) -: 2]; endfunction
+  function automatic void set_pixel(int p, logic [1:0] v); fbm[p >> 4][31 - 2*(p % 16) -: 2] = v; endfunction
+  function automatic void copy(int sx, int sy, int dx, int dy, int w, int h);
+    logic [1:0] held[$];
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) held.push_back(pixel_at((sy + y) * 1280 + sx + x));
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) set_pixel((dy + y) * 1280 + dx + x, held.pop_front());
+  endfunction
+  function automatic void glyph(int dx, int dy, int fg, bit see_through);
+    for (int y = 0; y < 13; y++) for (int x = 0; x < 13; x++) begin
+      logic [31:0] row; row = 32'(y) * 32'h9E3779B1;
+      if (row[31 - x]) set_pixel((dy + y) * 1280 + dx + x, 2'(fg)); else if (!see_through) set_pixel((dy + y) * 1280 + dx + x, 0);
+    end
+  endfunction
+  function automatic void draw;
+    for (int i = 0; i < 'h10000; i++) fbm[i] = 32'(i) * 32'h9E3779B1;
+    fbm[0] = 32'(RAM - 'h80000);              // the ROM's test of the address lines, at the restart, leaves a word its address
+    for (int y = 0; y < 40; y++) for (int x = 0; x < 300; x++) set_pixel((10 + y) * 1280 + 21 + x, 2);
+    copy(3, 100, 4, 103, 600, 60);
+    copy(0, 413, 0, 400, 1280, 100);
+    glyph(101, 300, 1, 1); glyph(201, 300, 3, 0);
+    for (int y = 0; y < 9; y++) for (int x = 0; x < 77; x++) set_pixel((600 + y) * 1280 + 250 + x, pixel_at((600 + y) * 1280 + 250 + x) ^ 2'd3);
+  endfunction
   task automatic picture(int number);
     bit two; logic [31:0] pal; int start, k, wpl; logic was;
     case (number)
       1: begin two = 1; start = 'h1280; pal = 32'hf0a05010; end
       2: begin two = 1; start = 'h2a00; pal = 32'hf0a05010; end
       3: begin two = 0; start = 'h0380; pal = 32'hc8905818; end
+      5: begin two = 1; start = 0; pal = 32'hf0a05010; draw(); end
       default: begin two = 1; start = 'h1280; pal = 32'hf0a05010; end
     endcase
     wpl = two ? 80 : 40;
@@ -54,7 +79,7 @@ module tb_m138k;
       if (de) begin
         int px, n; logic [31:0] w; logic [1:0] v;
         px = k % 1280; n = two ? px / 16 : px / 32;
-        w = 32'(start / 4 + (k / 1280) * wpl + n) * 32'h9E3779B1;
+        w = number == 5 ? fbm[start / 4 + (k / 1280) * wpl + n] : 32'(start / 4 + (k / 1280) * wpl + n) * 32'h9E3779B1;
         v = two ? w[31 - 2*(px % 16) -: 2] : {2{w[31 - px % 32]}};
         if (gray !== pal[8*v +: 8]) $fatal(1, "picture %0d: pixel %0d,%0d is %h, want %h", number, px, k / 1280, gray, pal[8*v +: 8]);
         k++;
@@ -93,7 +118,7 @@ module tb_m138k;
     if ($test$plusargs("again")) begin
       card.f_dead = 0; key("x"); repeat (20000) @(posedge clk); if (progress != 8'(code)) $fatal(1, "any key restarts"); says = "image ok"; code = 'h0C; seen = 0; key(8'h12); limit = cyc + 6_000_000; await(says, 1);
     end
-    if ($test$plusargs("picture") && pictures != 4) $fatal(1, "%0d of 4 pictures compared", pictures);
+    if ($test$plusargs("picture") && pictures != 5) $fatal(1, "%0d of 5 pictures compared", pictures);
     $display("PASS after %0d clocks, %0d card commands", cyc, card.commands); $finish;
   end
 endmodule

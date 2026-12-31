@@ -1,5 +1,6 @@
 | Image for the system test of the 138K's display: draws through the window at FF800000, changes START, depth and palette,
-| waits for frame interrupts, uses the RESET instruction and a restart by command. It announces each picture with "pN";
+| waits for frame interrupts, uses the RESET instruction and a restart by command, then has the BitBLT circuit draw. It
+| announces each picture with "pN";
 | sim/ap040/tb_m138k.sv +picture compares it pixel by pixel. Linked at 10000. Contract: docs/video/display138.md
         .equ    WIN,0xFF800000
         .equ    DISP,0xFF022000
@@ -10,6 +11,15 @@
         .equ    INTEN,20
         .equ    FRAMES,24
         .equ    SIZE,28
+        .equ    DST,0x40
+        .equ    DBASE,0x44
+        .equ    SRC,0x48
+        .equ    SBASE,0x4C
+        .equ    PITCH,0x50
+        .equ    BSIZE,0x54
+        .equ    COLOR,0x58
+        .equ    BLIT,0x5C
+        .equ    GLYPH,0x40000           | a picture of one bit a pixel, off the screen
         .equ    PIC4,0xFF003010         | enable bits of the controller of level 4
         .equ    SERIAL,0xFF020000
         .equ    RAMSIZE,0xFF00901C
@@ -36,7 +46,7 @@ start:  move.w  #0x2700,%sr
         bne     fail
         tst.l   CONTROL(%a5)
         bne     fail
-        tst.l   STATUS(%a5)
+        cmpi.l  #4,STATUS(%a5)          | the BitBLT circuit is there
         bne     fail
         tst.l   INTEN(%a5)
         bne     fail
@@ -147,12 +157,82 @@ again:  clr.l   MARK
         bsr     show_two
         lea     p4,%a0
         bsr     picture
+
+| ---- BitBLT: what sim/ap040/tb_m138k.sv does to its copy of the framebuffer before it compares picture 5
+        lea     s_blit,%a1
+        move.l  #0x01400140,PITCH(%a5)  | 320 bytes a line, as the screen
+        clr.l   DBASE(%a5)
+        clr.l   SBASE(%a5)
+        clr.l   SRC(%a5)
+        moveq   #2,%d0                  | fill
+        move.l  %d0,COLOR(%a5)
+        move.l  #0x000A0015,DST(%a5)
+        move.l  #0x0028012C,BSIZE(%a5)
+        clr.l   BLIT(%a5)
+        bsr     blit_wait
+        move.l  #0x11,INTEN(%a5)        | a copy overlapping itself, down and right, with its interrupt
+        clr.l   blits
+        move.l  #0x00640003,SRC(%a5)
+        move.l  #0x00670004,DST(%a5)
+        move.l  #0x003C0258,BSIZE(%a5)
+        moveq   #1,%d0
+        move.l  %d0,BLIT(%a5)
+1:      tst.l   blits
+        beq.s   1b
+        moveq   #1,%d0
+        move.l  %d0,INTEN(%a5)
+        move.l  #0x019D0000,SRC(%a5)    | a scroll: up by 13 lines
+        move.l  #0x01900000,DST(%a5)
+        move.l  #0x00640500,BSIZE(%a5)
+        moveq   #1,%d0
+        move.l  %d0,BLIT(%a5)
+        bsr     blit_wait
+        move.l  #GLYPH/32*32,SBASE(%a5) | a glyph written just before the command: it is still on its way through L2
+        move.l  #0x01400020,PITCH(%a5)
+        clr.l   SRC(%a5)
+        move.l  #0x012C0065,DST(%a5)
+        move.l  #0x000D000D,BSIZE(%a5)
+        moveq   #1,%d0
+        move.l  %d0,COLOR(%a5)
+        lea     WIN+GLYPH,%a0
+        moveq   #0,%d0
+        moveq   #12,%d1
+1:      move.l  %d0,(%a0)
+        adda.w  #32,%a0
+        add.l   #K,%d0
+        dbra    %d1,1b
+        moveq   #0x12,%d0               | expand, background left alone
+        move.l  %d0,BLIT(%a5)
+        bsr     blit_wait
+        moveq   #3,%d0                  | and with a background
+        move.l  %d0,COLOR(%a5)
+        move.l  #0x012C00C9,DST(%a5)
+        moveq   #2,%d0
+        move.l  %d0,BLIT(%a5)
+        bsr     blit_wait
+        move.l  #0x025800FA,DST(%a5)    | XOR
+        move.l  #0x0009004D,BSIZE(%a5)
+        moveq   #4,%d0
+        move.l  %d0,BLIT(%a5)
+        bsr     blit_wait
+        clr.l   START(%a5)
+        bsr     wait
+        lea     p5,%a0
+        bsr     picture
         clr.l   INTEN(%a5)
         move.w  #0x2700,%sr
         lea     done,%a0
         bsr     puts
 1:      bra.s   1b
 
+| until the BitBLT circuit reports done
+blit_wait:
+        move.l  STATUS(%a5),%d0
+        btst    #4,%d0
+        beq.s   blit_wait
+        moveq   #16,%d0
+        move.l  %d0,STATUS(%a5)
+        rts
 | on, two bits, with the frame interrupt
 show_two:
         moveq   #1,%d0
@@ -184,8 +264,21 @@ picture:
         btst    #1,%d0
         bne.s   fail
         rts
-frame:  addq.l  #1,ticks
+frame:  move.l  %d0,-(%sp)
+        move.l  STATUS(%a5),%d0
+        btst    #0,%d0
+        beq.s   1f
+        addq.l  #1,ticks
         move.l  #1,STATUS(%a5)
+1:      btst    #4,%d0
+        beq.s   2f
+        move.l  INTEN(%a5),%d0          | only when its interrupt is on: blit_wait polls
+        btst    #4,%d0
+        beq.s   2f
+        moveq   #16,%d0
+        move.l  %d0,STATUS(%a5)
+        addq.l  #1,blits
+2:      move.l  (%sp)+,%d0
         rte
 trap:   lea     s_trap,%a1
 fail:   movea.l %a1,%a0
@@ -203,10 +296,13 @@ puts:   movem.l %d0-%d1,-(%sp)
 2:      movem.l (%sp)+,%d0-%d1
         rts
 ticks:  .long   0
+blits:  .long   0
 p1:     .asciz  "p1\n"
 p2:     .asciz  "p2\n"
 p3:     .asciz  "p3\n"
 p4:     .asciz  "p4\n"
+p5:     .asciz  "p5\n"
+s_blit: .asciz  "display: BitBLT\r\n"
 done:   .asciz  "picture done\r\n"
 s_reset: .asciz "display: wrong reset state\r\n"
 s_ram:  .asciz  "display: RAM address differs\r\n"
