@@ -1,0 +1,106 @@
+# 138K display and BitBLT
+
+Contract for milestone 5. The scanout of the Nano ([scanout.md](scanout.md)) is reused unchanged in mode 0: 1280x720 at 60 Hz,
+1 or 2 bits a pixel. New are its path to memory, its registers and, if measurements ask for it, a BitBLT circuit.
+
+**Status: specified 2026-12-31, not built.**
+
+## Memory
+
+- The framebuffer is the last 512 KiB of RAM (FB_BASE = RAM_BYTES - 512 KiB). A 2-bit picture takes 225 KiB; the rest is for scrolling, glyphs and saved pictures.
+- The CPU sees it at **FF800000 to FF87FFFF** too. bus040 turns this into the RAM address. The kernel reaches it through its existing
+  transparent translation of FFxxxxxx (not cached, supervisor); programs get it by mmap of these addresses, not cached.
+- Both addresses use L2's bypass, so memory is always current. The CPU's own caches are not covered: nobody may map the RAM address cached
+  after the kernel has started. The kernel takes these 512 KiB out of its free memory.
+
+## Sharing the memory port: rtl/memory/mem_share.sv
+
+L2, display and BitBLT each have a port like L2's memory port; the controller sees one.
+
+- Requests go out in the order granted. Priority: display, then L2 and BitBLT in turn. A request is never withdrawn or changed once valid.
+- **Several reads may be outstanding, at most 8**, answered in order; a queue of owners sends each answer to its port. L2 itself never has more than one.
+  This is a new demand on the memory controller: it must accept a read while earlier ones are on their way.
+- No clock is added to an L2 request or answer when the others are silent.
+- L2 waits for at most the reads of one display line (10) plus one BitBLT request.
+- Reset: with m_reset, the controller drops what is outstanding, as today.
+
+## Fetching: rtl/video/scan_fetch.sv
+
+Between scanout's 32-bit port and mem_share. scanout asks for 8 words at a time, one request outstanding, and always for a whole picture line.
+
+- The first request of a picture line starts all its reads: 10 lines of 32 bytes with 2 bits, 5 with 1 bit. Later requests are served from the
+  buffer. Nothing outside that picture line is read, so no old data can appear when the start address changes.
+- When enable goes low: finish the request in hand, take and drop the outstanding answers, then be empty.
+- Addresses are always aligned to 32 bytes; the start register guarantees it.
+- With memory latency up to 64 clocks and L2 misses all the time, no underrun at 25 MHz (555 clocks a scanline).
+
+## Registers: rtl/system/display.sv, FF022000, level 4 input 0
+
+32-bit accesses only; other sizes and unlisted addresses are bus errors, as for the other devices. Reset, also by the RESET instruction, clears all.
+
+| Offset | Name | |
+|---|---|---|
+| 00 | ID | 4E385644, read only |
+| 04 | CONTROL | bit 0 on, bit 1 two bits a pixel |
+| 08 | START | byte offset of the picture in the framebuffer, multiple of 128, taken at the start of the next frame |
+| 0C | PALETTE | four gray levels, entry 0 in bits 7:0 |
+| 10 | STATUS | bit 0: a frame has started, bit 1: underrun, bit 2: BitBLT is built in, bit 3: BitBLT busy, bit 4: BitBLT done. Writing 1 clears bits 0, 1 and 4 |
+| 14 | INTEN | interrupt while (STATUS and INTEN) is not 0; bits 0, 1 and 4 |
+| 18 | FRAMES | counts frames, 32 bits |
+| 1C | SIZE | framebuffer bytes, read only |
+
+- CONTROL and PALETTE may be written at any time. The circuit takes scanout's enable low, waits until depth and palette may change, and raises it again.
+  Software never waits.
+- "A frame has started" means that START has been taken, so the old picture may be drawn on. scanout does not report this today: add an output,
+  changing nothing else, and rerun check-video.sh.
+- START beyond the framebuffer reads other RAM addresses only up to RAM_BYTES; the driver must not do it.
+
+## BitBLT: rtl/video/blit.sv, FF022040
+
+**Built only if the measurement below asks for it.** STATUS bit 2 tells the driver; without it these registers are bus errors.
+
+| Offset | Name | |
+|---|---|---|
+| 40 | DST | y in bits 31:16, x in bits 15:0, pixels |
+| 44 | DBASE | byte offset of the destination picture, multiple of 32 |
+| 48 | SRC | y, x as above |
+| 4C | SBASE | byte offset of the source picture, multiple of 32 |
+| 50 | PITCH | destination bytes a line in bits 31:16, source in 15:0, multiples of 32 |
+| 54 | SIZE | height in 31:16, width in 15:0; 0 does nothing but reports done |
+| 58 | COLOR | foreground bits 1:0, background bits 3:2 |
+| 5C | COMMAND | writing starts: bits 1:0 operation, bits 3:2 raster operation, bit 4 transparent |
+
+- Operations: 0 fill with foreground, 1 copy, 2 expand a source of 1 bit a pixel to foreground and background. Transparent: background pixels are not written.
+- Raster operations: 0 source, 1 XOR, 2 AND, 3 OR with the destination. Destination and copied source have 2 bits a pixel.
+- Copies with overlap in the same picture give the result of a copy through a second buffer, for every direction.
+- Only the pixels of the rectangle change. Whole lines are written without being read when the raster operation permits; edges use byte enables, and read
+  first when a byte is shared.
+- Registers may not be written while busy; such a write is ignored except for the bus acknowledge. CPU writes to the framebuffer made before COMMAND
+  are seen. The driver waits for "not busy" before it touches the picture itself.
+- All addresses wrap inside the framebuffer: a wrong command can never reach other memory.
+
+## Measurement that decides
+
+NetBSD 1.6.2 with Xnano on the whole-system bench at 25 MHz, memory latency 16 and 32, display on, two bits. The CPU draws. Build blit.sv if either fails:
+
+1. scrolling a text area of 1000x600 pixels by one text line takes at most 50 ms;
+2. from a key arriving to the character in memory in xterm takes at most 50 ms.
+
+Rough estimate for 1: 37,500 long words of picture at 20 to 30 clocks each for read and write, 30 to 45 ms. Close to the limit, so it is measured, not assumed.
+
+## Acceptance
+
+1. **mem_share:** three random ports against a reference memory, random latency and ready, 1 to 8 reads outstanding; every answer reaches its owner in order; the waiting limits
+   and "no clock added" are checked. Broken variants fail: owner queue wrong by one, priority reversed, ninth read let through, request changed while waiting.
+2. **scan_fetch with scanout:** whole frames in both depths, every pixel, at latency 1, 16 and 64 while the L2 port asks without pause; changes of START between and during frames;
+   switching off in the middle of a fetch and on again; underrun when memory is stopped, and recovery. Broken variants: one read too few, old answers kept after switching off.
+3. **display:** every register, refused accesses, interrupt, CONTROL and PALETTE written at random times without breaking scanout's rules.
+4. **bus040:** both framebuffer addresses reach the same memory with bypass, first and last byte; the existing check still passes.
+5. **System:** a program on the CPU draws a pattern and the bench compares the picture pixel by pixel; the existing boot check still passes with its counts.
+6. **Fit:** the routed system with display still meets 25 MHz on the GW5AST-138C, pixel clock 74.25 MHz.
+7. **NetBSD:** console text on the screen matches the serial line; then the Xnano checks of [xserver.md](../os/xserver.md); then the measurement.
+8. **blit, if built:** random commands of all kinds against a pixel-by-pixel model, including one-pixel, unaligned and overlapping rectangles, with display and L2 busy; no byte outside changes.
+
+## Order of work
+
+Each step is one commit with its checks: (1) mem_share, scan_fetch; (2) display, bus040 window, system; (3) fit; (4) kernel driver; (5) Xnano and measurement; (6) blit if needed.
