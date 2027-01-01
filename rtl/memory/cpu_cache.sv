@@ -1,6 +1,13 @@
 // Unified write-through cache and one-entry write buffer. Contract: docs/memory/cache.md
-module cpu_cache #(parameter bit ENABLE = 1) (
+module cpu_cache #(
+  parameter bit ENABLE = 1,
+  // The framebuffer, which BitBLT writes behind the CPU's back (docs/video/blit20.md): byte address, aligned to its size.
+  parameter logic [22:0] FB_BASE = 23'h7C0000,
+  parameter int FB_BYTES = 'h40000
+) (
   input logic clk, reset,
+  input logic purge,                 // pulse: remove the framebuffer line
+  output logic purging,              // until it is gone
   // CPU physical side. The access is held until ack; ack and rdata are combinational.
   input logic [1:0] state, input logic sel, input logic [22:1] addr,
   input logic uds_n, lds_n, input logic [15:0] wdata,
@@ -30,6 +37,16 @@ module cpu_cache #(parameter bit ENABLE = 1) (
   wire [31:0] source = filled ? m_word : line_q;
   assign rdata = addr[1] ? source[15:0] : source[31:16];
 
+  // At most one line of the framebuffer is present: line_at remembers where. Filling another removes it, and so does
+  // purge, once no read is on its way. Removal takes one clock of the clearing logic, so a hit is decided as before.
+  localparam int FB_BITS = $clog2(FB_BYTES);
+  wire framebuffer = addr[22:FB_BITS] == FB_BASE[22:FB_BITS];
+  logic line_kept, forget, single, dropping;   // single: clearing one line; dropping: because of purge
+  logic [9:0] line_at;
+  wire replace = filled && framebuffer && line_kept && line_at != index;
+  wire remove = forget && st != READ && !clearing;
+  assign purging = forget || dropping;
+
   // Data lanes: a fill writes all, a store hit writes its own.
   wire store = take && hit;
   wire [3:0] we = {4{filled}} | ({4{store}} & (addr[1] ? {2'b00, !uds_n, !lds_n} : {!uds_n, !lds_n, 2'b00}));
@@ -47,11 +64,17 @@ module cpu_cache #(parameter bit ENABLE = 1) (
   always_ff @(posedge clk) begin
     index_q <= index;
     fresh <= !clearing && !filled && !store;   // a lookup beside a write is not used
-    if (clearing) begin clear <= clear + 1'b1; if (&clear) clearing <= 0; end
+    if (clearing) begin clear <= clear + 1'b1; if (single || &clear) begin clearing <= 0; single <= 0; end end
+    dropping <= remove && line_kept;
+    if (filled && framebuffer) begin line_kept <= 1; line_at <= index; end
+    if (remove) begin forget <= 0; line_kept <= 0; end
+    if (replace || (remove && line_kept)) begin clearing <= 1; single <= 1; clear <= line_at; end
+    if (purge) forget <= 1;
     if (take || miss) begin
       m_state <= state; m_addr <= addr; m_uds_n <= uds_n; m_lds_n <= lds_n; m_wdata <= wdata;
       st <= take ? WRITE : READ;
     end else if (m_done) begin m_state <= 2'b01; st <= IDLE; end
-    if (reset) begin st <= IDLE; m_state <= 2'b01; clearing <= 1; clear <= 0; fresh <= 0; end
+    if (reset) begin st <= IDLE; m_state <= 2'b01; clearing <= 1; clear <= 0; fresh <= 0;
+      line_kept <= 0; forget <= 0; single <= 0; dropping <= 0; end
   end
 endmodule

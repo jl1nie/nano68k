@@ -22,7 +22,11 @@ broken bad_lanes 's/dqm <= ~req_be/dqm <= 0/'
 broken bad_row 's/if (new_row)/if (0)/'
 broken bad_rowstep 's/wire new_row = .*;/wire new_row = \&at[7:0];/'
 broken bad_step 's/inc <= pick_video ? v_step/inc <= pick_video ? 6'"'"'d1/'
-broken bad_fair 's/turn_video <= .*;/turn_video <= 0;/'
+broken bad_fair 's/{last_c, last_v} <= .*;/{last_c, last_v} <= 0;/'
+broken bad_enables 's/req_be <= left == .*;/req_be <= 4'"'"'hf;/'
+broken bad_recovery 's/if (left == 4.d1 || new_row) tm/if (new_row) tm/'
+broken bad_wrap 's/nxt <= req_burst ? .*;/nxt <= sum;/'
+broken bad_burstdata 's/dq_o <= req_burst ? b_wdata : req_data;/dq_o <= req_data;/'
 # Display path with the CPU port saturated, one configuration per speed and mode.
 video() { # NAME KHZ ARGUMENTS...
   local n=$1 khz=$2; shift 2

@@ -17,7 +17,7 @@ if {$::env(NANO_MODE) eq "board"} {
 } elseif {$::env(NANO_MODE) eq "audit"} {
     if {$top ne "m0_audit" || "audit.cst" ni $files} {error "Bad audit inputs"}
 } elseif {$::env(NANO_MODE) in {video video81}} {
-    if {$top ne "nano_video" || "video.cst" ni $files || "scanout.sv" ni $files || "portrait.sv" ni $files || "sdram_ctl.sv" ni $files || "boot_rom.sv" ni $files} {error "Bad video inputs"}
+    if {$top ne "nano_video" || "video.cst" ni $files || "scanout.sv" ni $files || "portrait.sv" ni $files || "blit20.sv" ni $files || "sdram_ctl.sv" ni $files || "boot_rom.sv" ni $files} {error "Bad video inputs"}
 } elseif {$top ne "m0_probe" || "nano.cst" in $files || "sweep.cst" ni $files} {
     error "Bad timing probe inputs"
 }

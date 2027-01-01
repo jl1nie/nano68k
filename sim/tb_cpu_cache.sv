@@ -12,11 +12,13 @@ module tb_cpu_cache;
   wire c_req,c_we,c_gnt,c_rvalid; wire [20:0] c_addr; wire [3:0] c_be; wire [31:0] c_wdata,c_rdata;
   logic v_req=0; logic [20:0] v_addr=0; logic [3:0] v_len=8; logic [5:0] v_step=1; wire v_gnt,v_rvalid; wire [31:0] v_rdata;
   wire cke,cs_n,ras_n,cas_n,we_n; wire [3:0] dqm; wire [1:0] ba; wire [10:0] a; wire [31:0] dq_i,dq_o,dq_oe;
+  logic purge=0; wire purging;
   cpu_cache #(.ENABLE(ENABLE)) dut(.*);
   cpu_sdram bridge(.cpu_clk(clk),.mem_clk,.cpu_reset(reset),.mem_reset(reset),.state(m_state),.sel(1'b1),
     .addr(m_addr),.uds_n(m_uds_n),.lds_n(m_lds_n),.wdata(m_wdata),.rword(m_word),.done(m_done),
     .c_req,.c_we,.c_addr,.c_be,.c_wdata,.c_gnt,.c_rvalid,.c_rdata);
-  sdram_ctl #(.CLK_KHZ(CLK_KHZ)) ctl(.clk(mem_clk),.*);
+  sdram_ctl #(.CLK_KHZ(CLK_KHZ)) ctl(.clk(mem_clk),
+    .b_req(1'b0),.b_we(1'b0),.b_addr(21'd0),.b_len(4'd0),.b_be0(4'd0),.b_be1(4'd0),.b_wdata(32'd0),.b_gnt(),.b_wtake(),.b_rvalid(),.b_rdata(),.*);
   sdram_fast ram(.clk(mem_clk),.*);
   // 8 lines in each of 5 pages that share an index, plus a 16 KiB range.
   logic [15:0] want [0:65535]; int seed=7, n, reads=0, writes=0, first_hits=0;

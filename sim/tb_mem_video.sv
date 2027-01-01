@@ -33,7 +33,7 @@ module tb_mem_video;
     if (c_req && c_gnt) begin if ($realtime-asked>worst_wait) worst_wait=$realtime-asked; asking=0; end
     if (!c_req) asking=0;
   end
-  sdram_ctl #(.CLK_KHZ(CLK_KHZ)) ctl(.*);
+  sdram_ctl #(.CLK_KHZ(CLK_KHZ)) ctl(.b_req(1'b0),.b_we(1'b0),.b_addr(21'd0),.b_len(4'd0),.b_be0(4'd0),.b_be1(4'd0),.b_wdata(32'd0),.b_gnt(),.b_wtake(),.b_rvalid(),.b_rdata(),.*);
   scanout video(.pix_clk,.pix_reset,.mem_clk(clk),.mem_reset(reset),.enable,.mode,.depth2,.turn,.base(21'd0),
     .palette(32'hffaa5500),.underrun,.base_taken(),.req(v_req),.gnt(v_gnt),.addr(v_addr),.len(v_len),.step(v_step),.rvalid(v_rvalid),.rdata(v_rdata),
     .de,.hsync,.vsync,.gray);

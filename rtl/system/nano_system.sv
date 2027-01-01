@@ -50,6 +50,11 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
     .buf_go(word_go && card && pa[11:9] == 1), .we(write), .a(pa[8:1]), .d(wdata), .q(card_reg_q),
     .buf_q(card_q), .irq(card_irq), .sck(sd_clk), .mosi(sd_mosi), .cs_n(sd_cs_n), .miso(sd_miso));
   logic [4:0] vctl; logic [15:0] base;        // vctl: on, mode, depth2, turn (2 bits)
+  // BitBLT, video registers 40 to 5E: docs/video/blit20.md
+  localparam logic [22:0] FB_BASE = 23'h7C0000; localparam int FB_BYTES = 'h40000;
+  wire blit_at = video && pa[11:5] == 7'h02;
+  wire blit_wr = local_go && blit_at && write && !uds_n && !lds_n;
+  wire [15:0] blit_q; wire blit_busy, purge, purging;
   logic [1:0] mode_s, depth_s, under_s;
   boot_rom boot(.clk(cpu_clk), .a(pa[12:1]), .q(rom_q));
   always_ff @(posedge cpu_clk) begin
@@ -73,11 +78,13 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
         'h000: if (sys) reg_q <= 16'h4e32;
         'h002: if (sys) reg_q <= 1;
         'h004: if (sys) reg_q <= {9'b0, serial_irq, timer_irq, 2'b0, card_irq, 2'b0}; else if (video) reg_q <= {14'b0, 1'b1, under_s[1]};   // bit 1: can turn
+        'h012: if (video) reg_q <= {12'b0, blit_busy, 3'b100};       // STATUS, the low half of the long at 10
         'h006: if (sys) reg_q <= {8'b0, progress};
         'h00a: if (sys) reg_q <= 8;
         'h00c: if (sys) reg_q <= {short_run, 13'b0, depth_s[1], mode_s[1]};
         default: ;
       endcase
+      if (blit_at && !write) reg_q <= blit_q;
       if (device_go && !write && timer) reg_q <= timer_q;
       if (device_go && !write && serial) reg_q <= serial_q;
       if (device_go && !write && card) reg_q <= card_reg_q;
@@ -90,15 +97,20 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
   wire c_req, c_we, c_gnt, c_rvalid; wire [20:0] c_addr; wire [3:0] c_be; wire [31:0] c_wdata, c_rdata;
   wire v_req, v_gnt, v_rvalid; wire [20:0] v_addr; wire [3:0] v_len; wire [5:0] v_step; wire [31:0] v_rdata;
   wire [1:0] m_state; wire [22:1] m_addr; wire m_uds_n, m_lds_n, m_done; wire [15:0] m_wdata; wire [31:0] m_word;
-  cpu_cache #(.ENABLE(CACHE)) cache(.clk(cpu_clk), .reset(cpu_reset), .state, .sel(ram), .addr(pa[22:1]),
+  cpu_cache #(.ENABLE(CACHE), .FB_BASE(FB_BASE), .FB_BYTES(FB_BYTES)) cache(.clk(cpu_clk), .reset(cpu_reset), .purge, .purging, .state, .sel(ram), .addr(pa[22:1]),
     .uds_n, .lds_n, .wdata, .rdata(ram_q), .ack(ram_done), .drained,
     .m_state, .m_addr, .m_uds_n, .m_lds_n, .m_wdata, .m_done, .m_word);
   cpu_sdram bridge(.cpu_clk, .mem_clk, .cpu_reset, .mem_reset, .state(m_state), .sel(1'b1), .addr(m_addr),
     .uds_n(m_uds_n), .lds_n(m_lds_n), .wdata(m_wdata), .rword(m_word), .done(m_done),
     .c_req, .c_we, .c_addr, .c_be, .c_wdata, .c_gnt, .c_rvalid, .c_rdata);
-  sdram_ctl #(.CLK_KHZ(CLK_KHZ)) sdram(.clk(mem_clk), .reset(mem_reset), .ready(),
+  wire b_req, b_we, b_gnt, b_wtake, b_rvalid; wire [20:0] b_addr; wire [3:0] b_len, b_be0, b_be1; wire [31:0] b_wdata, b_rdata;
+  blit20 #(.FB_BASE(FB_BASE), .FB_BYTES(FB_BYTES)) blit(.cpu_clk, .cpu_reset, .device_reset, .wr(blit_wr), .index(pa[4:1]),
+    .wdata, .q(blit_q), .busy(blit_busy), .purge, .purging, .mem_clk, .mem_reset,
+    .b_req, .b_we, .b_addr, .b_len, .b_be0, .b_be1, .b_wdata, .b_gnt, .b_wtake, .b_rvalid, .b_rdata);
+  sdram_ctl #(.CLK_KHZ(CLK_KHZ), .B_BASE(FB_BASE[22:2]), .B_BITS($clog2(FB_BYTES) - 2)) sdram(.clk(mem_clk), .reset(mem_reset), .ready(),
     .c_req, .c_we, .c_addr, .c_be, .c_wdata, .c_gnt, .c_rvalid, .c_rdata,
     .v_req, .v_addr, .v_len, .v_step, .v_gnt, .v_rvalid, .v_rdata,
+    .b_req, .b_we, .b_addr, .b_len, .b_be0, .b_be1, .b_wdata, .b_gnt, .b_wtake, .b_rvalid, .b_rdata,
     .cke, .cs_n, .ras_n, .cas_n, .we_n, .dqm, .ba, .a, .dq_i, .dq_o, .dq_oe);
   scanout scan(.pix_clk, .pix_reset, .mem_clk, .mem_reset, .enable(vctl[0]), .mode(vctl[1]),
     .depth2(vctl[2]), .turn(vctl[4:3]), .base({base, 5'b0}), .palette(32'hff_aa_55_00), .underrun, .base_taken(),

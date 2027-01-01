@@ -66,7 +66,7 @@ if {$::env(NANO_MODE) eq "board"} {
     puts $fd {report_timing -hold -from_clock [get_clocks {mem_clk}] -to_clock [get_clocks {cpu_clk}] -max_paths 5 -max_common_paths 1}
     puts $fd {set_clock_groups -asynchronous -group [get_clocks {clk27}] -group [get_clocks {ser_clk pix_clk}] -group [get_clocks {mem_clk cpu_clk sdram_clk}]}
     close $fd
-    foreach src {rtl/video/tmds_encoder.sv rtl/video/scanout.sv rtl/video/portrait.sv
+    foreach src {rtl/video/tmds_encoder.sv rtl/video/scanout.sv rtl/video/portrait.sv rtl/video/blit20.sv
                  rtl/memory/sdram_ctl.sv
                  rtl/memory/cpu_cache.sv rtl/memory/cpu_sdram.sv rtl/system/boot_rom.sv
                  rtl/system/timer.sv rtl/system/uart.sv rtl/system/sd_spi.sv rtl/system/nano_reset.sv

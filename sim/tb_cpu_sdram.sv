@@ -12,7 +12,8 @@ module tb_cpu_sdram;
   logic v_req=0; logic [20:0] v_addr=0; logic [3:0] v_len=1; logic [5:0] v_step=1; wire v_gnt,v_rvalid; wire [31:0] v_rdata;
   wire cke,cs_n,ras_n,cas_n,we_n; wire [3:0] dqm; wire [1:0] ba; wire [10:0] a; wire [31:0] dq_i,dq_o,dq_oe;
   cpu_sdram dut(.mem_clk(clk),.mem_reset(reset),.*);
-  sdram_ctl #(.CLK_KHZ(CLK_KHZ)) ctl(.*);
+  sdram_ctl #(.CLK_KHZ(CLK_KHZ)) ctl(.b_req(1'b0),.b_we(1'b0),.b_addr(21'd0),.b_len(4'd0),.b_be0(4'd0),.b_be1(4'd0),.b_wdata(32'd0),.b_gnt(),.b_wtake(),.b_rvalid(),.b_rdata(),
+    .*);
   sdram_board #(.CLK_KHZ(CLK_KHZ)) board(.*);
   logic [15:0] ref_mem [0:4095];           // 8 KiB window straddling several rows
   localparam logic [22:1] BASE = 22'h1ff800;
