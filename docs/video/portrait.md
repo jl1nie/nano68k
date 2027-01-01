@@ -101,7 +101,7 @@ mode 0 on and a master that never pauses, reads / writes in MB/s; both direction
 | Pixel clock limit | 104.5 MHz | 102.6 MHz |
 | Logic / block RAMs | 47% / 293 of 340 | 47% / 293 of 340 |
 
-- No hold violations. So 25 MHz is met if the tool is asked for more; asked for just 25 MHz it stopped short. The slow paths of that run are inside the CPU, data cache addresses, 82% wiring.
+- No hold violations. So 25 MHz is met if the tool is asked for more (asked for 30 MHz it reaches 28.5); asked for just 25 MHz it stopped short. The slow paths of that run are inside the CPU, data cache addresses, 82% wiring.
 - **Block RAMs: 293, not the 270 planned.** Synthesis counts 20 for the strip buffers as planned and 241 in all; after placement the report has 52 more, before this change 30 more. So the
   buffers probably take 40. The USB core and the memory controller still have to fit into the remaining 47.
 
