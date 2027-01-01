@@ -122,7 +122,7 @@ SDRAM controller, whose own tests are elsewhere.
 
 `card.img` holds a small test root without start-up scripts, `full.img` the complete base
 and etc sets. The first check takes about an hour, the second about two and a half. To write it to a real card, use
-`dd`; nothing has been tried on hardware yet.
+`dd`; see [On the board](#on-the-board).
 
 ## Results
 
@@ -203,5 +203,20 @@ The normal start with the display, run once, reaches the login prompt after 148 
 The simulation does not model the memory cycles that the scanout takes from the CPU, so the
 real slowdown is larger.
 
-Not tested: long runs, crash dumps, the network beyond the loopback interface, and anything on hardware. The [X server](xserver.md) has its own document. The card
-driver has only met our card model.
+Not tested: long runs, crash dumps, the network beyond the loopback interface, and on hardware anything but the session below. The [X server](xserver.md) has its own document. The card
+driver has met our card model and one real card.
+
+### On the board
+
+**2027-01-01, Tang Nano 20K at 16.2 MHz, single-user mode, card with the small X root.** The kernel finds the 32 GB card with
+its right capacity, mounts root and gives a shell; swap is added; `dd` of 398 KB to a new file, 8 KB blocks: 323 KB/s. The copy was
+not compared, as the small root has no `cksum`.
+
+The first two kernels failed there, with "card does not start" and then "unknown capacity". The driver deselected the card
+before the responses to CMD8 and CMD58 were read to their end, and this card then rejects the next command. A test
+ROM showed both on the board, and that reading everything avoids it. The driver now does so, and tries a rejected
+ACMD41 again. The card model now rejects the command in the same way; with it the old kernel fails in simulation as on the board.
+
+That boot used a test ROM that takes a kernel over the serial port, writes it to the card, reads it back and starts it.
+The corrected kernel then started with the normal ROM at 16.2 and 20.25 MHz, and after `reboot`; `fsck_ffs -fn` found the card clean after a session with X. Not tested on the board: the regression program, swap
+under load, the multi-user start.

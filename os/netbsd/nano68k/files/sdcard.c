@@ -137,7 +137,7 @@ static int
 sd_init(struct sdcard_softc *sc)
 {
 	u_int32_t hcs;
-	int i, r;
+	int i, j, r;
 
 	REG(SD_CMD) = SD_ABORT;
 	sc->sc_ctrl = SD_CLOCK(cpu_hz / 800000);	/* at most 400 kHz */
@@ -147,12 +147,20 @@ sd_init(struct sdcard_softc *sc)
 		if (i == 10)
 			return (ENXIO);
 	/* Version 2 cards know this command and then offer block addresses. */
-	hcs = sd_simple(sc, CMD_IFCOND, 0x1aa) == R1_IDLE ? 0x40000000 : 0;
+	hcs = 0;
+	/* Some cards reject the next command if a response was not read to its end. */
+	if (sd_cmd(sc, CMD_IFCOND, 0x1aa) == R1_IDLE) {
+		hcs = 0x40000000;
+		for (j = 0; j < 4; j++)
+			(void)sd_byte(0xff);
+	}
+	sd_off(sc);
 	for (i = 0;; i++) {
 		(void)sd_simple(sc, CMD_APP, 0);
-		if ((r = sd_simple(sc, ACMD_START, hcs)) == 0)
+		if (sd_simple(sc, ACMD_START, hcs) == 0)
 			break;
-		if (r != R1_IDLE || i == 1000)
+		/* A rejected command is worth another try, as in the boot ROM. */
+		if (i == 1000)
 			return (EIO);
 		DELAY(1000);
 	}
@@ -161,6 +169,8 @@ sd_init(struct sdcard_softc *sc)
 		return (EIO);
 	r = sd_cmd(sc, CMD_OCR, 0);
 	sc->sc_bytes = (sd_byte(0xff) & 0x40) == 0;
+	for (j = 0; j < 3; j++)
+		(void)sd_byte(0xff);
 	sd_off(sc);
 	if (r != 0)
 		return (EIO);
