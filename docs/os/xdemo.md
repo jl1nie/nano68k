@@ -71,4 +71,4 @@ The card image does not hold it yet.
 | drag | 4331 | 1038 to 1039 | 1024, 1025 |
 | lines | 13258 to 13340 | 13487 to 13568 | 13502 |
 
-Scrolling a line of 640x480 with its text takes 9.5 ms instead of 67 ms. In portrait the client prepares the sky for 57 s before the first round. `xspeed`, built by the same script, times single requests.
+Scrolling a line of 640x480 with its text takes 9.5 ms instead of 67 ms. In portrait the client prepared the sky for 57 s before the first round; since a faster calculation of the same picture it takes 13.9 s, and each finished strip is shown at once. Old and new gave the same gray for every pixel in both shapes on the host. `xspeed`, built by the same script, times single requests.

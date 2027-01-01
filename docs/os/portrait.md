@@ -47,7 +47,7 @@ xgray in portrait, the CPU draws everything, ms per scene:
 | 16.2 MHz, direction 1 | 8,223 | 11,659 | 5,330 | 8,169 | 5,326 | 16,790 |
 | 20.25 MHz, direction 2 | 6,371 | 9,293 | 4,193 | 6,431 | 4,287 | not measured |
 
-Before the first round xgray computes the sky for 72 s and 57 s. That is not in the times, and too long.
+Before the first round xgray computes the sky for 72 s and 57 s. That is not in the times. A faster calculation of the same picture later cut it to 13.9 s at 20.25 MHz.
 
 **Simulation:** the portrait display session passes: directions 2, 0 and 1 with `fbturn`, `fbturn 3` refused, every character of 80 rows, 45 rows back in landscape, 80 rows after 200 scrolled lines; a wrong pixel
 and a wrong character are noticed. A kernel with `FB_TURN=1` boots to a shell in portrait, all 80 rows right.

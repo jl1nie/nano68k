@@ -128,7 +128,7 @@ static const unsigned char bayer[8][8] = {
 };
 
 /* A brightness 0..768 (black to white) as one of the four grays. */
-static int
+static __inline int
 dither(int v, int x, int y)
 {
 
@@ -387,6 +387,7 @@ static const struct land wide = {
 static const struct land *L = &wide;
 
 static short far_y[MAXW], snow_y[MAXW], mid_y[MAXW], near_y[MAXW], drift_y[MAXW];
+static unsigned char lit_x[MAXW], lit_set;
 static short crag[MAXH];	/* how ragged the shadow of a peak is */
 static struct { short x, y; unsigned char c, big; } star[MAXSTAR];
 static int nstar;
@@ -442,7 +443,7 @@ lit(int x)
 }
 
 /* The middle of the Milky Way, seen only in the high sky of portrait. */
-static int
+static __inline int
 band_y(int x)
 {
 
@@ -533,39 +534,56 @@ sky_v(int y)
 	return (v > 540 ? 540 : (int)v);
 }
 
-/* Brightness of the moon at (dx, dy) from its centre, or -1 outside. */
-static int
-moon_v(int dx, int dy)
+/* The moon's pixels in row y, dy below its centre. */
+static void
+moon_row(unsigned char *p, int y, int dy)
 {
 	static const signed char crater[][3] = {	/* x, y, radius */
 		{ -20, -22, 14 }, { 12, -8, 9 }, { -30, 12, 8 },
 		{ -6, 24, 17 }, { 28, 22, 7 }, { 22, -34, 8 }, { 40, -6, 5 },
 		{ -44, -12, 5 }, { -8, -46, 5 }, { 18, 44, 6 }, { 6, 8, 4 }
 	};
+	struct { int x, y, r; } near[N(crater)], *k;	/* craters in this row */
 	const int R = L->moon_r;
-	long z2 = (long)R * R - (long)dx * dx - (long)dy * dy;
-	int i, l, v, z, cx, cy, r, q;
+	int i, n = 0, l, v, cx, cy, r, q, dx, z = 0;
+	long z2;
 
-	if (z2 < 0)
-		return (-1);
-	z = isqrt(z2);
-	l = (-150 * dx - 105 * dy + 177 * z) / R;	/* light, 256 = 1 */
-	if (l < 0)
-		l = 0;
-	v = 250 + l * 11 / 4;
-	for (i = 0; i < (int)(sizeof(crater) / 3); i++) {
-		cx = dx - crater[i][0] * R / 64;
-		cy = dy - crater[i][1] * R / 64;
-		r = crater[i][2] * R / 64;
-		q = cx * cx + cy * cy;
-		if (q <= r * r)		/* floor: shaded near the lit side */
-			v -= 95 + (cx + cy < -r / 2 ? 55 : 0) -
-			    (cx + cy > r / 2 ? 45 : 0);
-		else if (q <= (r + 2) * (r + 2))
-			v += cx + cy < 0 ? 80 : -40;
+	for (i = 0; i < (int)N(crater); i++) {
+		near[n].x = crater[i][0] * R / 64;
+		near[n].y = dy - crater[i][1] * R / 64;
+		near[n].r = crater[i][2] * R / 64;
+		if (near[n].y <= near[n].r + 2 && near[n].y >= -near[n].r - 2)
+			n++;
 	}
-	/* A dim edge keeps the dark side round. */
-	return (v < 190 ? 190 : v);
+	for (dx = -R; dx <= R; dx++) {
+		z2 = (long)R * R - (long)dx * dx - (long)dy * dy;
+		if (z2 < 0)
+			continue;
+		/* The root, from that of the pixel before. */
+		while ((long)(z + 1) * (z + 1) <= z2)
+			z++;
+		while ((long)z * z > z2)
+			z--;
+		l = (-150 * dx - 105 * dy + 177 * z) / R;	/* light, 256 = 1 */
+		if (l < 0)
+			l = 0;
+		v = 250 + l * 11 / 4;
+		for (i = n, k = near; i > 0; i--, k++) {
+			cx = dx - k->x;
+			r = k->r;
+			if (cx > r + 2 || cx < -r - 2)
+				continue;
+			cy = k->y;
+			q = cx * cx + cy * cy;
+			if (q <= r * r)		/* floor: shaded near the lit side */
+				v -= 95 + (cx + cy < -r / 2 ? 55 : 0) -
+				    (cx + cy > r / 2 ? 45 : 0);
+			else if (q <= (r + 2) * (r + 2))
+				v += cx + cy < 0 ? 80 : -40;
+		}
+		/* A dim edge keeps the dark side round. */
+		p[L->moon_x + dx] = dither(v < 190 ? 190 : v, L->moon_x + dx, y);
+	}
 }
 
 /* A row of one brightness. */
@@ -679,36 +697,73 @@ noise_at(int x, int y)
 	return ((int)(h >> 16) & 255);
 }
 
-/* The same, smooth over cells of 32 pixels. */
-static int
-cloud(int x, int y)
+/*
+ * A row of noise, smooth over cells of 32 pixels: c[x] for x0 <= x < x1, from
+ * the cell i0 on.  Within a cell it is a straight line, so it needs one
+ * addition a pixel.
+ */
+static void
+cloud_row(unsigned char *c, int i0, int y, int x0, int x1)
 {
-	int i = x >> 5, j = y >> 5, fx = x & 31, fy = y & 31, a, b;
+	int j = y >> 5, fy = y & 31, i, x, a, b, v, step;
 
-	a = noise_at(i, j) * (32 - fx) + noise_at(i + 1, j) * fx;
-	b = noise_at(i, j + 1) * (32 - fx) + noise_at(i + 1, j + 1) * fx;
-	return ((a * (32 - fy) + b * fy) >> 10);
+	i = x0 >> 5;
+	b = noise_at(i0 + i, j) * (32 - fy) + noise_at(i0 + i, j + 1) * fy;
+	for (; i << 5 < x1; i++) {
+		a = b;
+		b = noise_at(i0 + i + 1, j) * (32 - fy) +
+		    noise_at(i0 + i + 1, j + 1) * fy;
+		step = b - a;
+		v = a << 5;
+		for (x = i << 5; x < (i + 1) << 5; x++) {
+			c[x] = v >> 10;
+			v += step;
+		}
+	}
 }
+
+#define BAND		150	/* half the width of the Milky Way */
 
 /* A pale band across the high sky, with a dark lane in it. */
 static void
 milky_way(unsigned char *s, int y0, int y1)
 {
-	int x, y, d, v, a;
+	static unsigned char bend[MAXW + 32], thick[MAXW + 32], dust[MAXW + 32];
+	static unsigned char glow[BAND + 1];
+	const unsigned char *m;
+	unsigned char *p;
+	int x, y, d, v, a, x0, x1, sky;
 
-	for (y = y0; y < y1 && y < 860; y++)
-		for (x = 0; x < W; x++) {
-			d = y - band_y(x) + (cloud(x + 512, y) - 128) / 4;
+	if (glow[0] == 0)
+		for (a = 0; a <= BAND; a++)
+			glow[a] = (BAND - a) * (BAND - a) / BAND;
+	for (y = y0; y < y1 && y < 860; y++) {
+		/* The bend is at most 32: outside x0..x1 there is no band. */
+		for (x0 = 0; x0 < W && y - band_y(x0) >= BAND + 32; x0 += 8)
+			;
+		for (x1 = W; x1 > x0 && y - band_y(x1 - 8) <= -BAND - 40; x1 -= 8)
+			;
+		if (x0 >= x1)
+			continue;
+		cloud_row(bend, 16, y, x0, x1);
+		cloud_row(thick, 0, y, x0, x1);
+		cloud_row(dust, 0, y + 320, x0, x1);
+		sky = sky_v(y);
+		m = bayer[y & 7];
+		p = s + (y - y0) * W;
+		for (x = x0; x < x1; x++) {
+			d = y - band_y(x) + (bend[x] - 128) / 4;
 			a = d < 0 ? -d : d;
-			if (a >= 150)
+			if (a >= BAND)
 				continue;
-			v = (150 - a) * (150 - a) / 150;	/* 0..150 */
-			v = v * (64 + cloud(x, y)) >> 8;
+			v = glow[a] * (64 + thick[x]) >> 8;
 			a = d < 14 ? 14 - d : d - 14;
 			if (a < 30)				/* dust */
-				v -= v * (30 - a) * cloud(x, y + 320) >> 13;
-			s[(y - y0) * W + x] = dither(sky_v(y) + v, x, y);
+				v -= v * (30 - a) * dust[x] >> 13;
+			/* dither(); the sum is between 0 and 768 */
+			p[x] = (sky + v + m[x & 7] * 4 + 2) >> 8;
 		}
+	}
 }
 
 /* Rows y0.. of the picture, as levels. */
@@ -727,32 +782,32 @@ sky_strip(unsigned char *s, int y0)
 	if (tall)
 		milky_way(s, y0, y1);
 
-	/* The moon and its halo: the only pixels computed one by one. */
+	/* The halo, which adds to the sky, and the moon over it. */
 	for (y = y0; y < y1; y++) {
+		const unsigned char *m = bayer[y & 7];
+		long q;
+
 		dy = y - L->moon_y;
 		if (dy < -L->halo_r || dy > L->halo_r)
 			continue;
 		p = s + (y - y0) * W;
 		v = sky_v(y);
-		for (x = L->moon_x - L->halo_r, dx = -L->halo_r;
-		    dx <= L->halo_r && x < W; x++, dx++) {
-			long q = (long)dx * dx + (long)dy * dy;
-			int m;
-
-			if (q > (long)L->halo_r * L->halo_r)
+		dx = isqrt((long)L->halo_r * L->halo_r - (long)dy * dy);
+		lim = L->moon_x + dx < W ? dx : W - 1 - L->moon_x;
+		q = (long)dx * dx + (long)dy * dy;
+		for (dx = -dx, x = L->moon_x + dx; dx <= lim; x++, dx++) {
+			i = halo[q >> 7];
+			q += 2 * dx + 1;
+			if (i == 0)
 				continue;
-			if (dy >= -L->moon_r && dy <= L->moon_r &&
-			    q <= (long)L->moon_r * L->moon_r &&
-			    (m = moon_v(dx, dy)) >= 0)
-				p[x] = dither(m, x, y);
-			else if (!tall)
-				p[x] = dither(v + halo[q >> 7], x, y);
-			else if (halo[q >> 7] > 0) {	/* over the band */
-				m = (p[x] << 8) - v;
-				p[x] = dither(v + halo[q >> 7] +
-				    (m > 0 && halo[q >> 7] < 60 ? 60 : 0), x, y);
-			}
+			/* Over the band of the Milky Way it is brighter. */
+			if (tall && i < 60 && (p[x] << 8) > v)
+				i += 60;
+			i += v;
+			p[x] = i >= 768 ? 3 : (i + m[x & 7] * 4 + 2) >> 8;
 		}
+		if (dy >= -L->moon_r && dy <= L->moon_r)
+			moon_row(p, y, dy);
 	}
 
 	for (i = 0; i < nstar; i++) {
@@ -775,27 +830,39 @@ sky_strip(unsigned char *s, int y0)
 	}
 
 	/* Far mountains: snow and rock, lit from the right, mist below. */
+	if (y0 < L->far_end && y1 > L->far_top && !lit_set) {
+		for (x = 0; x < W; x++) {
+			lit_x[x] = lit(x);
+			/* tongues of snow run down the gullies */
+			top = far_y[x] + ((L->snow_end - far_y[x]) * 2 + 2) / 3;
+			if (snow_y[x] > top)
+				snow_y[x] = top;
+		}
+		lit_set = 1;
+	}
 	for (y = y0 > L->far_top ? y0 : L->far_top; y < y1 && y < L->far_end;
 	    y++) {
 		v = y > L->mist ? (y - L->mist) * 2 : 0;
 		p = s + (y - y0) * W;
+		/* The shadow of a crest slants away to the right.
+		 * In portrait it begins at the summit. */
+		dx = -((y - L->crest) / 2) - crag[y] +
+		    (tall ? crag[L->crest] : 0);
 		for (x = 0; x < W; x++) {
 			top = far_y[x];
 			if (y < top || y >= mid_y[x])
 				continue;
-			/* The shadow of a crest slants away to the right.
-			 * In portrait it begins at the summit. */
-			i = x - (y - L->crest) / 2 - crag[y] +
-			    (tall ? crag[L->crest] : 0);
+			i = x + dx;
 			if (i < 0)
 				i = 0;
-			/* tongues of snow run down the gullies */
-			if (y < snow_y[x] && (y - top) * 3 < (L->snow_end - top) * 2)
-				end = lit(i) ? 610 : 465;
+			else if (i >= W)
+				i = W - 1;
+			if (y < snow_y[x])
+				end = lit_x[i] ? 610 : 465;
 			else
 				end = 225 + v;
 			if (y - top < 2)
-				end = lit(x) ? 680 : 420;
+				end = lit_x[x] ? 680 : 420;
 			p[x] = dither(end, x, y);
 		}
 	}
@@ -838,7 +905,7 @@ sky_strip(unsigned char *s, int y0)
 	smoke(s, y0);
 }
 
-/* The picture as an image, generated strip by strip. */
+/* The picture as an image, generated strip by strip, each shown at once. */
 static void
 sky_make(void)
 {
@@ -857,6 +924,8 @@ sky_make(void)
 		sky_strip(s, y0);
 		for (y = y0; y < y0 + STRIP && y < H; y++)
 			put_row(sky_im, 0, y, s + (y - y0) * W, W);
+		XPutImage(dpy, win, gc, sky_im, 0, y0, 0, y0, W, y - y0);
+		XFlush(dpy);
 		check();
 	}
 	free(s);
