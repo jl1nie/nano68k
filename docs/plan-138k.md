@@ -1,0 +1,124 @@
+# Work plan for the Tang Console 138K
+
+[日本語](ja/plan-138k.md)
+
+2027-01-02. **Status: plan.** It orders the open work of M3 to M5 in the [roadmap](roadmap.md), whose gates stay in force. Nothing has run on a 138K, and no such board is known to be here.
+Every result below is from simulation or the tools' estimates after place and route.
+
+## Where it starts
+
+| | State |
+|---|---|
+| CPU | AP68040, not in this repository; our [acceptance tests](m0/ap68040-acceptance.md) pass on RTL, the routed netlist is not checked |
+| System | L2, bus, devices, SD, boot ROM, display in both orientations, BitBLT, keyboard and mouse queue: each tested, and [routed together](video/portrait.md) |
+| Clock | 32.2 MHz against 25 MHz needed, if the tool is asked for 33.75 MHz. Asked for 25 MHz it stopped at 24.74 MHz. The slow paths examined are inside the CPU |
+| Size | 47% of the logic, **293 of 340 block RAMs** |
+| Software | NetBSD 1.6.2 with login, swap and X in landscape; text console in portrait |
+| Missing | DDR3 controller, HDMI output, clocks, pins, USB core, keyboard and mouse drivers, everything on the board; the ku backend and the IDE |
+
+## Decisions
+
+1. **Run at 25 MHz, constrain at 33.75 MHz.** 33.75 MHz as an operating clock is work after M3, never a condition for it.
+2. **Block RAMs before new circuits.** 47 are left, and the USB core and the DDR3 controller still have to fit.
+3. **Gowin's DDR3 IP first, behind our own line port.** The installed Education 1.9.11.03 contains it and lists GW5AST-138C. Whether it generates, routes and calibrates is the first thing to find out.
+   If it fails, or its licence does not go with a GPL CPU, we write or choose another controller; nothing above the line port changes.
+4. **One new thing at a time on the board**, each with its own small bitstream. On the Nano the SD card and the HDMI output failed in ways no simulation had shown.
+5. The CPU is not changed for speed without a reviewed decision and the full acceptance run.
+
+## Part A: without a board
+
+| | Work | Needs | Done when |
+|---|---|---|---|
+| A1 | **Block RAMs.** See [below](#a1-block-rams) | – | at most 255 after placement, same checks pass, CPU clock no lower |
+| A2 | **Repeatable timing.** At least three placement settings of the whole system | A1 | each reaches 27.8 MHz (10% slack at 25 MHz), no violations; script and reports recorded |
+| A3 | **DDR3.** Specification `docs/memory/ddr3.md`; generate the IP; bridge from the 256-bit line port to it with the clock crossing | – | bench with random traffic, refresh and latency against a model, broken variants caught; routed with the system, no violations |
+| A4 | **Board top** `boards/console138k`: PLLs for CPU, pixel, serialiser, USB and DDR3; reset; HDMI output; pins from the schematic or two agreeing sources | A3 for DDR3 | a complete bitstream with constrained pins and crossings meets A2's limits |
+| A5 | **Keyboard and mouse software:** `/dev/input0`, console typing, Xnano, [as specified](system/input138.md) | – | acceptance point 4 there, with reports driven by the bench |
+| A6 | **USB core:** [four points](system/input138.md#usb-side) before it is adopted | A1, permission to run its tests | a keyboard and a mouse model at the wires reach NetBSD; two copies routed |
+| A7 | **Software left from the Nano:** X in portrait and the quick text on the N138 system; card image for the 138K | – | check-xserver.sh in both orientations; the image starts in the whole-system bench |
+| A8 | **Netlist check of the CPU** | A2 | a chosen part of the acceptance tests passes on the routed netlist |
+| A9 | **Test bitstreams** for part B: clocks and serial port, test picture, memory test | A3, A4 | each routed, and simulated as far as possible |
+
+### A1: block RAMs
+
+Placement uses more block RAMs than synthesis reports, and each wide buffer that was added cost exactly twice its number:
+
+| Routed system | Synthesis | Placed | Added by this step: synthesis, placed |
+|---|---:|---:|---|
+| No display | 202 | 215 | – |
+| + display | 211 | 233 | 9, 18 |
+| + BitBLT | 219 | 249 | 8, 16 |
+| + portrait, keyboard and mouse | 241 | 293 | 22, 44 |
+
+The L2 cache routed alone did not grow (69 and 69); its data memories are 8 bits wide. The likely cause is the word width: a block used with 32 bits seems to take two places. This is an inference from the counts.
+Whether 16 bits take one place is not known. A small test settles both first.
+
+- The line buffers of `scan_fetch` and `blit` are at most 16 words deep: move them to distributed RAM. Expected: about 32 fewer.
+- The strip buffers of `portrait` are 2560 words of 128 bits: use blocks of 1024 x 16. Expected: 24 instead of 40.
+- Together that would give about 245. If the cause is another, this estimate falls.
+
+## Part B: on the board
+
+Each step starts only when the one before has passed. Results go into `docs/system/console138k.md`.
+
+| | Step | Passes when |
+|---|---|---|
+| B1 | Inspect and identify: chip, DDR3 parts, schematic, JTAG, serial bridge. Save the factory flash content before any write | part numbers agree with the constraints, or those are corrected |
+| B2 | Clocks, reset, serial port | measured clock rates are right; 1 MB each way without an error |
+| B3 | HDMI test picture, landscape and portrait | upright and steady for an hour on the user's monitor |
+| B4 | DDR3 alone: calibration, all 128 MiB, address and byte lanes, refresh, with the display reading | 8 hours without an error, 20 cold starts; latency and bandwidth recorded |
+| B5 | CPU with boot ROM and L2 on DDR3; our CPU tests from the card or ROM | all pass at 25 MHz |
+| B6 | SD card: several real cards, 1 and 4 lines, errors, removal | reads and writes compared; recovery works |
+| B7 | NetBSD: single user, `regress`, `swap`, file check, reboot, then a normal start with login; 16, 32, 64 and 128 MiB | all pass; times compared with the simulation |
+| B8 | X in both orientations, `xgray`, `xspeed`, `xtext` | the user finds the picture right; times recorded |
+| B9 | USB keyboard and mouse at both sockets, pulled out and put back | acceptance point 5 of [input138](system/input138.md) |
+| B10 | Circuit in flash, start without a PC, mixed load for 24 hours | no crash, no wrong data, no black picture |
+
+**B1 to B7 and the soak of B10 close M3.** B8 and B9 are the hardware part of M4.
+
+## Part C: ku and the TurboKu IDE
+
+Independent of the board until C4; the Nano can run the early tests.
+
+| | Work | Done when |
+|---|---|---|
+| C1 | Specification of the m68k ABI, ELF output and runtime for NetBSD 1.6.2 | calls to and from C agree with GCC in both directions |
+| C2 | ku backend, cross-compiling on the host | common conformance tests pass on the simulated 138K and on the Nano |
+| C3 | The compiler runs on NetBSD/m68k and compiles itself | second and third generation are identical |
+| C4 | First IDE: file list, editor, F9 build, F4 run, jump to the line of an error, in four grays | a small project is written, corrected and run on the board without a host |
+| C5 | Terminal, highlighting, debugging, the measured goals of M5 | gate of M5 |
+
+## Part D: later, optional
+
+- **33.75 MHz.** First placement settings after A1. Then one more register around the data cache's addresses, where the slow paths of the 25 MHz run were; that touches restart after faults and needs decision 5.
+- Larger first-level caches: the [model](system/m138k.md#memory-latency-and-caches) predicts more from them than from anything else, but they need block RAMs and change the CPU. Decide after B4 has measured the memory.
+- High-speed SD, Linux on the AE350 (S1).
+
+## Order
+
+```
+A1 -> A2 -> A8
+A1 -> A6 ------------------------> B9
+A3 -> A4 -> A9 -> B1..B7 -> B8 -> B9 -> B10
+A5, A7 ----------------> B7, B8
+C1 -> C2 -> C3 ----------------> C4 -> C5
+```
+
+Start with **A1 and A3**: they decide whether everything fits. A5 and C1 can run beside them. Without a board the plan goes on to A9 and C3.
+
+## Risks
+
+| Risk | Seen first in | Answer |
+|---|---|---|
+| Too few block RAMs for DDR3 and USB | A1, A3 | buffers as above; then a smaller L2, 64 KiB, which frees about 32 |
+| DDR3 IP does not generate, route or calibrate, or its licence does not fit | A3, B4 | another controller behind the same line port |
+| 25 MHz lost when DDR3, pins and USB are in | A2, A4 | placement settings; then fewer features in one build; CPU changes last |
+| Pins known only from other projects | B1 | no output is driven before the pin is confirmed |
+| The CPU is young, with one main author | A8, B5 | our own tests on netlist and board; the version stays pinned |
+| DDR3 latency above the simulated 16 clocks | B4 | the L2 was chosen for this; measure, then part D |
+
+## Open decisions for the user
+
+1. Is a Console with the 138K module here or ordered? Parts A and C do not wait for it.
+2. May the tests of the USB core be run, which needs a Docker image with a RISC-V compiler?
+3. The project licence. AP68040 is under GPL-2.0 or later, the USB core under Apache-2.0, the DDR3 IP under Gowin's terms. This must be settled before bitstreams are published.
