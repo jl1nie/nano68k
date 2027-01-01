@@ -40,7 +40,7 @@ for a command still running before it clears the picture.
 
 ## Text with two bits per pixel
 
-**Status: specified 2027-01-02.** The generic code (fb/fbglyph.c) has quick routines for glyphs with 8, 16 and 32 bits per pixel only; with two bits every glyph goes through the code for pictures of any size.
+**Status 2027-01-02: runs on the Nano; 7.4 ms a line against a limit of 6, see below.** The generic code (fb/fbglyph.c) has quick routines for glyphs with 8, 16 and 32 bits per pixel only; with two bits every glyph goes through the code for pictures of any size.
 Measured on the Nano at 20.25 MHz with `xspeed`, BitBLT on, microseconds per request: 76 characters 8x13 as image string 36,094, from another x 45,874, without background 31,693; a copy of 640x465 pixels 2,750.
 So a scrolled line is almost only glyphs.
 
@@ -58,6 +58,18 @@ Accepted when
    and colour table are noticed;
 2. a client on the board draws the same text into a window and into a one-bit pixmap, reads both back and finds the same pixels;
 3. 76 characters 8x13 as image string take at most 6 ms at 20.25 MHz from any x, without background at most 12 ms, and one character is not slower than before.
+
+Results, 2027-01-02. `scripts/check-xtext.sh` runs the old and the new code on an emulated 68030: 30,000 strings, 18,172 of them the quick way, leave identical memory, and four wrong variants are noticed. On the
+board `xtext` passes: 8x13, 6x13, 8x13bold and cursor, all offsets, all pairs of grays, window edges, a pixmap and a partly covered window. No proportional text font is on the card, so none was tried.
+
+| Nano, 20.25 MHz, BitBLT on, microseconds | Before | After | Limit |
+|---|---:|---:|---:|
+| 76 characters 8x13, image string | 36,094 | 7,418 | 6,000 |
+| The same from x+3 | 45,874 | 7,675 | 6,000 |
+| 76 characters 8x13 without background | 31,693 | 7,883 | 12,000 |
+| One character, image string | 1,360 | 1,392 | 1,360 |
+
+**Point 3 is not met** for image strings, and one character is 2% slower. About 1.3 ms of each figure is a request by itself. A line scrolled in [xgray](xdemo.md) went from 38 to 9.5 ms.
 
 ## Building
 

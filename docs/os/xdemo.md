@@ -60,6 +60,15 @@ The card image does not hold it yet.
 - On the host two runs gave identical pictures for all scenes, in four grays. On the board the pictures were only looked at.
 - The picture went black at times during the 20.25 MHz runs, a fault of the HDMI output that is [corrected](../system/nano.md#board-results). The times come from the CPU's clock.
 
-**BitBLT on the Nano.** It would help scroll, drag and panels, not sky or lines. At 1280x720 nothing here forces it. The machine is to be used with the
-monitor turned to 720x1280, either way round; scrolling a whole such page by a line would take about 0.2 s at this speed, an estimate. So: first rotation
-in the scanout, then BitBLT with the memory time that is left. Neither is designed.
+**2027-01-02, the same board at 20.25 MHz, in portrait** (720x1280, the same operations), milliseconds:
+
+| Scene | CPU only | [BitBLT](../video/blit20.md) | BitBLT and [quick text](xserver.md#text-with-two-bits-per-pixel) |
+|---|---:|---:|---:|
+| sky | 6370 | 6384 to 6484 | 6304, 6418 |
+| panels | 9339 | 5757 to 5888 | 5215, 5098 |
+| scroll | 4264 | 2451 to 2460 | **610, 611** |
+| ball | 6468 | 6438 to 6538 | 6246, 6239 |
+| drag | 4331 | 1038 to 1039 | 1024, 1025 |
+| lines | 13258 to 13340 | 13487 to 13568 | 13502 |
+
+Scrolling a line of 640x480 with its text takes 9.5 ms instead of 67 ms. In portrait the client prepares the sky for 57 s before the first round. `xspeed`, built by the same script, times single requests.
