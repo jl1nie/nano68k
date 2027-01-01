@@ -1,5 +1,5 @@
 #!/bin/bash
-# demo.sh WORK_DIR SETS_DIR OUT_DIR: build the demo client xgray (docs/os/xdemo.md).
+# demo.sh WORK_DIR SETS_DIR OUT_DIR: build the demo client xgray (docs/os/xdemo.md) and xspeed, which times single requests.
 # WORK_DIR and SETS_DIR as for build.sh; no X sources are needed.
 set -euo pipefail
 if [ "${1-}" != --in-container ]; then
@@ -15,9 +15,11 @@ tar xzf /sets/base.tgz -C $r ./usr/lib
 tar xzf /sets/xbase.tgz -C $r ./usr/X11R6/lib
 [ -e $r/usr/include/machine ] || ln -s atari $r/usr/include/machine	# the sets are those of atari
 tools=/usr/nb/tools/bin/m68k--netbsdelf
-$tools-gcc -O2 -fno-strength-reduce -Wall -Wno-unused -nostdinc -isystem $r/usr/include -I$r/usr/X11R6/include -c /here/xgray.c -o xgray.o
-$tools-gcc -nostdlib -Wl,-dynamic-linker,/usr/libexec/ld.elf_so -Wl,-rpath,/usr/X11R6/lib -o /out/xgray \
-  $r/usr/lib/crt0.o $r/usr/lib/crtbegin.o xgray.o -L$r/usr/lib -L$r/usr/X11R6/lib -lX11 -lgcc -lc -lgcc $r/usr/lib/crtend.o
-$tools-strip /out/xgray
-$tools-objdump -p /out/xgray | grep -E 'NEEDED|RPATH'
-ls -l /out/xgray
+for p in xgray xspeed; do
+  $tools-gcc -O2 -fno-strength-reduce -Wall -Wno-unused -nostdinc -isystem $r/usr/include -I$r/usr/X11R6/include -c /here/$p.c -o $p.o
+  $tools-gcc -nostdlib -Wl,-dynamic-linker,/usr/libexec/ld.elf_so -Wl,-rpath,/usr/X11R6/lib -o /out/$p \
+    $r/usr/lib/crt0.o $r/usr/lib/crtbegin.o $p.o -L$r/usr/lib -L$r/usr/X11R6/lib -lX11 -lgcc -lc -lgcc $r/usr/lib/crtend.o
+  $tools-strip /out/$p
+  $tools-objdump -p /out/$p | grep -E 'NEEDED|RPATH'
+  ls -l /out/$p
+done

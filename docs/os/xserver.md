@@ -38,6 +38,27 @@ all planes, raster operations copy, XOR, AND, OR and those that reduce to them. 
 start which of the two draws. Without the page, or with `XNANO_CPU` in the environment, the CPU draws everything; the same binary runs on both boards. The last close of /dev/fb0 waits
 for a command still running before it clears the picture.
 
+## Text with two bits per pixel
+
+**Status: specified 2027-01-02.** The generic code (fb/fbglyph.c) has quick routines for glyphs with 8, 16 and 32 bits per pixel only; with two bits every glyph goes through the code for pictures of any size.
+Measured on the Nano at 20.25 MHz with `xspeed`, BitBLT on, microseconds per request: 76 characters 8x13 as image string 36,094, from another x 45,874, without background 31,693; a copy of 640x465 pixels 2,750.
+So a scrolled line is almost only glyphs.
+
+- PolyText, PolyGlyphBlt, ImageText and ImageGlyphBlt get a routine of our own for drawables with two bits per pixel, windows and pixmaps, if the fill is solid, the function copy, all planes are on, and the
+  glyphs are at most 32 pixels wide. Everything else goes the old way, and so does everything with one bit per pixel.
+- A glyph or string that is partly clipped may go the old way; a window partly covered by another must still be right.
+- An image string in a font with equal cells (`TERMINALFONT`) is put together line by line and written in whole words of 32 bits, without reading the framebuffer except at the two ends. Other strings may be
+  drawn glyph by glyph.
+- Each pixel is as from the old code: characters with bearings outside their cell, width 0, missing characters, negative x, strings over the edge of the screen.
+- The CPU waits for BitBLT before it touches the framebuffer, as today.
+
+Accepted when
+
+1. a test on the host runs the routine and the old fb code on the same random fonts, strings, positions, colours and clips, and the memory is identical after each of at least 10,000 strings; a wrong shift, mask
+   and colour table are noticed;
+2. a client on the board draws the same text into a window and into a one-bit pixmap, reads both back and finds the same pixels;
+3. 76 characters 8x13 as image string take at most 6 ms at 20.25 MHz from any x, without background at most 12 ms, and one character is not slower than before.
+
 ## Building
 
 The server is built from `xsrc.tgz` of NetBSD 1.6.2 (MD5 e52572e7f911ca5952d025a2689760a9) with the
