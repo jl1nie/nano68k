@@ -14,8 +14,10 @@
 #include <string.h>
 #include <unistd.h>
 
-#define W		1280
-#define H		720
+/* Landscape, or portrait on a screen that is higher than wide (docs/os/portrait.md). */
+#define MAXW		1280
+#define MAXH		1280
+static int W = 1280, H = 720, tall;
 
 /* Work per scene; -quick does a quarter of each. */
 #define SKY_PASSES	4	/* whole pictures sent */
@@ -25,8 +27,10 @@
 #define DRAG_STEPS	192
 #define LINE_FRAMES	320
 
-#define STRIP		32	/* rows generated and sent at once */
-#define NSTRIP		((H + STRIP - 1) / STRIP)
+#define STRIP		32	/* rows generated at once */
+/* A whole picture is sent in NSTRIP pieces, as large in both directions. */
+#define NSTRIP		23
+#define STRIPY(i)	((i) < NSTRIP ? (int)((long)(i) * H * 2 / 45) : H)
 #define HOLD_MS		2000	/* a look at each result */
 #define TABLE_MS	20000
 
@@ -304,17 +308,89 @@ put_row(XImage *im, int x0, int y, const unsigned char *lv, int n)
 
 /* ---- the night landscape ---- */
 
-#define MOON_X		990
-#define MOON_Y		158
-#define MOON_R		64
-#define HALO_R		210
-#define NSTAR		420
-#define FAR_TOP		300		/* nothing of the land is above */
+#define MAXSTAR		800
+#define MAXHALO		300
 
-static short far_y[W], snow_y[W], mid_y[W], near_y[W], drift_y[W];
-static short crag[H];		/* how ragged the shadow of a peak is */
-static struct { short x, y; unsigned char c, big; } star[NSTAR];
-static short halo[(HALO_R * HALO_R >> 7) + 1];
+/* Where things are in the night; one for each shape of the screen. */
+struct land {
+	short moon_x, moon_y, moon_r, halo_r;
+	short nstar, star_h, star_thin, star_big;
+	/* Far range: nothing above top, ridge lines, the lowest row. */
+	short far_top, crest, snow_end, far_end, mist;
+	short mid_top, mid_mist, mid_trees;
+	short near_top, cabin_x, cabin_base;
+	const short *far, *snow, *mid;	/* x, y pairs */
+	short nfar, nsnow, nmid;
+	short near[7], drift[7];	/* the arguments of wave() */
+	const short (*tree)[3];		/* x, foot, height */
+	short ntree;
+};
+#define N(a)		(sizeof(a) / sizeof((a)[0]))
+
+static const short fk[] = {		/* x, y of the far peaks and passes */
+	0, 452, 130, 392, 250, 470, 420, 352, 545, 455, 650, 425,
+	760, 500, 900, 440, 1040, 375, 1150, 450, 1279, 405
+};
+static const short sk[] = {		/* the foot of the snow */
+	0, 425, 160, 452, 300, 418, 470, 455, 640, 430, 800, 470,
+	950, 420, 1100, 450, 1279, 428 };
+static const short mk[] = {
+	0, 520, 180, 545, 330, 505, 520, 570, 700, 540, 860, 578,
+	1010, 535, 1160, 560, 1279, 515
+};
+static const short trees[][3] = {
+	{ 38, 700, 150 }, { 96, 668, 96 }, { 142, 690, 62 },
+	{ 258, 644, 64 }, { 378, 648, 78 }, { 406, 640, 48 },
+	{ 862, 636, 40 }, { 890, 642, 58 }, { 1118, 662, 82 },
+	{ 1176, 700, 132 }, { 1240, 684, 176 }
+};
+
+/* Portrait: one high summit, and more room above and in front. */
+static const short fk_t[] = {
+	0, 925, 95, 822, 165, 885, 318, 668, 430, 838, 505, 790,
+	585, 905, 648, 815, 719, 862
+};
+static const short sk_t[] = {
+	0, 892, 110, 918, 220, 872, 330, 905, 430, 875, 540, 925,
+	630, 888, 719, 912
+};
+static const short mk_t[] = {
+	0, 948, 100, 985, 205, 962, 340, 1042, 455, 995, 560, 1040,
+	645, 978, 719, 958
+};
+static const short trees_t[][3] = {
+	{ 392, 1106, 50 }, { 420, 1114, 74 }, { 452, 1108, 44 },
+	{ 128, 1132, 92 }, { 166, 1122, 60 }, { 560, 1116, 38 },
+	{ 582, 1122, 56 }, { 112, 1192, 100 }, { 622, 1190, 96 },
+	{ 30, 1250, 178 }, { 690, 1256, 190 }
+};
+
+static const struct land wide = {
+	990, 158, 64, 210,
+	420, 430, 120, 300,
+	300, 352, 478, 600, 440,
+	450, 545, 260,
+	590, 318, 652,
+	fk, sk, mk, N(fk) / 2, N(sk) / 2, N(mk) / 2,
+	{ 622, 16, 11, 300, 7, 29, 100 }, { 672, 13, 14, 760, 5, 41, 0 },
+	trees, N(trees)
+}, high = {
+	528, 218, 84, 290,
+	560, 860, 330, 640,
+	640, 668, 945, 1070, 895,
+	920, 1012, 170,
+	1060, 262, 1128,
+	fk_t, sk_t, mk_t, N(fk_t) / 2, N(sk_t) / 2, N(mk_t) / 2,
+	{ 1098, 18, 19, 380, 8, 47, 100 }, { 1182, 20, 23, 700, 7, 61, 0 },
+	trees_t, N(trees_t)
+};
+static const struct land *L = &wide;
+
+static short far_y[MAXW], snow_y[MAXW], mid_y[MAXW], near_y[MAXW], drift_y[MAXW];
+static short crag[MAXH];	/* how ragged the shadow of a peak is */
+static struct { short x, y; unsigned char c, big; } star[MAXSTAR];
+static int nstar;
+static short halo[(MAXHALO * MAXHALO >> 7) + 1];
 static XImage *sky_im;
 static Pixmap sky_pm;
 
@@ -353,47 +429,47 @@ wave(short *a, int base, int a1, int f1, int p1, int a2, int f2, int p2)
 		    (a2 * isin(x * f2 / 16 + p2) >> 14);
 }
 
-static const short fk[] = {		/* x, y of the far peaks and passes */
-	0, 452, 130, 392, 250, 470, 420, 352, 545, 455, 650, 425,
-	760, 500, 900, 440, 1040, 375, 1150, 450, 1279, 405
-};
-
 /* Is the far range at x on a slope that faces the moon? */
 static int
 lit(int x)
 {
+	const short *k = L->far;
 	int i;
 
-	for (i = 0; i < (int)(sizeof(fk) / 4) - 2 && x >= fk[2 * i + 2]; i++)
+	for (i = 0; i < L->nfar - 2 && x >= k[2 * i + 2]; i++)
 		;
-	return (fk[2 * i + 3] > fk[2 * i + 1]);
+	return (k[2 * i + 3] > k[2 * i + 1]);
+}
+
+/* The middle of the Milky Way, seen only in the high sky of portrait. */
+static int
+band_y(int x)
+{
+
+	return (90 + x * 7 / 8);
 }
 
 static void
 land_init(void)
 {
-	static const short sk[] = {	/* the foot of the snow */
-		0, 425, 160, 452, 300, 418, 470, 455, 640, 430, 800, 470,
-		950, 420, 1100, 450, 1279, 428 };
-	static const short mk[] = {
-		0, 520, 180, 545, 330, 505, 520, 570, 700, 540, 860, 578,
-		1010, 535, 1160, 560, 1279, 515
-	};
+	const short *w;
 	int i, x, y, d;
 
 	seed = 1987;
-	skyline(far_y, fk, sizeof(fk) / 4, 22);
-	skyline(mid_y, mk, sizeof(mk) / 4, 12);
-	wave(near_y, 622, 16, 11, 300, 7, 29, 100);
-	wave(drift_y, 672, 13, 14, 760, 5, 41, 0);
+	skyline(far_y, L->far, L->nfar, 22);
+	skyline(mid_y, L->mid, L->nmid, 12);
+	w = L->near;
+	wave(near_y, w[0], w[1], w[2], w[3], w[4], w[5], w[6]);
+	w = L->drift;
+	wave(drift_y, w[0], w[1], w[2], w[3], w[4], w[5], w[6]);
 
 	/* Snow lies on the high ground of the far range. */
-	skyline(snow_y, sk, sizeof(sk) / 4, 24);
+	skyline(snow_y, L->snow, L->nsnow, 24);
 	crag[0] = 0;
 	crag[H - 1] = 12;
 	ridge(crag, 0, H - 1, 60);
 	/* Forest on the middle range. */
-	for (i = 0; i < 260; i++) {
+	for (i = 0; i < L->mid_trees; i++) {
 		int cx = rnd(W), h, base, t, hw, k;
 
 		if (((cx + 90) / 170 & 1) == 0 && rnd(4) != 0)
@@ -409,25 +485,38 @@ land_init(void)
 		}
 	}
 
-	for (i = 0; i < NSTAR; i++) {
+	nstar = L->nstar;
+	for (i = 0; i < nstar; i++) {
+		int moon = L->moon_r * 140 / 64, big = L->moon_r * 190 / 64;
+
 		x = rnd(W);
-		y = rnd(430);
-		if (rnd(430) < y - 120)
+		y = rnd(L->star_h);
+		if (rnd(L->star_h) < y - L->star_thin)
 			y >>= 1;		/* fewer towards the horizon */
-		d = (x - MOON_X) * (x - MOON_X) + (y - MOON_Y) * (y - MOON_Y);
+		d = (x - L->moon_x) * (x - L->moon_x) +
+		    (y - L->moon_y) * (y - L->moon_y);
 		star[i].x = x;
 		star[i].y = y;
-		star[i].c = d < 140 * 140 ? 0 : rnd(3) == 0 ? 3 : 2;
-		star[i].big = i % 23 == 0 && d > 190 * 190 && y > 6 && y < 300;
+		star[i].c = d < moon * moon ? 0 : rnd(3) == 0 ? 3 : 2;
+		star[i].big = i % 23 == 0 && d > big * big && y > 6 &&
+		    y < L->star_big;
 		if (star[i].big)
 			star[i].c = 3;
 	}
+	/* The faint stars of the Milky Way, thickest in its middle. */
+	for (; tall && nstar < MAXSTAR; nstar++) {
+		x = rnd(W);
+		star[nstar].x = x;
+		star[nstar].y = band_y(x) + rnd(70) + rnd(70) - 70;
+		star[nstar].c = rnd(5) == 0 ? 3 : 2;
+		star[nstar].big = 0;
+	}
 
 	/* The halo by distance squared, so that no pixel needs a root. */
-	for (i = 0; i <= HALO_R * HALO_R >> 7; i++) {
+	for (i = 0; i <= L->halo_r * L->halo_r >> 7; i++) {
 		d = isqrt((long)i << 7);
-		d = (HALO_R - (d < MOON_R ? MOON_R : d)) * 256 /
-		    (HALO_R - MOON_R);
+		d = (L->halo_r - (d < L->moon_r ? L->moon_r : d)) * 256 /
+		    (L->halo_r - L->moon_r);
 		halo[i] = d > 0 ? (int)((long)d * d * d >> 16) * 330 >> 8 : 0;
 	}
 }
@@ -435,7 +524,11 @@ land_init(void)
 static int
 sky_v(int y)
 {
-	long v = (long)y * y / 500 * 560 / 500;
+	long v;
+
+	if (tall)			/* the same sky, drawn out */
+		y = y * 33 / 64;
+	v = (long)y * y / 500 * 560 / 500;
 
 	return (v > 540 ? 540 : (int)v);
 }
@@ -449,20 +542,21 @@ moon_v(int dx, int dy)
 		{ -6, 24, 17 }, { 28, 22, 7 }, { 22, -34, 8 }, { 40, -6, 5 },
 		{ -44, -12, 5 }, { -8, -46, 5 }, { 18, 44, 6 }, { 6, 8, 4 }
 	};
-	long z2 = (long)MOON_R * MOON_R - (long)dx * dx - (long)dy * dy;
+	const int R = L->moon_r;
+	long z2 = (long)R * R - (long)dx * dx - (long)dy * dy;
 	int i, l, v, z, cx, cy, r, q;
 
 	if (z2 < 0)
 		return (-1);
 	z = isqrt(z2);
-	l = (-150 * dx - 105 * dy + 177 * z) / MOON_R;	/* light, 256 = 1 */
+	l = (-150 * dx - 105 * dy + 177 * z) / R;	/* light, 256 = 1 */
 	if (l < 0)
 		l = 0;
 	v = 250 + l * 11 / 4;
 	for (i = 0; i < (int)(sizeof(crater) / 3); i++) {
-		cx = dx - crater[i][0];
-		cy = dy - crater[i][1];
-		r = crater[i][2];
+		cx = dx - crater[i][0] * R / 64;
+		cy = dy - crater[i][1] * R / 64;
+		r = crater[i][2] * R / 64;
 		q = cx * cx + cy * cy;
 		if (q <= r * r)		/* floor: shaded near the lit side */
 			v -= 95 + (cx + cy < -r / 2 ? 55 : 0) -
@@ -483,7 +577,7 @@ flat_row(unsigned char *p, int v, int y)
 
 	for (x = 0; x < 8; x++)
 		m[x] = dither(v, x, y);
-	for (x = 0; x < W; x += 8)
+	for (x = 0; x < W; x += 8)	/* W is a multiple of 8 */
 		memcpy(p + x, m, 8);
 }
 
@@ -526,7 +620,7 @@ pine(unsigned char *s, int y0, int cx, int base, int h)
 static void
 cabin(unsigned char *s, int y0)
 {
-	int y, x = 318, base = 652;
+	int y, x = L->cabin_x, base = L->cabin_base;
 
 	for (y = base - 30; y < base; y++)
 		span(s, y0, y, x - 30, x + 30, 40);
@@ -561,8 +655,8 @@ smoke(unsigned char *s, int y0)
 	int i, y, x, cx, cy, r;
 
 	for (i = 0; i < 6; i++) {
-		cx = 340 + i * i * 2 + i * 3;
-		cy = 590 - i * 13;
+		cx = L->cabin_x + 22 + i * i * 2 + i * 3;
+		cy = L->cabin_base - 62 - i * 13;
 		r = 3 + i;
 		for (y = cy - r / 2; y <= cy + r / 2; y++) {
 			if (y < y0 || y >= y0 + STRIP)
@@ -573,6 +667,48 @@ smoke(unsigned char *s, int y0)
 					s[(y - y0) * W + x] = 2;
 		}
 	}
+}
+
+/* A number 0..255 that depends only on the place. */
+static int
+noise_at(int x, int y)
+{
+	unsigned long h = (x * 374761393UL + y * 668265263UL) & 0xffffffffUL;
+
+	h = ((h ^ (h >> 13)) * 1274126177UL) & 0xffffffffUL;
+	return ((int)(h >> 16) & 255);
+}
+
+/* The same, smooth over cells of 32 pixels. */
+static int
+cloud(int x, int y)
+{
+	int i = x >> 5, j = y >> 5, fx = x & 31, fy = y & 31, a, b;
+
+	a = noise_at(i, j) * (32 - fx) + noise_at(i + 1, j) * fx;
+	b = noise_at(i, j + 1) * (32 - fx) + noise_at(i + 1, j + 1) * fx;
+	return ((a * (32 - fy) + b * fy) >> 10);
+}
+
+/* A pale band across the high sky, with a dark lane in it. */
+static void
+milky_way(unsigned char *s, int y0, int y1)
+{
+	int x, y, d, v, a;
+
+	for (y = y0; y < y1 && y < 860; y++)
+		for (x = 0; x < W; x++) {
+			d = y - band_y(x) + (cloud(x + 512, y) - 128) / 4;
+			a = d < 0 ? -d : d;
+			if (a >= 150)
+				continue;
+			v = (150 - a) * (150 - a) / 150;	/* 0..150 */
+			v = v * (64 + cloud(x, y)) >> 8;
+			a = d < 14 ? 14 - d : d - 14;
+			if (a < 30)				/* dust */
+				v -= v * (30 - a) * cloud(x, y + 320) >> 13;
+			s[(y - y0) * W + x] = dither(sky_v(y) + v, x, y);
+		}
 }
 
 /* Rows y0.. of the picture, as levels. */
@@ -588,31 +724,38 @@ sky_strip(unsigned char *s, int y0)
 
 	for (y = y0; y < y1; y++)
 		flat_row(s + (y - y0) * W, sky_v(y), y);
+	if (tall)
+		milky_way(s, y0, y1);
 
 	/* The moon and its halo: the only pixels computed one by one. */
 	for (y = y0; y < y1; y++) {
-		dy = y - MOON_Y;
-		if (dy < -HALO_R || dy > HALO_R)
+		dy = y - L->moon_y;
+		if (dy < -L->halo_r || dy > L->halo_r)
 			continue;
 		p = s + (y - y0) * W;
 		v = sky_v(y);
-		for (x = MOON_X - HALO_R, dx = -HALO_R; dx <= HALO_R;
-		    x++, dx++) {
+		for (x = L->moon_x - L->halo_r, dx = -L->halo_r;
+		    dx <= L->halo_r && x < W; x++, dx++) {
 			long q = (long)dx * dx + (long)dy * dy;
 			int m;
 
-			if (q > (long)HALO_R * HALO_R)
+			if (q > (long)L->halo_r * L->halo_r)
 				continue;
-			if (dy >= -MOON_R && dy <= MOON_R &&
-			    q <= (long)MOON_R * MOON_R &&
+			if (dy >= -L->moon_r && dy <= L->moon_r &&
+			    q <= (long)L->moon_r * L->moon_r &&
 			    (m = moon_v(dx, dy)) >= 0)
 				p[x] = dither(m, x, y);
-			else
+			else if (!tall)
 				p[x] = dither(v + halo[q >> 7], x, y);
+			else if (halo[q >> 7] > 0) {	/* over the band */
+				m = (p[x] << 8) - v;
+				p[x] = dither(v + halo[q >> 7] +
+				    (m > 0 && halo[q >> 7] < 60 ? 60 : 0), x, y);
+			}
 		}
 	}
 
-	for (i = 0; i < NSTAR; i++) {
+	for (i = 0; i < nstar; i++) {
 		x = star[i].x;
 		y = star[i].y;
 		if (star[i].c == 0 || y < y0 - 3 || y >= y1 + 3)
@@ -632,19 +775,22 @@ sky_strip(unsigned char *s, int y0)
 	}
 
 	/* Far mountains: snow and rock, lit from the right, mist below. */
-	for (y = y0 > FAR_TOP ? y0 : FAR_TOP; y < y1 && y < 600; y++) {
-		v = y > 440 ? (y - 440) * 2 : 0;	/* mist */
+	for (y = y0 > L->far_top ? y0 : L->far_top; y < y1 && y < L->far_end;
+	    y++) {
+		v = y > L->mist ? (y - L->mist) * 2 : 0;
 		p = s + (y - y0) * W;
 		for (x = 0; x < W; x++) {
 			top = far_y[x];
 			if (y < top || y >= mid_y[x])
 				continue;
-			/* The shadow of a crest slants away to the right. */
-			i = x - (y - 352) / 2 - crag[y];
+			/* The shadow of a crest slants away to the right.
+			 * In portrait it begins at the summit. */
+			i = x - (y - L->crest) / 2 - crag[y] +
+			    (tall ? crag[L->crest] : 0);
 			if (i < 0)
 				i = 0;
 			/* tongues of snow run down the gullies */
-			if (y < snow_y[x] && (y - top) * 3 < (478 - top) * 2)
+			if (y < snow_y[x] && (y - top) * 3 < (L->snow_end - top) * 2)
 				end = lit(i) ? 610 : 465;
 			else
 				end = 225 + v;
@@ -655,8 +801,8 @@ sky_strip(unsigned char *s, int y0)
 	}
 
 	/* Middle range: dark forest. */
-	for (y = y0 > 450 ? y0 : 450; y < y1; y++) {
-		v = 70 + (y > 545 ? (y - 545) * 2 : 0);
+	for (y = y0 > L->mid_top ? y0 : L->mid_top; y < y1; y++) {
+		v = 70 + (y > L->mid_mist ? (y - L->mid_mist) * 2 : 0);
 		if (v > 190)
 			v = 190;		/* mist over the snow */
 		for (i = 0; i < 8; i++)
@@ -668,7 +814,7 @@ sky_strip(unsigned char *s, int y0)
 	}
 
 	/* The snowfield in front, with a second drift. */
-	for (y = y0 > 590 ? y0 : 590; y < y1; y++) {
+	for (y = y0 > L->near_top ? y0 : L->near_top; y < y1; y++) {
 		p = s + (y - y0) * W;
 		for (x = 0; x < W; x++) {
 			top = near_y[x];
@@ -686,17 +832,8 @@ sky_strip(unsigned char *s, int y0)
 		}
 	}
 
-	{
-		static const short tree[][3] = {	/* x, foot, height */
-			{ 38, 700, 150 }, { 96, 668, 96 }, { 142, 690, 62 },
-			{ 258, 644, 64 }, { 378, 648, 78 }, { 406, 640, 48 },
-			{ 862, 636, 40 }, { 890, 642, 58 }, { 1118, 662, 82 },
-			{ 1176, 700, 132 }, { 1240, 684, 176 }
-		};
-
-		for (i = 0; i < (int)(sizeof(tree) / sizeof(tree[0])); i++)
-			pine(s, y0, tree[i][0], tree[i][1], tree[i][2]);
-	}
+	for (i = 0; i < L->ntree; i++)
+		pine(s, y0, L->tree[i][0], L->tree[i][1], L->tree[i][2]);
 	cabin(s, y0);
 	smoke(s, y0);
 }
@@ -728,11 +865,11 @@ sky_make(void)
 static void
 sky_send(Drawable d)
 {
-	int y;
+	int i, y;
 
-	for (y = 0; y < H; y += STRIP) {
-		XPutImage(dpy, d, gc, sky_im, 0, y, 0, y, W,
-		    y + STRIP < H ? STRIP : H - y);
+	for (i = 0; i < NSTRIP; i++) {
+		y = STRIPY(i);
+		XPutImage(dpy, d, gc, sky_im, 0, y, 0, y, W, STRIPY(i + 1) - y);
 		XFlush(dpy);
 	}
 }
@@ -756,7 +893,7 @@ twinkle(int pass)
 {
 	int i, k, x, y;
 
-	for (i = 0, k = 0; i < NSTAR; i++) {
+	for (i = 0, k = 0; i < nstar; i++) {
 		if (!star[i].big)
 			continue;
 		x = star[i].x;
@@ -1065,6 +1202,12 @@ dock(void)
 static void
 desktop(int round, int last)
 {
+	/* Portrait has the same windows in other places. */
+	static const short at[9][2] = {
+		{ 160, 24 }, { 40, 262 }, { 354, 330 }, { 40, 470 },
+		{ 134, 600 }, { 246, 846 }, { 46, 868 }, { 218, 943 },
+		{ 48, 210 }
+	};
 	static const struct {
 		short x, y, w, h;
 		const char *title;
@@ -1091,9 +1234,11 @@ desktop(int round, int last)
 		dy = last ? 0 : ((round * 31 + i * 17) % 41) - 18;
 		if (last && i == 8) {
 			/* the last one stays small and on top */
-			window(36, 520, 270, 172, "Terminal", 0, 1);
+			window(tall ? 24 : 36, tall ? 1092 : 520, 270, 172,
+			    "Terminal", 0, 1);
 		} else
-			window(table[k].x + dx, table[k].y + dy, table[k].w,
+			window((tall ? at[k][0] : table[k].x) + dx,
+			    (tall ? at[k][1] : table[k].y) + dy, table[k].w,
 			    table[k].h, table[k].title, table[k].kind,
 			    i == (last ? 7 : 8));
 		XFlush(dpy);
@@ -1116,8 +1261,8 @@ panels_scene(struct result *r)
 
 /* ---- scroll ---- */
 
-#define SX		320		/* the text panel */
-#define SY		112
+#define SX		(tall ? 48 : 320)	/* the text panel */
+#define SY		(tall ? 400 : 112)
 #define SW		640
 #define SH		480
 #define LH		15
@@ -1166,9 +1311,12 @@ static const char *story[] = {
 static void
 story_line(int n, int row)
 {
+	const char *line = story[n % STORY];
 	char buf[COLS + 8];
 
-	sprintf(buf, "%4d  %-70.70s", (n + 1) % 1000, story[n % STORY]);
+	if (tall && strstr(line, "1280 x 720") != NULL)
+		line = "    picture  720 x 1280 at 60 Hz, two bits a pixel";
+	sprintf(buf, "%4d  %-70.70s", (n + 1) % 1000, line);
 	XDrawImageString(dpy, win, txt, SX + 16, SY + row * LH + 11, buf,
 	    COLS);
 	pixels += (unsigned long)COLS * font->max_bounds.width *
@@ -1216,7 +1364,7 @@ scroll_scene(struct result *r)
 #define PHASES		8
 #define BUFW		176
 #define BUFH		176
-#define FLOOR		674		/* where the ball meets the snow */
+#define FLOOR		(tall ? 1206 : 674)	/* where the ball meets the snow */
 #define BOUNCE		48		/* frames from floor to floor */
 #define JUMP		430
 #define STEPX		7
@@ -1333,16 +1481,68 @@ struct ball {
 	struct box shadow;
 };
 
+/* A triangle wave: where something bouncing between 0 and len is after d. */
+static int
+bounce(int d, int len)
+{
+
+	d %= 2 * len;
+	return (d < len ? d : 2 * len - d);
+}
+
+/*
+ * Portrait is narrow.  To keep the pixel counts, things move there by the
+ * same steps as in landscape and turn where the screen ends.
+ */
+static void
+walk(int *at, int *dir, int step, int max)
+{
+
+	if (*at + *dir * step > max || *at + *dir * step < 0)
+		*dir = -*dir;
+	*at += *dir * step;
+}
+
+/* Where the ball is in landscape, before its margin. */
+static int
+ball_x(int f)
+{
+
+	return (bounce(90 + f * STEPX, MAXW - BD - 48));
+}
+
+static struct { short x, fwd; } path[BALL_FRAMES];	/* portrait */
+
+static void
+ball_path(void)
+{
+	int f, x = 12, dir = 1;	/* chosen: same pixels, ends in the open */
+
+	for (f = 0; f < BALL_FRAMES; f++) {
+		if (f > 0)
+			walk(&x, &dir, abs(ball_x(f) - ball_x(f - 1)),
+			    W - BD - 48);
+		path[f].x = x;
+		path[f].fwd = dir > 0;
+	}
+}
+
 static void
 ball_at(int f, struct ball *b)
 {
-	int t = f % BOUNCE, span_x = W - BD - 48, x, h, w;
+	int t = f % BOUNCE, x, h, w, fwd;
 
-	x = (90 + f * STEPX) % (2 * span_x);
-	b->x = 24 + (x < span_x ? x : 2 * span_x - x);
+	if (tall) {
+		x = path[f].x;
+		fwd = path[f].fwd;
+	} else {
+		x = ball_x(f);
+		fwd = (90 + f * STEPX) % (2 * (MAXW - BD - 48)) < MAXW - BD - 48;
+	}
+	b->x = 24 + x;
 	h = 4 * JUMP * t * (BOUNCE - t) / (BOUNCE * BOUNCE);
 	b->y = FLOOR - BD - h;
-	b->phase = (x < span_x ? PHASES - 1 - f % PHASES : f % PHASES);
+	b->phase = (fwd ? PHASES - 1 - f % PHASES : f % PHASES);
 	w = 112 - h * 56 / JUMP;
 	b->shadow.w = w;
 	b->shadow.h = w / 5;
@@ -1392,6 +1592,8 @@ ball_scene(struct result *r)
 
 	restore_sky();
 	ball_init();
+	if (tall)
+		ball_path();
 	begin("ball");
 	ball_at(0, &old);
 	for (f = 0; f < n; f++) {
@@ -1421,14 +1623,9 @@ ball_scene(struct result *r)
 #define DSTEPX		7
 #define DSTEPY		4
 
-/* A triangle wave: where something bouncing between 0 and len is after d. */
-static int
-bounce(int d, int len)
-{
-
-	d %= 2 * len;
-	return (d < len ? d : 2 * len - d);
-}
+/* Where the window is in landscape after i steps. */
+#define DRAG_X(i)	bounce(60 + (i) * DSTEPX, MAXW - DW - 5)
+#define DRAG_Y(i)	bounce(250 + (i) * DSTEPY, 720 - DH - 5)
 
 static void
 uncover(int x, int y, int w, int h)
@@ -1446,10 +1643,11 @@ drag_scene(struct result *r)
 	int i, n = amount(DRAG_STEPS), x, y, nx, ny, d;
 	/* The window carries its shadow of five pixels along. */
 	const int w = DW + 5, h = DH + 5;
+	int xdir = 1, ydir = 1;
 
 	restore_sky();
-	x = bounce(60, W - w);
-	y = bounce(250, H - h);
+	x = tall ? 100 : DRAG_X(0);
+	y = tall ? 600 : DRAG_Y(0);
 	/* Draw the window on a plain ground, so that its corners move well. */
 	{
 		int gx, gy;
@@ -1463,8 +1661,15 @@ drag_scene(struct result *r)
 	}
 	begin("drag");
 	for (i = 1; i <= n; i++) {
-		nx = bounce(60 + i * DSTEPX, W - w);
-		ny = bounce(250 + i * DSTEPY, H - h);
+		if (tall) {
+			nx = x;
+			ny = y;
+			walk(&nx, &xdir, abs(DRAG_X(i) - DRAG_X(i - 1)), W - w);
+			walk(&ny, &ydir, abs(DRAG_Y(i) - DRAG_Y(i - 1)), H - h);
+		} else {
+			nx = DRAG_X(i);
+			ny = DRAG_Y(i);
+		}
 		XCopyArea(dpy, win, win, gc, x, y, w, h, nx, ny);
 		pixels += (unsigned long)w * h;
 		d = nx - x;
@@ -1517,6 +1722,12 @@ ribbon(int k, int t, XPoint *p)
 		    isin(t * e[k][i].fx / 3 + e[k][i].px) >> 14);
 		p[i].y = e[k][i].cy + (e[k][i].ay *
 		    isin(t * e[k][i].fy / 3 + e[k][i].py) >> 14);
+		if (tall) {	/* turned over: lines of the same lengths */
+			short v = p[i].x;
+
+			p[i].x = p[i].y;
+			p[i].y = v;
+		}
 	}
 }
 
@@ -1600,7 +1811,8 @@ kpx(const struct result *r)
 static void
 table(const struct result *res)
 {
-	const int x = 240, y = 150, w = 800, h = 378;
+	const int x = tall ? 30 : 240, y = tall ? 356 : 150;
+	const int w = tall ? 660 : 800, h = tall ? 536 : 378;
 	char s[32], line[120];
 	int i, ly, n = 0;
 
@@ -1608,26 +1820,45 @@ table(const struct result *res)
 	window(x, y, w, h, "xgray -- gray demo and drawing benchmark", -1, 1);
 	fill(win, 3, x + 14, y + 36, w - 28, h - 58);
 	bevel(win, x + 14, y + 36, w - 28, h - 58, 0, 3);
-	sprintf(line, "%-8s%-30s%11s%10s%12s%10s", "scene", "drawn with",
-	    "operations", "time ms", "ms/op", "kpixel/s");
-	text(win, bold, 0, x + 80, y + 70, line);
-	fill(win, 0, x + 40, y + 80, w - 80, 2);
+	if (tall) {		/* two lines a scene */
+		sprintf(line, "%-8s%-30s", "scene", "drawn with");
+		text(win, bold, 0, x + 60, y + 64, line);
+		sprintf(line, "%14s%14s%14s%14s", "operations", "time ms",
+		    "ms/op", "kpixel/s");
+		text(win, bold, 0, x + 124, y + 82, line);
+	} else {
+		sprintf(line, "%-8s%-30s%11s%10s%12s%10s", "scene",
+		    "drawn with", "operations", "time ms", "ms/op", "kpixel/s");
+		text(win, bold, 0, x + 80, y + 70, line);
+	}
+	fill(win, 0, x + 40, y + (tall ? 92 : 80), w - 80, 2);
 	for (i = 0; i < NSCENE; i++) {
 		if (!res[i].done)
 			continue;
-		ly = y + 108 + n++ * 32;
-		if (n & 1)
-			fill(win, 2, x + 30, ly - 20, w - 60, 30);
+		ly = y + (tall ? 122 + n * 60 : 108 + n * 32);
+		if (++n & 1)
+			fill(win, 2, x + 30, ly - 20, w - 60, tall ? 56 : 30);
 		XSetFont(dpy, txt, font->fid);
 		XSetForeground(dpy, txt, pix[0]);
 		fmt_op(s, &res[i]);
-		sprintf(line, "%-8s%-30s%11lu%10lu%12s%10lu", res[i].name,
-		    scene[i].what, res[i].ops, res[i].ms, s, kpx(&res[i]));
-		XDrawString(dpy, win, txt, x + 80, ly, line, strlen(line));
+		if (tall) {
+			text(win, bold, 0, x + 60, ly, res[i].name);
+			text(win, font, 0, x + 124, ly, scene[i].what);
+			sprintf(line, "%14lu%14lu%14s%14lu", res[i].ops,
+			    res[i].ms, s, kpx(&res[i]));
+			text(win, font, 0, x + 124, ly + 22, line);
+		} else {
+			sprintf(line, "%-8s%-30s%11lu%10lu%12s%10lu",
+			    res[i].name, scene[i].what, res[i].ops, res[i].ms,
+			    s, kpx(&res[i]));
+			XDrawString(dpy, win, txt, x + 80, ly, line,
+			    strlen(line));
+		}
 	}
 	fill(win, 0, x + 40, y + h - 62, w - 80, 1);
 	ctext(win, font, 1, x + w / 2, y + h - 36,
-	    "nano68k: 68030-class CPU, no FPU, 1280 x 720 in four grays");
+	    tall ? "nano68k: 68030-class CPU, no FPU, 720 x 1280 in four grays"
+	    : "nano68k: 68030-class CPU, no FPU, 1280 x 720 in four grays");
 }
 
 /* ---- setting up ---- */
@@ -1704,6 +1935,18 @@ open_window(void)
 		pix[i] = c.pixel;
 	}
 	XGetWindowAttributes(dpy, RootWindow(dpy, s), &root);
+	if (root.height > root.width) {
+		if (root.width < 720 || root.height < 1280) {
+			fprintf(stderr, "xgray: a portrait screen needs "
+			    "720x1280, this one is %dx%d\n", root.width,
+			    root.height);
+			exit(1);
+		}
+		W = 720;
+		H = 1280;
+		tall = 1;
+		L = &high;
+	}
 	blank = XCreateBitmapFromData(dpy, root.root, none, 8, 8);
 	c.red = c.green = c.blue = 0;
 	a.cursor = XCreatePixmapCursor(dpy, blank, blank, &c, &c, 0, 0);

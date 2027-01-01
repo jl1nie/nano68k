@@ -23,7 +23,7 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
  
  device mainbus {}
  attach mainbus at root
-@@ -29,36 +27,31 @@
+@@ -29,36 +27,34 @@
  
  device clock
  attach clock at mainbus
@@ -65,6 +65,9 @@ diff -ruN -x clock.c -x fb.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x n
 +
 +# Tang Console 138K instead of the Nano
 +defflag opt_nano138.h NANO138
++
++# Direction of the display at the start, docs/os/portrait.md
++defparam opt_fbturn.h FB_TURN
  
 -device spc: scsi
 -attach spc at mainbus

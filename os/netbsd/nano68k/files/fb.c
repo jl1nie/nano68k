@@ -1,7 +1,10 @@
 /*
  * Display of the nano68k system: text on the framebuffer, a copy of what the serial console sends.
  * Behavior: docs/os/nano68k-port.md. A program can take the screen over: docs/os/xserver.md
+ * Portrait, for a monitor turned by 90 degrees: docs/os/portrait.md
  */
+#include "opt_fbturn.h"
+
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/device.h>
@@ -21,9 +24,6 @@
 #include <machine/nanoreg.h>
 #include <machine/fbio.h>
 
-#define WIDTH	1280
-#define HEIGHT	720
-#define STRIDE	(WIDTH / 8)
 #define MEMORY	((u_char *)FB_MEMORY)
 
 static int	fb_match(struct device *, struct cfdata *, void *);
@@ -43,6 +43,13 @@ static long fb_attr;
 static u_char *fb_shown;
 static int fb_taken;			/* a program has the screen */
 
+/* The picture as it is now. The direction belongs to the display and stays after close. */
+static int fb_turn;			/* 0 landscape, 1 and 2 portrait */
+static int fb_depth = 1;		/* bits per pixel */
+static int fb_textturn;			/* direction the text display is laid out for */
+static int fb_width = 1280, fb_height = 720;
+static int fb_rowbytes = 160;		/* from line to line with one bit */
+
 cdev_decl(fb);
 
 static void
@@ -60,10 +67,34 @@ fb_show(void)
 #endif
 }
 
+static int
+fb_canturn(void)
+{
+
+#ifdef NANO138
+	return ((REG4(VIDEO_BASE, VIDEO_STATUS) & VIDEO_CANTURN) != 0);
+#else
+	return ((REG2(VIDEO_BASE, VIDEO_STATUS) & VIDEO_CANTURN) != 0);
+#endif
+}
+
+/* Lines in portrait are wider than the picture: 96 bytes with one bit, 90 are shown. */
+static void
+fb_geometry(int turn)
+{
+
+	fb_turn = turn;
+	fb_width = turn ? 720 : 1280;
+	fb_height = turn ? 1280 : 720;
+	fb_rowbytes = turn ? 96 : 160;
+}
+
+/* The direction goes with every write; it may only change in a write that leaves the display off. */
 static void
 fb_control(int bits)
 {
 
+	bits |= VIDEO_TURN(fb_turn);
 #ifdef NANO138
 	REG4(VIDEO_BASE, VIDEO_PALETTE) = 0xffaa5500;
 	REG4(VIDEO_BASE, VIDEO_CTRL) = bits;
@@ -73,23 +104,29 @@ fb_control(int bits)
 }
 
 /*
- * Called once, before the first kernel message.
+ * Lay the text out for the present direction, on an empty screen, and start the emulator.
  */
-void
-fb_init(void)
+static int
+fb_text(void)
 {
 	struct rasops_info *ri = &fb_ri;
 
 	ri->ri_depth = 1;
 	ri->ri_bits = MEMORY;
-	ri->ri_width = WIDTH;
-	ri->ri_height = HEIGHT;
-	ri->ri_stride = STRIDE;
+	ri->ri_width = fb_rowbytes * 8;
+	ri->ri_height = fb_height;
+	ri->ri_stride = fb_rowbytes;
 	ri->ri_flg = RI_CLEAR;
-	if (rasops_init(ri, HEIGHT / 8, WIDTH / 8) != 0)
-		return;
+	if (rasops_init(ri, fb_height / 8, fb_rowbytes) != 0)
+		return (-1);
+	/*
+	 * rasops draws only widths of whole longs, so it was given the whole line. The emulator
+	 * gets the columns that can be seen: 90 in portrait.
+	 */
+	ri->ri_cols = fb_width / 8;
 	fb_slowcopy = ri->ri_ops.copyrows;
 	ri->ri_ops.copyrows = fb_copyrows;
+	fb_screen.name = fb_turn ? "90x80" : "160x45";
 	fb_screen.ncols = ri->ri_cols;
 	fb_screen.nrows = ri->ri_rows;
 	fb_screen.textops = &ri->ri_ops;
@@ -99,8 +136,29 @@ fb_init(void)
 	(*ri->ri_ops.alloc_attr)(ri, 0, 0, 0, &fb_attr);
 	fb_emul = wsemul_pick("vt100");
 	fb_cookie = (*fb_emul->cnattach)(&fb_screen, ri, 0, 0, fb_attr);
+	fb_textturn = fb_turn;
+	return (0);
+}
+
+/*
+ * Called once, before the first kernel message.
+ */
+void
+fb_init(void)
+{
+
+#ifdef FB_TURN
+	if ((FB_TURN) >= 1 && (FB_TURN) <= 2 && fb_canturn()) {
+		fb_control(0);		/* the direction changes only while off */
+		fb_geometry(FB_TURN);
+	}
+#endif
+	if (fb_text() != 0)
+		return;
+	if (fb_turn != 0)
+		fb_control(0);
 	fb_show();
-	fb_control(VIDEO_ON);		/* 1280x720, 1 bit */
+	fb_control(VIDEO_ON);		/* 1 bit */
 }
 
 /*
@@ -130,7 +188,7 @@ fb_copyrows(void *cookie, int src, int dst, int n)
 		(*fb_slowcopy)(cookie, src, dst, n);
 		return;
 	}
-	if (next + HEIGHT * STRIDE > MEMORY + FB_SIZE) {
+	if (next + ri->ri_height * ri->ri_stride > MEMORY + FB_SIZE) {
 		bcopy(next, MEMORY, n * ri->ri_yscale);
 		next = MEMORY;
 	}
@@ -149,7 +207,7 @@ static void
 fb_attach(struct device *parent, struct device *self, void *aux)
 {
 
-	printf(": %dx%d, %d columns, %d rows, copy of the console\n", WIDTH, HEIGHT,
+	printf(": %dx%d, %d columns, %d rows, copy of the console\n", fb_width, fb_height,
 	    fb_ri.ri_cols, fb_ri.ri_rows);
 	/* Memory can be allocated now: line drawing characters and tabs. */
 	if (fb_emul != NULL)
@@ -158,10 +216,10 @@ fb_attach(struct device *parent, struct device *self, void *aux)
 }
 
 /*
- * Empty picture with 1 or 2 bits per pixel from the start of the memory.
+ * Empty picture with 1 or 2 bits per pixel from the start of the memory, in the direction given.
  */
 static void
-fb_mode(int depth)
+fb_mode(int depth, int turn)
 {
 
 #ifdef NANO138
@@ -169,8 +227,13 @@ fb_mode(int depth)
 	while (REG4(VIDEO_BASE, VIDEO_STATUS) & VIDEO_BLITBUSY)
 		;
 #endif
-	fb_control(0);			/* the depth changes only while off */
+	fb_control(0);			/* depth and direction change only while off */
 	memset(MEMORY, 0, FB_SIZE);
+	if (turn != fb_turn) {
+		fb_geometry(turn);
+		fb_control(0);
+	}
+	fb_depth = depth;
 	fb_ri.ri_bits = MEMORY;
 	fb_shown = NULL;
 	fb_show();
@@ -186,7 +249,7 @@ fbopen(dev_t dev, int flag, int mode, struct proc *p)
 	if (fb_taken)
 		return (EBUSY);
 	fb_taken = 1;
-	fb_mode(2);
+	fb_mode(2, fb_turn);
 	return (0);
 }
 
@@ -194,7 +257,16 @@ int
 fbclose(dev_t dev, int flag, int mode, struct proc *p)
 {
 
-	fb_mode(1);
+	u_int row, col;
+
+	fb_mode(1, fb_turn);
+	if (fb_turn != fb_textturn) {
+		/* Another size: the emulator's tables are per column and row. */
+		(*fb_emul->detach)(fb_cookie, &row, &col);
+		(void)fb_text();
+		fb_cookie = (*fb_emul->attach)(1, &fb_screen, &fb_ri, 0, 0,
+		    NULL, fb_attr);
+	}
 	fb_taken = 0;
 	(*fb_emul->reset)(fb_cookie, WSEMUL_RESET);
 	fb_output("\033[H\033[J", 6);
@@ -204,15 +276,35 @@ fbclose(dev_t dev, int flag, int mode, struct proc *p)
 int
 fbioctl(dev_t dev, u_long cmd, caddr_t data, int flag, struct proc *p)
 {
-	int depth;
+	struct fbio_geom *g;
+	int depth, turn;
 
-	if (cmd != FBIOSDEPTH)
-		return (ENOTTY);
-	depth = *(int *)data;
-	if (depth != 1 && depth != 2)
-		return (EINVAL);
-	fb_mode(depth);
-	return (0);
+	switch (cmd) {
+	case FBIOSDEPTH:
+		depth = *(int *)data;
+		if (depth != 1 && depth != 2)
+			return (EINVAL);
+		fb_mode(depth, fb_turn);
+		return (0);
+	case FBIOSTURN:
+		turn = *(int *)data;
+		if (turn < 0 || turn > 2)
+			return (EINVAL);
+		if (turn != 0 && !fb_canturn())
+			return (ENODEV);
+		fb_mode(fb_depth, turn);
+		return (0);
+	case FBIOGGEOM:
+		g = (struct fbio_geom *)data;
+		g->width = fb_width;
+		g->height = fb_height;
+		g->stride = fb_rowbytes * fb_depth;
+		g->depth = fb_depth;
+		g->turn = fb_turn;
+		g->can_turn = fb_canturn();
+		return (0);
+	}
+	return (ENOTTY);
 }
 
 paddr_t

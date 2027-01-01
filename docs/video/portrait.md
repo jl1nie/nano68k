@@ -108,5 +108,5 @@ mode 0 on and a master that never pauses, reads / writes in MB/s; both direction
 **Board, 2027-01-02, Tang Nano 20K.** A boot ROM made by scripts/portrait-rom.sh from sim/portrait_rom.c shows an upright test picture in both directions, with two bits and with one, 12 s each.
 At 16.2 MHz direction, frame, circle and patterns are right, seen by eye on one monitor; at 20.25 MHz the pictures appear too. A second version also moves a box and writes, reads and compares
 memory all the time: at 20.25 MHz no underrun and no memory error in the first rounds. The landscape demo [xgray](../os/xdemo.md) under X, looped for about eight minutes on the
-20.25 MHz build with this circuit, never went black. **Point 6 is open** until the demo has run in portrait at both clocks without the picture going black, as it
-once did [under load](../system/nano.md#board-results); that needs X in portrait.
+20.25 MHz build with this circuit, never went black. The same demo in portrait was seen
+right at 16.2 MHz (direction 1) and 20.25 MHz (direction 2, about two minutes) and never went black: **point 6 is met**, see [portrait.md](../os/portrait.md#results).

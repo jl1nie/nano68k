@@ -73,6 +73,8 @@
 #define  VIDEO_STATUS	0x10
 #define   VIDEO_BLIT	0x0004		/*   BitBLT is built in */
 #define   VIDEO_BLITBUSY 0x0008
+#define   VIDEO_CANTURN	0x0020		/*   the circuit knows portrait */
+#define   VIDEO_TURN(t)	((t) << 2)	/*  in VIDEO_CTRL: 0 landscape, 1, 2 */
 
 #define FB_PHYS		0xff800000	/* the top of RAM again, never cached */
 #define FB_MEMORY	FB_PHYS		/* seen through TT1 */
@@ -123,7 +125,10 @@
 #define  VIDEO_CTRL	0x00
 #define   VIDEO_ON	0x0001
 #define   VIDEO_2BIT	0x0004
+#define   VIDEO_TURN(t)	((t) << 3)	/*   0 landscape, 1, 2 */
 #define  VIDEO_START	0x02		/*  address / 128 */
+#define  VIDEO_STATUS	0x04
+#define   VIDEO_CANTURN	0x0002		/*   the circuit knows portrait */
 
 #define FB_WINDOW	0x44000000	/* the RAM again, seen through TT0 */
 #define FB_SIZE		0x40000		/* taken from the top of RAM */

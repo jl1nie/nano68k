@@ -1,6 +1,6 @@
 # Console and X in portrait
 
-Software for the [portrait circuit](../video/portrait.md), the same on the Nano and the 138K. **Status: specified 2027-01-02.**
+Software for the [portrait circuit](../video/portrait.md), the same on the Nano and the 138K. **Status 2027-01-02: runs on the Nano in both directions; see [Results](#results).**
 
 ## Kernel
 
@@ -27,3 +27,32 @@ Software for the [portrait circuit](../video/portrait.md), the same on the Nano 
 2. check-xserver.sh as today, and in portrait: test picture in both depths, every pixel; xterm; text display after the end of the server. The bench writes the picture upright, by undoing the direction of the circuit's own output.
 3. xgray under Xvfb with 720x1280 and two bits: two runs give the same pictures, only four grays. In landscape every picture is the same as before this change.
 4. Board, both clocks: fbturn in both directions, then twm, xterm and xgray for some minutes. The picture never goes black.
+
+## Results
+
+2027-01-02. The user decided that the whole system is checked on the board and not in the long simulations.
+
+**Board**, Nano 20K, portrait circuit as routed in [portrait.md](../video/portrait.md):
+
+- xgray in portrait under X was seen right at 16.2 MHz in direction 1 and at 20.25 MHz in direction 2, about two minutes, without the picture going black. Direction 1 at 20.25 MHz ran for several rounds; the log
+  shows no error. `fbturn 1`, `-turn 1` and `-turn 2` work.
+- At 20.25 MHz, with the test programs of the simulation: regress passes all 21 points; swap passes (3,051 pages written, 3,794 read); /bin/sh copied through the card has the same checksum; awk's result is
+  right; 200 lines scroll in portrait in 2.7 s (the picture was not compared); fsck finds nothing; reboot works.
+- Not tried: twm and xterm in portrait, X in direction 2 at 16.2 MHz.
+
+xgray in portrait, the CPU draws everything, ms per scene:
+
+| | sky | panels | scroll | ball | drag | lines |
+|---|---:|---:|---:|---:|---:|---:|
+| 16.2 MHz, direction 1 | 8,223 | 11,659 | 5,330 | 8,169 | 5,326 | 16,790 |
+| 20.25 MHz, direction 2 | 6,371 | 9,293 | 4,193 | 6,431 | 4,287 | not measured |
+
+Before the first round xgray computes the sky for 72 s and 57 s. That is not in the times, and too long.
+
+**Simulation:** the portrait display session passes: directions 2, 0 and 1 with `fbturn`, `fbturn 3` refused, every character of 80 rows, 45 rows back in landscape, 80 rows after 200 scrolled lines; a wrong pixel
+and a wrong character are noticed. A kernel with `FB_TURN=1` boots to a shell.
+
+**Under Xvfb**, 8 and 24 bits: xgray in landscape draws the same pictures as before, two portrait runs are equal and have four grays only. Xvfb has no two-bit depth.
+
+**Not run:** the full check-netbsd.sh with this kernel, so card errors (faults) and unreadable swap (swapfault), which the board cannot produce, were last checked with the kernel before this change; check-xserver.sh,
+whose portrait sessions are written; anything of the 138K beyond compiling. ENODEV has not been tried.

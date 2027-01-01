@@ -2,21 +2,25 @@
 """Compare the picture of the text display with the serial output it copies.
 
 check-screen.py PICTURE.pbm TIMES, or PICTURE.pgm TIMES SHOT for a picture made by "shot SHOT"
-Both come from sim/tb_netbsd.sv (+fb, +times). The font is not needed: each character must
+Both come from sim/tb_netbsd.sv (+fb, +times). The picture's header gives its size, 1280x720 or
+720x1280 in portrait, and so the columns and rows. The font is not needed: each character must
 always look the same, no two characters may look alike, and a space must be empty.
 """
 import re
 import sys
 
-COLS, ROWS = 160, 45
 picture = open(sys.argv[1], "rb").read()
-header = b"P4\n1280 720\n"
-gray = b"P5\n1280 720\n255\n"
-if picture.startswith(gray):
-    dots = picture[len(gray):].translate(bytes([49]) + bytes([48]) * 255)    # P4 has 1 for black
-    picture = header + int(dots, 2).to_bytes(160 * 720, "big")
-if not picture.startswith(header) or len(picture) != len(header) + 160 * 720:
-    sys.exit("not a 1280x720 PBM file")
+size = re.match(rb"P([45])\n(1280 720|720 1280)\n(?:255\n)?", picture)
+if not size:
+    sys.exit("not a PBM or PGM file of 1280x720 or 720x1280")
+width, height = map(int, size[2].split())
+COLS, ROWS, STRIDE = width // 8, height // 16, width // 8
+header = b"P4\n%d %d\n" % (width, height)
+if size[1] == b"5":
+    dots = picture[size.end():].translate(bytes([49]) + bytes([48]) * 255)    # P4 has 1 for black
+    picture = header + int(dots, 2).to_bytes(STRIDE * height, "big")
+if not picture.startswith(header) or len(picture) != len(header) + STRIDE * height:
+    sys.exit("the picture has the wrong length")
 bits = bytes(b ^ 255 for b in picture[len(header):])    # 1 is lit
 
 # The bench puts the time in front of each line. Text before the kernel's is not on the display.
@@ -44,7 +48,14 @@ def newline():
 
 for match in re.finditer(r"\x1b\[([\d;]*)([A-Za-z])|(.)", text, re.S):
     args, final, c = match.groups()
-    if final:
+    if final == "J" and args in ("", "0", "2"):         # erase to the end of the screen, or all
+        if args == "2":
+            screen = [[" "] * COLS for _ in range(ROWS)]
+        else:
+            screen[row][col:] = [" "] * (COLS - col)
+            screen[row + 1:] = [[" "] * COLS for _ in range(ROWS - 1 - row)]
+        wrap = False
+    elif final:
         if final != "H":
             sys.exit(f"escape sequence {final} is not supported here")
         r, k = (args.split(";") + ["1", "1"])[:2]
@@ -70,7 +81,7 @@ for match in re.finditer(r"\x1b\[([\d;]*)([A-Za-z])|(.)", text, re.S):
 glyphs, bad = {" ": bytes(16)}, []
 for r in range(ROWS):
     for k in range(COLS):
-        cell = bytes(bits[(r * 16 + y) * COLS + k] for y in range(16))
+        cell = bytes(bits[(r * 16 + y) * STRIDE + k] for y in range(16))
         if (r, k) == (row, col):                        # the cursor inverts its cell
             cell = bytes(b ^ 255 for b in cell)
         if glyphs.setdefault(screen[r][k], cell) != cell:

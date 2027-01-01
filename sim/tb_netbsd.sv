@@ -1,6 +1,8 @@
 // NetBSD on the simulated system. The card image comes from os/netbsd/nano68k/make-card.py.
 // +card=IMAGE +script=FILE [+out=IMAGE] [+limit=MS]
-// [+fb=FILE: the 1280x720 one-bit picture at the end, PBM] [+times=FILE: the console with the simulated time of each line]
+// [+fb=FILE: the one-bit picture at the end, PBM] [+times=FILE: the console with the simulated time of each line]
+// A picture is 1280x720, taken from memory. In portrait (docs/video/portrait.md) it is 720x1280 and upright, made
+// from the pixels the circuit sends.
 // The script holds lines "expect TEXT", "send TEXT" (a carriage return is
 // added), "mark" and "elapsed MIN MAX" (simulated ms since mark),
 // "reject" and "status" (the next written block fails), "pause MS", "key HH" (one byte, hex) and
@@ -10,8 +12,14 @@ module tb_netbsd;
   parameter int CLK_KHZ = 64800, SECTORS = 16384;
   logic mem_clk=0, cpu_clk=0, pix_clk=0;
   always #(2000000.0/CLK_KHZ) cpu_clk=~cpu_clk;
-  initial repeat(200) #7 mem_clk=~mem_clk;       // only for the resets; see fast_memory.sv
-  initial repeat(200) #6.734 pix_clk=~pix_clk;   // the display stays off
+  // Both run only for the resets, around a change of the display's control register, and while a portrait picture
+  // is taken; see fast_memory.sv. Without them the display stays off.
+  logic video=0; int settle=0;
+  initial begin repeat(200) #7 mem_clk=~mem_clk; forever begin wait(video || settle!=0); #7 mem_clk=~mem_clk; end end
+  initial begin
+    repeat(200) #6.734 pix_clk=~pix_clk;
+    forever begin wait(video || settle!=0); #6.734 pix_clk=~pix_clk; if (settle!=0) settle--; end
+  end
   logic locked=0, uart_rx=1; wire cpu_reset, mem_reset, pix_reset, reset_request, uart_tx;
   nano_reset resets(.*,.cpu_lock(locked),.vid_lock(locked),.request(reset_request));
   wire [7:0] progress, gray; wire underrun, halted, de, hsync, vsync;
@@ -40,9 +48,39 @@ module tb_netbsd;
     for (int i=0;i+what.len()<=seen.len();i++) if (seen.substr(i,i+what.len()-1)==what) return i+what.len();
     return -1;
   endfunction
+  // The circuit has to see the display go off, or it would go on with strips of the old depth and direction.
+  always @(dut.vctl) settle=1000;
+  wire portrait = dut.vctl[4] ^ dut.vctl[3];
+  // The third frame from here as the circuit sends it, turned back: upright[v*720+u]. The memory is copied first, so
+  // the picture is that of one moment; if the program changed the start or the mode meanwhile, take it again.
+  byte unsigned upright [0:720*1280-1];
+  task turned;
+    logic [4:0] mode; logic [15:0] start; int x, y, n; logic was;
+    do begin
+      mode=dut.vctl; start=dut.base;
+      for (int i=0;i<2097152;i++) dut.sdram.mem[i]=dut.bridge.mem[i];
+      video=1; was=1; n=0;
+      while (n<3) begin @(negedge pix_clk); if (vsync && !was) n++; was=vsync; end
+      n=0;
+      while (n<1280*720) begin
+        @(negedge pix_clk);
+        if (de) begin
+          x=n%1280; y=n/1280; n++;
+          if (mode[3]) upright[x*720+719-y]=gray; else upright[(1279-x)*720+y]=gray;
+        end
+      end
+      video=0;
+    end while (dut.vctl!==mode || dut.base!==start);
+    if (underrun) $fatal(1,"display underrun");
+  endtask
   task shot(input string name);
     int g, p, two; logic [31:0] w; two=int'(dut.vctl[2]);
     if (dut.vctl[1:0]!==2'b01) $fatal(1,"display mode %b",dut.vctl);
+    if (portrait) begin
+      turned(); g=$fopen(name,"wb"); $fwrite(g,"P5\n720 1280\n255\n");
+      for (int i=0;i<720*1280;i++) $fwrite(g,"%c",upright[i]);
+      $fclose(g); return;
+    end
     g=$fopen(name,"wb"); $fwrite(g,"P5\n1280 720\n255\n");
     for (int i=0;i<(28800<<two);i++) begin
       w=dut.bridge.mem[21'({dut.base,5'b0}+i)];
@@ -93,9 +131,17 @@ module tb_netbsd;
         f=$fopen(image,"wb"); for (int i=0;i<SECTORS*512;i++) $fwrite(f,"%c",card.mem[i]); $fclose(f);
       end
       if ($value$plusargs("fb=%s",image)) begin
-        if (dut.vctl!==3'b001) $fatal(1,"display mode %b",dut.vctl);
-        f=$fopen(image,"wb"); $fwrite(f,"P4\n1280 720\n");
-        for (int i=0;i<28800;i++) $fwrite(f,"%u",~{<<8{dut.bridge.mem[21'({dut.base,5'b0}+i)]}});
+        if (dut.vctl[2:0]!==3'b001) $fatal(1,"display mode %b",dut.vctl);
+        if (portrait) begin
+          logic [7:0] b; turned(); f=$fopen(image,"wb"); $fwrite(f,"P4\n720 1280\n");
+          for (int i=0;i<90*1280;i++) begin
+            for (int k=0;k<8;k++) b[7-k]=!upright[i*8+k][7];      // 1 is black
+            $fwrite(f,"%c",b);
+          end
+        end else begin
+          f=$fopen(image,"wb"); $fwrite(f,"P4\n1280 720\n");
+          for (int i=0;i<28800;i++) $fwrite(f,"%u",~{<<8{dut.bridge.mem[21'({dut.base,5'b0}+i)]}});
+        end
         $fclose(f);
       end
       $display("\nPASS NetBSD at %0d kHz, %0d blocks written, %0.1f simulated seconds",CLK_KHZ/4,card.writes,$realtime/1e9); $finish;

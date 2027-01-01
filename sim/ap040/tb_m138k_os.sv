@@ -13,7 +13,14 @@ module tb_m138k_os;
   logic m_reset, m_valid, m_write, m_ready = 0, m_rvalid = 0; logic [26:5] m_addr; logic [255:0] m_wdata, m_rdata = 0; logic [31:0] m_be;
   // +display runs the pixel clock (74.25 MHz); without it the picture stands and costs nothing. +shot=FILE@MS: a frame as PGM
   logic pix_clk = 0, pix_reset = 1, de, hsync, vsync; logic [7:0] gray;
+  // Without it the pixel clock runs only after reset, around a change of the display's enable (the circuit has to see
+  // it) and while a portrait picture is taken.
+  logic video = 0; int settle = 0;
   initial if ($test$plusargs("display")) begin fork forever #6.734 pix_clk = !pix_clk; join_none repeat (8) @(posedge pix_clk); pix_reset = 0; end
+    else begin
+      repeat (16) #6.734 pix_clk = !pix_clk; pix_reset = 0;
+      forever begin wait (video || settle != 0); #6.734 pix_clk = !pix_clk; if (settle != 0) settle--; end
+    end
   m138k_system #(.RAM_BYTES(RAM)) dut(.pix_clk, .pix_reset, .de, .hsync, .vsync, .gray, .clk, .rst_n, .keys(16'h0), .progress, .stopped, .panicked, .uart_rx, .uart_tx, .usb_clk(1'b0), .kbd_report('0), .kbd_modifiers('0), .kbd_keys('0), .mouse_report('0), .mouse_btn('0),
     .mouse_dx('0), .mouse_dy('0), .mouse_wheel('0), .sd_clk, .sd_cmd_o, .sd_cmd_oe, .sd_cmd_i(cmd), .sd_dat_o, .sd_dat_oe, .sd_dat_i(dat),
     .m_reset, .m_valid, .m_write, .m_ready, .m_rvalid, .m_addr, .m_wdata, .m_be, .m_rdata);
@@ -63,9 +70,37 @@ module tb_m138k_os;
   always @(posedge clk) if (profile != 0 && cyc % 101 == 0) $fwrite(profile, "%s %h\n", dut.cpu.be.sr_r[13] ? "s" : "u", dut.cpu.be.wb_u.pc);
   always @(posedge clk) if (m_valid && m_ready && m_write && m_addr >= (RAM - 524288) / 32) begin if (first_draw == 0) first_draw <= cyc; last_draw <= cyc; drawn++; end
 
-  // the script's "shot FILE": what the display's registers show, taken from memory, so without the pixel clock
+  // The next frame the circuit sends, as PGM. In portrait (docs/video/portrait.md) it is turned back to 720x1280.
+  byte unsigned upright [0:720*1280-1];
+  task automatic frame(string name);
+    int f, k, x, y; logic was; logic [1:0] t;
+    was = 1; forever begin @(negedge pix_clk); if (vsync && !was) break; was = vsync; end
+    t = dut.video.turn; f = $fopen(name, "wb"); if (f == 0) $fatal(1, "cannot write %s", name);
+    // Not one ?: of two strings: that would be a number, and written as one.
+    if (t == 1 || t == 2) $fwrite(f, "P5\n720 1280\n255\n"); else $fwrite(f, "P5\n1280 720\n255\n");
+    k = 0; while (k < 1280 * 720) begin
+      @(negedge pix_clk);
+      if (de) begin
+        x = k % 1280; y = k / 1280; k++;
+        if (t == 1) upright[x * 720 + 719 - y] = gray; else if (t == 2) upright[(1279 - x) * 720 + y] = gray; else $fwrite(f, "%c", gray);
+      end
+    end
+    if (t == 1 || t == 2) for (int i = 0; i < 720 * 1280; i++) $fwrite(f, "%c", upright[i]);
+    $fclose(f);
+  endtask
+  always @(dut.video.enable) settle = 1000;
+
+  // the script's "shot FILE": what the display's registers show, taken from memory, so without the pixel clock.
+  // In portrait it is taken from the circuit's output instead, two frames later.
   task automatic picture(string name);
-    int f; logic [18:0] b; logic [7:0] d; logic [1:0] v; logic [31:0] pal;
+    int f, n; logic was; logic [18:0] b; logic [7:0] d; logic [1:0] v; logic [31:0] pal;
+    if (dut.video.on && (dut.video.turn == 1 || dut.video.turn == 2)) begin
+      video = 1; was = 1; n = 0;
+      while (n < 2) begin @(negedge pix_clk); if (vsync && !was) n++; was = vsync; end
+      frame(name); video = 0;
+      if (dut.video.underrun) $fatal(1, "display underrun");
+      $fwrite(times, "@@ shot %s: %0.3f s\n", name, now()); $fflush(times); return;
+    end
     f = $fopen(name, "wb"); if (f == 0) $fatal(1, "cannot write %s", name); $fwrite(f, "P5\n1280 720\n255\n"); pal = dut.video.palette;
     for (int k = 0; k < 1280 * 720; k++) begin
       b = 19'({dut.video.start, 7'd0} + 19'(dut.video.two ? k / 4 : k / 8)); d = mem[(RAM - 524288 + int'(b)) / 32][255 - 8 * b[4:0] -: 8];
@@ -76,16 +111,13 @@ module tb_m138k_os;
 
   string shot; int shot_ms = -1;
   initial if ($value$plusargs("shot=%s", shot)) begin
-    int at, f, k; logic was;
+    int at;
     at = shot.len() - 1; while (at > 0 && shot[at] != "@") at--;
     if (at == 0 || !$test$plusargs("display")) $fatal(1, "+shot=FILE@MS needs +display");
     shot_ms = shot.substr(at + 1, shot.len() - 1).atoi(); shot = shot.substr(0, at - 1);
     while (cyc < longint'(shot_ms) * 25000) @(posedge clk);
-    was = 1; forever begin @(negedge pix_clk); if (vsync && !was) break; was = vsync; end
-    f = $fopen(shot, "wb"); if (f == 0) $fatal(1, "cannot write %s", shot);
-    $fwrite(f, "P5\n1280 720\n255\n");
-    k = 0; while (k < 1280 * 720) begin @(negedge pix_clk); if (de) begin $fwrite(f, "%c", gray); k++; end end
-    $fclose(f); shot_ms = -1; $display("shot written: %s, %0.3f s", shot, real'(cyc) / 25e6);
+    frame(shot);
+    shot_ms = -1; $display("shot written: %s, %0.3f s", shot, real'(cyc) / 25e6);
   end
 
   initial begin

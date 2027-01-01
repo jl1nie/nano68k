@@ -16,6 +16,8 @@
 static int fb = -1;
 static CARD8 *picture;
 static volatile CARD32 *regs;		/* NULL: no drawing circuit, the CPU draws */
+static int turn = -1;			/* -turn N; -1: leave the direction as it is */
+static struct fbio_geom geom;		/* the picture, docs/os/portrait.md */
 
 static Bool
 nanoCardInit(KdCardInfo *card)
@@ -24,6 +26,16 @@ nanoCardInit(KdCardInfo *card)
 	if ((fb = open("/dev/fb0", O_RDWR)) < 0) {
 		ErrorF("/dev/fb0: %s\n", strerror(errno));
 		return (FALSE);
+	}
+	/* A kernel without the call can only show landscape. */
+	if (turn >= 0 && ioctl(fb, FBIOSTURN, &turn) < 0) {
+		if (errno != ENOTTY) {
+			ErrorF("-turn %d: %s\n", turn, strerror(errno));
+			close(fb);
+			return (FALSE);
+		}
+		if (turn != 0)
+			ErrorF("-turn %d: the kernel cannot turn, landscape\n", turn);
 	}
 	picture = mmap(NULL, FBIO_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fb, 0);
 	if (picture == (CARD8 *)MAP_FAILED) {
@@ -49,15 +61,30 @@ nanoScreenInit(KdScreenInfo *screen)
 		ErrorF("The display has 1 or 2 bits per pixel\n");
 		return (FALSE);
 	}
-	screen->width = FBIO_WIDTH;
-	screen->height = FBIO_HEIGHT;
+	/* The line length depends on the depth, so set that first. */
+	if (ioctl(fb, FBIOSDEPTH, &depth) < 0) {
+		ErrorF("/dev/fb0: %s\n", strerror(errno));
+		return (FALSE);
+	}
+	if (ioctl(fb, FBIOGGEOM, &geom) < 0) {
+		if (errno != ENOTTY) {
+			ErrorF("/dev/fb0: %s\n", strerror(errno));
+			return (FALSE);
+		}
+		geom.width = FBIO_WIDTH;
+		geom.height = FBIO_HEIGHT;
+		geom.stride = FBIO_WIDTH * depth / 8;
+	}
+	screen->width = geom.width;
+	screen->height = geom.height;
 	screen->rate = 60;
 	screen->softCursor = TRUE;
 	screen->fb[0].depth = depth;
 	screen->fb[0].bitsPerPixel = depth;
 	screen->fb[0].visuals = 1 << StaticGray;
-	screen->fb[0].pixelStride = FBIO_WIDTH;
-	screen->fb[0].byteStride = FBIO_WIDTH * depth / 8;
+	/* A portrait line is longer than the picture is wide. */
+	screen->fb[0].pixelStride = geom.stride * 8 / depth;
+	screen->fb[0].byteStride = geom.stride;
 	screen->fb[0].frameBuffer = picture;
 	screen->dumb = regs == NULL || depth != 2;	/* the circuit has 2 bits only */
 	return (TRUE);
@@ -140,7 +167,6 @@ nanoPutColors(ScreenPtr screen, int n, int count, xColorItem *c)
 #define  COPY		1
 #define  ROP(r)		((r) << 2)
 #define PAIR(y, x)	((CARD32)(y) << 16 | (x))
-#define LINE		(FBIO_WIDTH / 4)
 
 static CARD32 command;
 
@@ -175,7 +201,7 @@ nanoPrepare(void)
 
 	nanoSync(NULL);
 	regs[DBASE] = regs[SBASE] = 0;
-	regs[PITCH] = PAIR(LINE, LINE);
+	regs[PITCH] = PAIR(geom.stride, geom.stride);
 }
 
 static Bool
@@ -482,6 +508,15 @@ int
 ddxProcessArgument(int argc, char **argv, int i)
 {
 
+	/* -turn 0|1|2: the direction of the picture; it stays after the server. */
+	if (strcmp(argv[i], "-turn") == 0) {
+		const char *n = i + 1 < argc ? argv[i + 1] : "";
+
+		if (n[0] < '0' || n[0] > '2' || n[1] != '\0')
+			FatalError("-turn needs 0, 1 or 2\n");
+		turn = n[0] - '0';
+		return (2);
+	}
 	return (KdProcessArgument(argc, argv, i));
 }
 

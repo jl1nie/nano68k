@@ -1,6 +1,8 @@
 # Sourced in the test sessions, as /etc/session.sh on the card.
 PATH=$PATH:/usr/X11R6/bin; DISPLAY=:0; export PATH DISPLAY
 mount -u / && swapctl -A
+# The direction of the display, 0 to 2, if the card has it in /etc/turn.
+[ ! -f /etc/turn ] || /sbin/fbturn "$(cat /etc/turn)"
 ready() {
 	i=0
 	until xprop -root >/dev/null 2>/tmp/ready; do
