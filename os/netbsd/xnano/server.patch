@@ -258,3 +258,49 @@
 +    P_64(0), P_64(64), P_64(128), P_64(192)
 +};
 +#endif
+--- a/fb/fb.h
++++ b/fb/fb.h
+@@ -1445,6 +1445,11 @@ fbGlyphIn (RegionPtr	pRegion,
+ 	   int		width,
+ 	   int		height);
+     
++/* nanotext.c, for nano68k */
++Bool
++nanoText (DrawablePtr pDrawable, GCPtr pGC, int x, int y,
++	  unsigned int nglyph, CharInfoPtr *ppci, Bool image);
++
+ void
+ fbPolyGlyphBlt (DrawablePtr	pDrawable,
+ 		GCPtr		pGC,
+--- a/fb/fbglyph.c
++++ b/fb/fbglyph.c
+@@ -290,6 +290,8 @@ fbPolyGlyphBlt (DrawablePtr	pDrawable,
+ 	}
+     }
+ #endif
++    if (nanoText (pDrawable, pGC, x, y, nglyph, ppci, FALSE))
++	return;		/* for nano68k */
+     x += pDrawable->x;
+     y += pDrawable->y;
+ 
+@@ -381,6 +383,8 @@ fbImageGlyphBlt (DrawablePtr	pDrawable,
+ 	}
+     }
+ #endif
++    if (nanoText (pDrawable, pGC, x, y, nglyph, ppciInit, TRUE))
++	return;		/* for nano68k */
+     
+     x += pDrawable->x;
+     y += pDrawable->y;
+--- a/kd/kaa.c
++++ b/kd/kaa.c
+@@ -363,6 +363,9 @@ kaaImageGlyphBlt (DrawablePtr	pDrawable,
+ 	KdCheckImageGlyphBlt(pDrawable, pGC, x, y, nglyph, ppciInit, pglyphBase);
+ 	return;
+     }
++    KdCheckSync (pDrawable->pScreen);	/* for nano68k */
++    if (nanoText (pDrawable, pGC, x, y, nglyph, ppciInit, TRUE))
++	return;
+     glyph = 0;
+     fbGetDrawable (pDrawable, dst, dstStride, dstBpp, dstXoff, dstYoff);
+     switch (dstBpp) {

@@ -19,8 +19,8 @@ srv="$gen -DSHAPE -DBIGREQS -DXCMISC -DXTEST -DXTESTEXT1 -DPIXPRIV -DKDRIVESERVE
  -DVENDOR_STRING=\"nano68k\" -DVENDOR_RELEASE=1 -DDISPLAYMOTIFWIN -DCOMPILEDDEFAULTFONTPATH=\"built-ins,/usr/X11R6/lib/X11/fonts/misc/,/usr/X11R6/lib/X11/fonts/75dpi/\"
  -include $xc/include/extensions/render.h -I$sv/include -I$sv/mi -I$t/fb -I$sv/os -I$sv/dix -I$sv/Xext -I$sv/miext/shadow -I$sv/miext/layer -I$sv/render -I$sv/randr -I$kd -I$xc/lib/font/include"
 fnt="$gen -DFONT_ENCODINGS_DIRECTORY=\"/usr/X11R6/lib/X11/fonts/encodings/encodings.dir\" -DX_GZIP_FONT_COMPRESSION -DPCFFORMAT -DBDFFORMAT -DBUILTIN_FONTS -DFONTCACHE_NO -DNOFONTSERVERACCESS -DXFREE86_FT_NO -I$xc/lib/font/include -I$xc/lib/font/bitmap -I$xc/lib/font/util -I$sv/include"
-# The server has no tables for 2 bits per pixel.
-mkdir dix; cp $sv/dix/{main,dispatch}.c dix/; cp -r $sv/fb fb; patch -s -p1 < /here/server.patch
+# The server has no tables for 2 bits per pixel, and no quick text for it (nanotext.c).
+mkdir dix kd; cp $sv/dix/{main,dispatch}.c dix/; cp $kd/kaa.c kd/; chmod u+w dix/* kd/*; cp -r $sv/fb fb; patch -s -p1 < /here/server.patch
 files() { local d=$1; shift; for f in "$@"; do echo "$d/$f.c"; done; }
 { files $sv/dix atom colormap cursor devices dixutils events extension gc globals glyphcurs grabs property resource swaprep swapreq tables window initatoms dixfonts privates pixmap ffs
   files $sv/os WaitFor access connection io osinit utils auth mitauth decompress xalloc xdmcp
@@ -28,8 +28,8 @@ files() { local d=$1; shift; for f in "$@"; do echo "$d/$f.c"; done; }
   files $sv/mi cbrt mivaltree mipolyseg mipolyrect mipoly mipolycon mipolygen mipolyutil mifillrct miwideline mispans miarc mizerarc mifillarc miwindow micursor miregion mipolytext mibitblt mipolypnt mipushpxl miexpose miglblt mizerline mizerclip mifpolycon midash mibstore mibank miinitext mieq mipointer misprite midispcur miscrinit miclipn migc micmap mioverlay
   files $t/fb fballpriv fbarc fbbits fbblt fbbltone fbbstore fbcmap fbcopy fbfill fbfillrect fbfillsp fbgc fbgetsp fbglyph fbimage fbline fboverlay fbpixmap fbpoint fbpush fbscreen fbseg fbsetsp fbsolid fbstipple fbtile fbutil fbwindow fb24_32
   files $sv/Xext shape bigreq xcmisc xtest xtest1di xtest1dd sleepuntil
-  files $kd kcmap kcolor kdrive kinfo kinput kmap knoop kasync kaa kmode kcurscol
-  files $t/dix main dispatch; files /here nano; } > srv.txt
+  files $kd kcmap kcolor kdrive kinfo kinput kmap knoop kasync kmode kcurscol
+  files $t/dix main dispatch; files $t/kd kaa; files /here nano nanotext; } > srv.txt
 { files $xc/lib/font/bitmap bitmap bitmapfunc bitmaputil bitscale fontink pcfread bdfread bdfutils
   files $xc/lib/font/fontfile bitsource bufio decompress defaults dirfile fileio filewr fontdir fontfile fontscale gunzip register renderers fontenc fontencc encparse
   files $xc/lib/font/util atom fontaccel fontnames fontutil fontxlfd format miscutil patcache private utilbitmap
