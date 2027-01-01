@@ -1,12 +1,12 @@
 # Roadmap and acceptance criteria
 
-## Where things stand, 2026-12-31
+## Where things stand, 2027-01-01
 
-**Nothing has run on a board: there is none yet.** All results are from simulation and from the tools' estimates after place and route.
+**First board results, Nano 20K:** the M0 test and the boot ROM's tests of RAM, MMU and interrupts pass, at 16.2 and 20.25 MHz; see [board results](system/nano.md#board-results). NetBSD and HDMI have not been tried there, and nothing has run on a 138K. All other results are from simulation and from the tools' estimates after place and route.
 
 | | Done | Open |
 |---|---|---|
-| Nano 20K, TG68K (M1, M2) | NetBSD 1.6.2 to a multi-user start, swap, text display, X server with xterm and twm, in simulation; circuits routed at 16.2 MHz | everything on the board |
+| Nano 20K, TG68K (M1, M2) | NetBSD 1.6.2 to a multi-user start, swap, text display, X server with xterm and twm, in simulation; circuits routed at 16.2 MHz; boot ROM tests pass on the board | NetBSD, HDMI, card writes and long runs on the board |
 | 138K hardware (M3, M4) | AP68040, 128 KiB L2 cache, bus, interrupts, timer, serial port, SD controller, boot ROM, 720p display in four grays, [BitBLT](video/display138.md); routed together: 31.5 MHz against 25 MHz needed, 46% of the logic | memory controller for the board's RAM, HDMI pins, [keyboard and mouse](system/input138.md) (circuit done in simulation, not routed; USB core open) |
 | 138K software (M3, M4) | NetBSD 1.6.2: start, restart, swap, card errors, full installation with login; X with twm, xterm, xclock and xcalc; scrolling a large window by one line takes 10 ms | drivers for keyboard and mouse |
 | ku and TurboKu IDE (M4, M5) | first version of the IDE chosen: NeXT-like, four grays | everything: m68k backend, ABI, IDE |

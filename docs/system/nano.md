@@ -2,8 +2,8 @@
 
 What software sees on the Nano 20K: the common basis for the RTL and the NetBSD
 1.6.2 port. **Status 2026-12-30:** all hardware described here exists and
-passes in simulation ([steps 1 to 3](#results)). The kernel does not exist yet, and nothing has
-run on a board.
+passes in simulation ([steps 1 to 3](#results)). The kernel has its own [document](../os/nano68k-port.md).
+**2027-01-01:** the boot ROM's tests pass on a board; see [board results](#board-results).
 Pins and clock rates are listed separately [below](#board-values-nano-20k).
 
 ## Machine
@@ -226,7 +226,7 @@ RAM at 0, and needs:
 
 Pins come from Sipeed's [uart](https://github.com/sipeed/TangNano-20K-example/blob/main/uart/src/top.cst)
 and [nestang](https://github.com/sipeed/TangNano-20K-example/blob/main/nestang/src/nestang.cst)
-examples. They have not been checked against the schematic or a board.
+examples. Clock, LED 15, 16 and 18, serial output and input, and the card pins for reading work on a board; HDMI and keys are unchecked.
 
 **Size.** Before step 1 the design used 11,234 of 20,736 logic units; the 85% ceiling leaves
 about 6,400. The [M0 plan](../m0/report.md#nano-headroom) allots 1,000 to the MMU
@@ -359,3 +359,21 @@ The RTL did not change.
 - **Network** for remote X11: SLIP over the serial port works without new hardware but at
   about 11 KB/s. A faster link is undecided.
 - Whether stale replay-log words in a frame can expose one process's data to another.
+
+### Board results
+
+**2027-01-01, one Tang Nano 20K, board revision not recorded.** JTAG ID 0x0000081B. Commit 35ae367,
+Gowin V1.9.11.03 Education, loaded into SRAM only (flash unchanged). Serial port at 115200 baud
+over the onboard USB bridge. Both builds have no setup or hold violations; Fmax is as in the table above.
+
+| | 16.2 MHz | 20.25 MHz |
+|---|---|---|
+| Starts ending in "no boot image" | 2 of 2 | 2 of 2 |
+| Ctrl-R to that message | 17.2 s | 13.8 s |
+
+- The ROM stops before the card if a test fails, so each start passed its checks: all 8 MiB with two
+  patterns, byte lanes, translation, faults with restart, bus errors, timer and serial interrupts, and RESET.
+- The card in the slot started and sector 8 was read; it holds no boot image. Its type was not recorded.
+- After the first load at 16.2 MHz the banner arrived garbled, the first byte shifted by one bit. The other three
+  banners were right. The cause was not traced.
+- Not tested: HDMI, writing to a card, loading an image, temperature, long runs.

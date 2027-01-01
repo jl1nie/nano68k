@@ -42,7 +42,8 @@ Check bitstream generation separately in the IDE if needed.
 GHDL 5.0.1 and Icarus 12 passed the CPU ROM test with a shortened
 heartbeat divider. Standalone status tests checked failure priority over
 later success and timeout persistence. Tcl input checks passed for both
-modes. See [fit.md](fit.md) for vendor results. Physical LEDs are unverified.
+modes. See [fit.md](fit.md) for vendor results. On a board, 2027-01-01, commit 35ae367 (Fmax 31.8 MHz):
+pin 15 blinks, 16 and 18 are lit, as expected for a pass.
 The fixed ROM and unused trace may enable more optimization than the
 timing probe. Do not infer full MMU retention from the LEDs.
 
