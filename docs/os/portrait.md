@@ -34,8 +34,8 @@ Software for the [portrait circuit](../video/portrait.md), the same on the Nano 
 
 **Board**, Nano 20K, portrait circuit as routed in [portrait.md](../video/portrait.md):
 
-- xgray in portrait under X was seen right at 16.2 MHz in direction 1 and at 20.25 MHz in direction 2, about two minutes, without the picture going black. Direction 1 at 20.25 MHz ran for several rounds; the log
-  shows no error. `fbturn 1`, `-turn 1` and `-turn 2` work.
+- xgray in portrait under X was seen right at 16.2 MHz in direction 1 and at 20.25 MHz in direction 2, about two minutes, without the picture going black. Direction 1 at 20.25 MHz was seen
+  right too, and its log shows no error. `fbturn 1`, `-turn 1` and `-turn 2` work.
 - At 20.25 MHz, with the test programs of the simulation: regress passes all 21 points; swap passes (3,051 pages written, 3,794 read); /bin/sh copied through the card has the same checksum; awk's result is
   right; 200 lines scroll in portrait in 2.7 s (the picture was not compared); fsck finds nothing; reboot works.
 - Not tried: twm and xterm in portrait, X in direction 2 at 16.2 MHz.
