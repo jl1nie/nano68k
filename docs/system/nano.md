@@ -226,7 +226,7 @@ RAM at 0, and needs:
 
 Pins come from Sipeed's [uart](https://github.com/sipeed/TangNano-20K-example/blob/main/uart/src/top.cst)
 and [nestang](https://github.com/sipeed/TangNano-20K-example/blob/main/nestang/src/nestang.cst)
-examples. Clock, LED 15, 16 and 18, serial output and input, and the card pins for reading work on a board; HDMI and keys are unchecked.
+examples. Clock, LED 15, 16 and 18, serial port, card and HDMI pins work on a board; the keys are unchecked.
 
 **Size.** Before step 1 the design used 11,234 of 20,736 logic units; the 85% ceiling leaves
 about 6,400. The [M0 plan](../m0/report.md#nano-headroom) allots 1,000 to the MMU
@@ -376,4 +376,21 @@ over the onboard USB bridge. Both builds have no setup or hold violations; Fmax 
 - The card in the slot started and sector 8 was read; it holds no boot image. Its type was not recorded.
 - After the first load at 16.2 MHz the banner arrived garbled, the first byte shifted by one bit. The other three
   banners were right. The cause was not traced.
-- Not tested: HDMI, writing to a card, loading an image, temperature, long runs.
+- Later the same day: HDMI shows the kernel's text and X, seen by eye on one monitor; the ROM loads and starts the
+  NetBSD kernel from a 32 GB card; one block and a whole kernel (1,381 blocks) were written in SPI mode and read back
+  unchanged. NetBSD and X: [port](../os/nano68k-port.md#on-the-board), [X server](../os/xserver.md#on-the-board).
+- This card answers "illegal command" or "CRC error" to the command after CMD8 or CMD58 if that response was not read to its end. The ROM
+  cuts both short too, and gets through only because it tries again; it has not been changed.
+- **HDMI at 20.25 MHz** went black for moments while the [demo](../os/xdemo.md) drew, most in busy scenes; at 16.2 MHz it did not. Found by
+  watching one monitor, each version for a few minutes at most:
+
+| 20.25 MHz build | Seen |
+|---|---|
+| LVDS25, 3.5 mA, no bank voltage given (the tool assumed 2.5 V) | goes black in every scene |
+| The same with lock monitors on the LEDs, so routed differently | less often; neither PLL lost lock, no underrun; a white pixel blinks at the right edge |
+| First one with BANK_VCCIO=3.3, 10 bits of the bitstream changed | white pixel gone, goes black more often |
+| LVCMOS33D, 8 mA, BANK_VCCIO=3.3, ELVDS_OBUF, as [nestang](https://github.com/nand2mario/nestang) does | stays on |
+
+  The last one is now used for both clocks. So the output was too weak for this monitor; why memory traffic mattered was not
+  measured. The 16.2 MHz build with it is routed without violations but has not been on the board.
+- Not tested: temperature, long runs, other cards, monitors and cables.

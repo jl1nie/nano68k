@@ -17,8 +17,8 @@ module hdmi_out(
                .D7(lane[i][7]), .D8(lane[i][8]), .D9(lane[i][9]),
                .PCLK(pix_clk), .FCLK(ser_clk), .RESET(ser_reset[i]));
   end
-  TLVDS_OBUF out_d0(.I(serial[0]), .O(tmds_d_p[0]), .OB(tmds_d_n[0]));
-  TLVDS_OBUF out_d1(.I(serial[1]), .O(tmds_d_p[1]), .OB(tmds_d_n[1]));
-  TLVDS_OBUF out_d2(.I(serial[2]), .O(tmds_d_p[2]), .OB(tmds_d_n[2]));
-  TLVDS_OBUF out_ck(.I(serial[3]), .O(tmds_clk_p), .OB(tmds_clk_n));
+  ELVDS_OBUF out_d0(.I(serial[0]), .O(tmds_d_p[0]), .OB(tmds_d_n[0]));
+  ELVDS_OBUF out_d1(.I(serial[1]), .O(tmds_d_p[1]), .OB(tmds_d_n[1]));
+  ELVDS_OBUF out_d2(.I(serial[2]), .O(tmds_d_p[2]), .OB(tmds_d_n[2]));
+  ELVDS_OBUF out_ck(.I(serial[3]), .O(tmds_clk_p), .OB(tmds_clk_n));
 endmodule
