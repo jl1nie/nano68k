@@ -2,7 +2,7 @@
 
 [日本語](../ja/host.md)
 
-**Status 2027-01-02: specified, nothing built.** Decided by the user the same day: the arrangement of nano6809, where one PC program serves the board, for both CPUs, 68030 (Nano 20K) and 68040 (138K).
+**Status 2027-01-02: the circuit (H1) is built, passes in simulation and is routed for the Nano; not yet on the board. Driver and PC program are not built.** Decided by the user the same day: the arrangement of nano6809, where one PC program serves the board, for both CPUs, 68030 (Nano 20K) and 68040 (138K).
 
 ```
 PC program: window, console, keyboard, mouse, card images
@@ -37,7 +37,7 @@ One serial port carries the console and frames. Code names: P is the PC, B the b
 | Code | | Data |
 |---|---|---|
 | 20 HELLO | P, answered by B | version 1, flags 0; B, 6 bytes: version 1, machine (2 Nano, 8 138K), bad frames (16 bits), console bytes lost because the FIFO was full (16 bits) |
-| 21 INPUT | P | the whole state, 13 bytes: modifiers, six key codes, buttons, x and y (16 bits each), wheel (8 bits) |
+| 21 INPUT | P | the whole state, 13 bytes: modifiers, six key codes, buttons, x and y (16 bits each, high byte first), wheel (8 bits) |
 | 22 BYE | P, answered by B | one byte 0; the line is plain after the answer's last byte |
 | 30 to 3F | | reserved for a disk on the PC |
 | 40 to 5F | | reserved for a debugger |
@@ -66,7 +66,32 @@ drops what is not new.
 - **Nano:** the same queue with one socket, page 40050000, level 4, both so far free. Offsets and bits are those of input138, ID 4E324849; a 32-bit register is read as two words, high half first, as everywhere on the Nano.
   Nothing changes by reading, so the two halves of a record agree until POP.
 - Additional STATUS bit 2 on both: the line is framed, a PC is attached. Software decides nothing by it; it is for display.
-- Nano: at most 700 more LUTs and 2 block RAMs, both clocks without violations.
+- Nano: both clocks without violations. The budget was 700 more LUTs and 2 block RAMs; see the results.
+
+### Results, 2027-01-02
+
+Gowin Education 1.9.11.03, GW2AR-18C, routed, estimates of the tool; "before" is the circuit with the blitter.
+
+| | 16.2 / 64.8 MHz before | with the PC line | 20.25 / 81 MHz before | with the PC line |
+|---|---|---|---|---|
+| Logic of 20,736 | 13,925 (68%) | 14,809 (72%) | 13,898 (68%) | 15,137 (73%) |
+| of it LUTs | 12,340 | 12,884 | 12,312 | 13,209 |
+| Registers | 4,738 | 5,414 | 4,738 | 5,416 |
+| Block RAMs of 46 | 18 | 20 | 18 | 20 |
+| CPU clock, highest | 20.4 MHz | 23.1 MHz | 23.1 MHz | 22.9 MHz |
+| Violated endpoints | 0 | 0 | 0 | 0 |
+
+**The LUT budget is missed at 81 MHz: 897 instead of 700** (544 at 64.8 MHz). By module the link has 266 LUTs, the queue 282, the serial port and the bus 120 more; the rest is the CPU, which synthesis
+built larger this time. Accepted, as 27% of the logic stays free.
+
+As built, where the text leaves it open:
+
+- Bad frames count wrong CRC, unknown code, wrong length or content, a wrong byte after DLE, and pauses. Both counters wrap.
+- Movement is cut off at 2,047 either way. Held keys are released 1 s after the last good INPUT, also after a BYE.
+- A byte lost inside a frame makes the console bytes behind it part of the frame, until its length is full or 50 ms pass. Only whole frames leave the console untouched.
+- On the 138K socket 0 is the PC and socket 1 stays for USB; `HOST_LINK=0` gives both back. No test builds that.
+
+Checks: `scripts/check-host-link.sh` (about 4 min, 17 broken variants caught), and `input` in `check-system.sh` and `check-boot040.sh`.
 
 ## Kernel and X server
 

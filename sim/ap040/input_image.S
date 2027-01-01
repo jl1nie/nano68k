@@ -1,6 +1,7 @@
 | Image for the system test of the 138K's keyboard and mouse circuit: enables its interrupt, says "input ready", takes a
-| keyboard record and a mouse record that sim/ap040/tb_m138k.sv +input sends, each in the level 2 interrupt, and says
-| "input done". Linked at 10000. Contract: docs/system/input138.md
+| keyboard record and a mouse record that sim/ap040/tb_m138k.sv +input sends as INPUT frames on the serial line, and a
+| keyboard record from the report ports of socket 1, each in the level 2 interrupt, and says "input done". Linked at
+| 10000. Contract: docs/system/input138.md, docs/host/README.md acceptance 2
         .equ    INPUT,0xFF023000
         .equ    STATUS,4
         .equ    INTEN,8
@@ -37,24 +38,28 @@ start:  move.w  #0x2700,%sr
         move.w  #0x2000,%sr
         lea     ready,%a0
         bsr     puts
-1:      cmpi.l  #2,count
+1:      cmpi.l  #3,count
         blt.s   1b
         move.w  #20000,%d0              | an interrupt that stayed would be taken again and again
 1:      dbra    %d0,1b
         lea     s_count,%a1
-        cmpi.l  #2,count
+        cmpi.l  #3,count
         bne     fail
-        tst.l   STATUS(%a5)
+        cmpi.l  #4,STATUS(%a5)          | empty, nothing lost, attached
         bne     fail
         lea     s_record,%a1
         lea     seen,%a2
-        cmpi.l  #0x04050211,(%a2)       | socket 1: left Shift, keys 04 to 09
+        cmpi.l  #0x04050201,(%a2)       | socket 0, the PC: left Shift, keys 04 to 09
         bne     fail
         cmpi.l  #0x06070809,4(%a2)
         bne     fail
         cmpi.l  #0xFF000102,8(%a2)      | socket 0: button 1, wheel -1
         bne     fail
         cmpi.l  #0xFFFD0005,12(%a2)     | moved -3, 5
+        bne     fail
+        cmpi.l  #0x1B1C2011,16(%a2)     | socket 1: right Shift, keys 1B to 1D
+        bne     fail
+        cmpi.l  #0x1D000000,20(%a2)
         bne     fail
         move.w  #0x2700,%sr
         lea     done,%a0

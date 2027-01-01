@@ -5,7 +5,9 @@ module tb_devices;
   logic t_go=0, u_go=0, we=0; logic [3:1] a=0; logic [15:0] d=0; wire [15:0] tq, uq; wire t_irq, u_irq;
   logic rxd=1; wire txd; wire loop_rx = rxd;
   timer #(.HZ(32'h0135_F1B4)) tim(.clk, .reset, .go(t_go), .we, .a, .d, .q(tq), .irq(t_irq));
-  uart #(.DIVISOR(141)) ser(.clk, .reset, .go(u_go), .we, .a, .d, .q(uq), .irq(u_irq), .rxd(loop_rx), .txd);
+  uart #(.DIVISOR(141)) ser(.clk, .reset, .go(u_go), .we, .a, .d, .q(uq), .irq(u_irq), .rxd(loop_rx), .txd,
+    .lk_on(1'b0), .lk_put(1'b0), .lk_req(1'b0), .lk_put_data(8'd0), .lk_data(8'd0),
+    .lk_rx(), .lk_lost(), .lk_sent(), .lk_fifo(), .lk_busy(), .lk_reset(), .lk_rx_data(), .lk_fifo_data());
   longint cyc=0; always @(posedge clk) cyc++;
   task access(input bit uart, w, input [3:0] off, input [15:0] data, output [15:0] got);
     @(negedge clk); we=w; a=off[3:1]; d=data; t_go=!uart; u_go=uart; #1 got=uart?uq:tq;

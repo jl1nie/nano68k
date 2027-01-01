@@ -24,6 +24,7 @@ Pins and clock rates are listed separately [below](#board-values-nano-20k).
 | 40020000 | Serial port |
 | 40030000 | SD card |
 | 40040000 | Video registers |
+| 40050000 | Keyboard and mouse from the PC |
 | 41000000-41001FFF | Boot ROM, 8 KiB |
 | 44000000-447FFFFF | The same RAM again, for access to the framebuffer |
 | everything else | Bus error |
@@ -52,7 +53,7 @@ cleared. All enables are off after reset. The acknowledge makes no bus cycle.
 |---:|---|---|
 | 6 | Serial port | spltty |
 | 5 | Timer | splclock |
-| 4 | Reserved for input devices: [specified](../host/README.md#the-circuit), not built | |
+| 4 | Keyboard and mouse: [PC line](../host/README.md#the-circuit) | |
 | 3 | Reserved for a network link | splnet |
 | 2 | SD card | splbio |
 | 7, 1 | Unused; soft interrupts are emulated by the kernel | |
@@ -129,8 +130,12 @@ whole 512-byte blocks with CRC16 and interrupts once per block. No DMA.
 
 Modes and pixel format are in [scanout.md](../video/scanout.md).
 
-The RESET instruction returns timer, serial port, SD and video to their reset state. It
-does not touch RAM, the MMU, the ROM overlay or the free-running cycle count.
+**Keyboard and mouse, 40050000.** The registers of [input138](input138.md#registers) with ID 4E324849, each read as two
+words, high half first. Writes count in the low half: 0A interrupt enable, 06 the lost bit, 16 POP. Bit 4 of the
+pending register (system, 04) shows its interrupt.
+
+The RESET instruction returns timer, serial port, SD, video and the input queue to their reset state. It
+does not touch the mode of the PC line, RAM, the MMU, the ROM overlay or the free-running cycle count.
 
 ## MMU and exceptions
 
@@ -354,8 +359,8 @@ The RTL did not change.
 
 ## Open
 
-- **Keyboard and mouse.** The board has no direct connection for them, so the
-  console is the serial port and the display is output only. Level 4 is reserved.
+- **Keyboard and mouse** come from the [PC program](../host/README.md) over the serial line. The circuit is
+  in; driver and PC program are not.
 - **Network** for remote X11: SLIP over the serial port works without new hardware but at
   about 11 KB/s. A faster link is undecided.
 - Whether stale replay-log words in a frame can expose one process's data to another.

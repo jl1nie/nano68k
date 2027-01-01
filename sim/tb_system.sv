@@ -46,15 +46,44 @@ module tb_system;
   end
   // Terminal at a true 115200 baud.
   localparam real BIT=1.0e9/115200; string text=""; logic [7:0] line;
+  // After the bench's HELLO (+input) the line is framed: frames are taken out, a doubled 10 is one console byte.
+  bit framed=0; int dle=0, answers=0; logic [7:0] answer[$];
   always @(negedge uart_tx) if (locked && !cpu_reset) begin
     #(BIT*1.5); for (int i=0;i<8;i++) begin line[i]=uart_tx; #BIT; end
     if (!uart_tx) $fatal(1,"serial framing");
-    text={text,string'(line)};
+    if (dle==0 && framed && line==8'h10) dle=1;
+    else if (dle==1 && line!=8'h10) begin dle=2; answer={line}; end
+    else if (dle==2) begin
+      answer.push_back(line);
+      if (answer.size()>2 && answer.size()==int'(answer[1])+4) begin
+        if (answer[0]!=8'h20 || answer[1]!=6 || answer[2]!=1 || answer[3]!=2 || crc(answer)!=0) $fatal(1,"HELLO answer");
+        answers++; dle=0;
+      end
+    end else begin text={text,string'(line)}; dle=0; end
   end
   task key(input [7:0] b);
     uart_rx=0; #BIT; for (int i=0;i<8;i++) begin uart_rx=b[i]; #BIT; end uart_rx=1; #BIT;
   endtask
   always @(posedge cpu_clk) if (dut.device_reset) begin @(negedge cpu_clk); if (dut.vctl!=0) $fatal(1,"RESET left the display on"); end
+  // CRC-16 CCITT, start FFFF; zero over a frame with its CRC.
+  function automatic logic [15:0] crc(logic [7:0] s[$]);
+    logic [15:0] c; c=16'hffff;
+    foreach (s[i]) begin c^={s[i],8'd0}; repeat (8) c=c[15]?{c[14:0],1'b0}^16'h1021:{c[14:0],1'b0}; end
+    return c;
+  endfunction
+  task send_frame(input logic [7:0] code, input logic [7:0] data[$]);
+    logic [7:0] f[$]; logic [15:0] c;
+    f={code,8'(data.size())}; foreach (data[i]) f.push_back(data[i]);
+    c=crc(f); f.push_back(c[15:8]); f.push_back(c[7:0]);
+    key(8'h10); foreach (f[i]) key(f[i]);
+  endtask
+  task send_input(input logic [55:0] keys, input logic [7:0] btn, input logic [15:0] x, y, input logic [7:0] w);
+    send_frame(8'h21,'{keys[55:48],keys[47:40],keys[39:32],keys[31:24],keys[23:16],keys[15:8],keys[7:0],btn,
+                       x[15:8],x[7:0],y[15:8],y[7:0],w});
+  endtask
+  function automatic bit ends_with(string s);
+    return text.len()>=s.len() && text.substr(text.len()-s.len(),text.len()-1)==s;
+  endfunction
   task size;
     px=key_mode?400:0; py=key_mode?124:0; pw=key_mode?1120:1280; ph_=key_mode?832:720;
   endtask
@@ -83,6 +112,16 @@ module tb_system;
       void'($value$plusargs("crc=%d",card.bad_crc)); void'($value$plusargs("token=%d",card.bad_token));
       void'($value$plusargs("silent=%d",card.silent));
       if ($value$plusargs("poke=%d",poke)) card.mem[poke]^=8'h10;
+      if ($test$plusargs("input")) begin       // input_image.S: a key and a movement as the PC sends them
+        while (!ends_with("input ready\r\n")) @(posedge cpu_clk);   // a loop: wait() on a string breaks Verilator 5.032's C++
+        framed=1; send_frame(8'h20,'{8'd1,8'd0});
+        send_input(56'h0,0,16'd100,16'd200,8'd10);                       // sets the counters
+        send_input(56'h02_04_05_06_07_08_09,0,16'd100,16'd200,8'd10);
+        send_input(56'h02_04_05_06_07_08_09,8'd1,16'd97,16'd205,8'd9);
+        while (!(ends_with("input done\r\n") || ends_with("record\r\n") || ends_with("changed something\r\n"))) @(posedge cpu_clk);
+        if (!ends_with("input done\r\n") || answers!=1) $fatal(1,"input: %s",text);
+        $display("PASS input at %0d kHz: a key and a movement through the queue at level 4",CLK_KHZ); $finish;
+      end
       void'($value$plusargs("code=%h",code)); expect_fail=code[6];
       hex="?"; void'($value$plusargs("says=%s",hex)); hex={"nano68k\r\n",hex,"\r\n"};
       for (int i=0;i<hex.len();i++) if (hex[i]=="_") hex[i]=" ";

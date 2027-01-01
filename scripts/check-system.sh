@@ -38,7 +38,7 @@ scripts/prepare-tg68.sh "$mini" "$tmp/build"
   ghdl synth --std=08 -fsynopsys --latches --out=verilog TG68KdotC_Kernel >"$tmp/kernel.v" ) 2>"$tmp/ghdl.log" || { cat "$tmp/ghdl.log" >&2; exit 1; }
 build() { # KHZ CACHE [SYSTEM NAME]
   verilator --binary --timing -j 4 -Wno-fatal -Wno-lint -Wno-style --top-module tb_system "-GCLK_KHZ=$1" "-GCACHE=$2" --Mdir "$tmp/v$1$2${4:-}" \
-  "$tmp/kernel.v" rtl/mmu/*.sv rtl/system/{boot_rom,timer,uart,sd_spi,nano_reset}.sv "${3:-rtl/system/nano_system.sv}" rtl/memory/*.sv rtl/video/{scanout,portrait,blit20}.sv sim/sdram_fast.sv sim/sd_card.sv sim/tb_system.sv \
+  "$tmp/kernel.v" rtl/mmu/*.sv rtl/system/{boot_rom,timer,uart,sd_spi,nano_reset,host_link,input138}.sv "${3:-rtl/system/nano_system.sv}" rtl/memory/*.sv rtl/video/{scanout,portrait,blit20}.sv sim/sdram_fast.sv sim/sd_card.sv sim/tb_system.sv \
   >"$tmp/build$1$2${4:-}.log" 2>&1 || { grep -A4 Error "$tmp/build$1$2${4:-}.log" >&2; return 1; }; }
 builds=(); for c in "64800 1" "81000 1" "64800 0"; do build $c & builds+=($!); done
 wrong() { # NAME SED
@@ -49,6 +49,7 @@ wrong() { # NAME SED
 wrong bad_order 's/ \&\& drained;/;/'
 wrong bad_priority "s/serial_irq ? ~3'd6 : timer_irq ? ~3'd5/timer_irq ? ~3'd5 : serial_irq ? ~3'd6/"
 wrong bad_reset 's/cpu_reset || !n_reset_out/cpu_reset/'
+wrong bad_level "s/input_irq ? ~3'd4 : card_irq/card_irq/"
 for b in "${builds[@]}"; do wait "$b"; done
 start good_sys64a "$tmp/v648001/Vtb_system" +mode=1 +depth2=1 +keys
 start good_sys64b "$tmp/v648001/Vtb_system" +mode=0 +depth2=1
@@ -73,6 +74,14 @@ if command -v "${x}as" >/dev/null; then
   boot good_header v648001 +says=bad_image_header +poke=4104 +code=4a
   boot good_token v648001 +says=card_read_error +token=9 +code=4b
   boot good_silent v648001 +says=card_read_error +silent=8 +code=4a
+  # Keyboard and mouse: INPUT frames on the serial line, the queue's interrupt. Its own card, as its image differs.
+  "${x}as" -m68030 -o "$tmp/input.o" sim/input_image.S
+  "${x}ld" -e start -Ttext=0x20000 -o "$tmp/input.elf" "$tmp/input.o"
+  "${x}objcopy" -O binary -j .text "$tmp/input.elf" "$tmp/input.bin"
+  python3 scripts/make-boot-image.py "$tmp/input.bin" "$tmp/input.img" 0x20000 0x3000 0x20000
+  od -An -v -tx1 -w1 "$tmp/input.img" >"$tmp/input.hex"
+  for v in 648001 810001; do start good_input$v "$tmp/v$v/Vtb_system" "+card=$tmp/input.hex" +input; done
+  start bad_level "$tmp/v648001bad_level/Vtb_system" "+card=$tmp/input.hex" +input
 else echo "SKIP booting from a card: no m68k assembler"; fi
 bad=0
 for i in "${!pids[@]}"; do

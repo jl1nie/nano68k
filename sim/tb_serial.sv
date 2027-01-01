@@ -13,7 +13,9 @@ module tb_serial;
   virt_devices #(.CLOCK_HZ(HZ)) devices(.clk, .rst_n, .dev_reset, .dev_valid, .dev_write, .dev_rom(1'b0), .dev_addr, .dev_wdata, .dev_be, .dev_ack, .dev_err, .dev_rdata,
     .x_valid, .x_ack, .x_err, .x_rdata, .irq, .ipl_n, .drained(idle), .keys(16'd0), .key_down(1'b0), .overlay(), .restart, .stopped, .panicked(), .progress());
   serial #(.CLOCK_HZ(HZ)) dut(.clk, .rst_n, .dev_reset, .sel(x_valid && dev_addr[31:12] == 20'hFF020), .we(dev_write), .addr(dev_addr[11:0]), .be(dev_be), .wdata(dev_wdata),
-    .ack(x_ack), .err(x_err), .rdata(x_rdata), .irq(s_irq), .idle, .rxd, .txd);
+    .ack(x_ack), .err(x_err), .rdata(x_rdata), .irq(s_irq), .idle, .rxd, .txd,
+    .lk_on(1'b0), .lk_put(1'b0), .lk_req(1'b0), .lk_put_data(8'd0), .lk_data(8'd0),
+    .lk_rx(), .lk_lost(), .lk_sent(), .lk_fifo(), .lk_busy(), .lk_reset(), .lk_rx_data(), .lk_fifo_data());
   longint cyc = 0; always @(posedge clk) cyc <= cyc + 1;
   int seed = 1, n = 3000;
 

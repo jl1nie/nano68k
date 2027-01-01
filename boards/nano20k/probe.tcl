@@ -70,6 +70,7 @@ if {$::env(NANO_MODE) eq "board"} {
                  rtl/memory/sdram_ctl.sv
                  rtl/memory/cpu_cache.sv rtl/memory/cpu_sdram.sv rtl/system/boot_rom.sv
                  rtl/system/timer.sv rtl/system/uart.sv rtl/system/sd_spi.sv rtl/system/nano_reset.sv
+                 rtl/system/host_link.sv rtl/system/input138.sv
                  rtl/system/nano_system.sv boards/nano20k/hdmi_clock.sv boards/nano20k/hdmi_out.sv
                  boards/nano20k/nano_video.sv boards/nano20k/video.cst} {
         add_file $root/$src

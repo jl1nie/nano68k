@@ -1,5 +1,5 @@
-// Keyboard and mouse of the 138K: two sockets' reports from the USB clock domain into one queue of records, and the
-// registers. Contract: docs/system/input138.md
+// Keyboard and mouse: the reports of one or two sockets from the USB clock domain into one queue of records, and the
+// registers. Contract: docs/system/input138.md; the Nano's one socket: docs/host/README.md
 //
 // Clock crossing. For each socket and kind of report the USB domain holds the report's values in a register and inverts a
 // toggle, both at the clock of the strobe. Only the toggle is synchronised (two flip-flops and a third to see its edge).
@@ -11,7 +11,13 @@
 //    takes under 4 CPU clocks. Reports closer together break this: one of two may be lost or torn.
 // The toggles and holding registers have no reset, so that no reset can make a false edge. While the CPU side is in reset
 // it follows the toggles, so that reports from before are dropped.
-module input138 #(parameter logic [31:0] CLOCK_HZ = 25_000_000) (
+module input138 #(
+  parameter logic [31:0] CLOCK_HZ = 25_000_000,
+  parameter int SOCKETS = 2,                        // 1 or 2
+  parameter logic [31:0] ID = 32'h4E38_4849,
+  parameter bit BLOCK = 0,                          // queue in block RAM; a record is then seen a clock later
+  parameter bit LOCAL0 = 0                          // socket 0's reports are synchronous to clk, not usb_clk
+) (
   input  logic        clk, rst_n, dev_reset,        // dev_reset: the CPU's RESET instruction
   input  logic        sel, we,
   input  logic [11:0] addr,
@@ -20,44 +26,53 @@ module input138 #(parameter logic [31:0] CLOCK_HZ = 25_000_000) (
   output logic        ack, err,
   output logic [31:0] rdata,
   output logic        irq,
+  output logic [31:0] value,                        // the register at addr, for a bus that keeps its own data register
+  input  logic        attached,                     // STATUS bit 2: a PC is on the serial line
   // the two sockets, synchronous to usb_clk; values are taken in the clock of the strobe; key 1 in bits 47:40
   input  logic             usb_clk,
-  input  logic [1:0]       kbd_report,
-  input  logic [1:0][7:0]  kbd_modifiers,
-  input  logic [1:0][47:0] kbd_keys,
-  input  logic [1:0]       mouse_report,
-  input  logic [1:0][7:0]  mouse_btn,
-  input  logic [1:0][11:0] mouse_dx, mouse_dy,      // signed
-  input  logic [1:0][7:0]  mouse_wheel              // signed
+  input  logic [SOCKETS-1:0]       kbd_report,
+  input  logic [SOCKETS-1:0][7:0]  kbd_modifiers,
+  input  logic [SOCKETS-1:0][47:0] kbd_keys,
+  input  logic [SOCKETS-1:0]       mouse_report,
+  input  logic [SOCKETS-1:0][7:0]  mouse_btn,
+  input  logic [SOCKETS-1:0][11:0] mouse_dx, mouse_dy, // signed
+  input  logic [SOCKETS-1:0][7:0]  mouse_wheel         // signed
 );
-  localparam logic [31:0] ID = 32'h4E38_4849;
   localparam logic [31:0] HOLD = CLOCK_HZ / 125;    // 8 ms
   localparam int HW = $clog2(HOLD + 1);
 
   // ---- USB domain
-  logic [1:0][55:0] kbd_hold;
-  logic [1:0][39:0] mouse_hold;
-  logic [1:0] kbd_toggle, mouse_toggle;
-  always_ff @(posedge usb_clk)
-    for (int s = 0; s < 2; s++) begin
-      if (kbd_report[s]) begin kbd_hold[s] <= {kbd_modifiers[s], kbd_keys[s]}; kbd_toggle[s] <= !kbd_toggle[s]; end
-      if (mouse_report[s]) begin
-        mouse_hold[s] <= {mouse_btn[s], mouse_dx[s], mouse_dy[s], mouse_wheel[s]}; mouse_toggle[s] <= !mouse_toggle[s];
+  logic [SOCKETS-1:0][55:0] kbd_hold;
+  logic [SOCKETS-1:0][39:0] mouse_hold;
+  logic [SOCKETS-1:0] kbd_toggle, mouse_toggle;
+  for (genvar s = 0; s < SOCKETS; s++) begin : g_hold
+    logic [55:0] k; logic [39:0] m; logic kt = 0, mt = 0;
+    assign kbd_hold[s] = k, mouse_hold[s] = m, kbd_toggle[s] = kt, mouse_toggle[s] = mt;
+    if (s == 0 && LOCAL0) begin : g_clk
+      always_ff @(posedge clk) begin
+        if (kbd_report[s]) begin k <= {kbd_modifiers[s], kbd_keys[s]}; kt <= !kt; end
+        if (mouse_report[s]) begin m <= {mouse_btn[s], mouse_dx[s], mouse_dy[s], mouse_wheel[s]}; mt <= !mt; end
+      end
+    end else begin : g_usb
+      always_ff @(posedge usb_clk) begin
+        if (kbd_report[s]) begin k <= {kbd_modifiers[s], kbd_keys[s]}; kt <= !kt; end
+        if (mouse_report[s]) begin m <= {mouse_btn[s], mouse_dx[s], mouse_dy[s], mouse_wheel[s]}; mt <= !mt; end
       end
     end
+  end
 
   // ---- CPU domain: an event is a report that has arrived; bits 1:0 keyboards, 3:2 mice
   (* syn_preserve = 1 *) logic [3:0] sync0, sync1;
   logic [3:0] seen;
-  always_ff @(posedge clk) begin sync0 <= {mouse_toggle, kbd_toggle}; sync1 <= sync0; seen <= sync1; end
+  always_ff @(posedge clk) begin sync0 <= {2'(mouse_toggle), 2'(kbd_toggle)}; sync1 <= sync0; seen <= sync1; end
   wire [3:0] ev = sync1 ^ seen;
 
   // newest state of each device, and what its last record said
-  logic [1:0][55:0] kbd_cur, kbd_last;
-  logic [1:0][7:0] btn_cur, btn_last;
-  logic signed [15:0] sum_x[2], sum_y[2];
-  logic signed [7:0] sum_w[2];
-  logic [1:0][HW-1:0] wait_left;                    // until movement alone may make the next record
+  logic [SOCKETS-1:0][55:0] kbd_cur, kbd_last;
+  logic [SOCKETS-1:0][7:0] btn_cur, btn_last;
+  logic signed [15:0] sum_x[SOCKETS], sum_y[SOCKETS];
+  logic signed [7:0] sum_w[SOCKETS];
+  logic [SOCKETS-1:0][HW-1:0] wait_left;                    // until movement alone may make the next record
 
   function automatic logic signed [15:0] add16(logic signed [15:0] a, logic [11:0] b);
     logic [16:0] s;
@@ -71,13 +86,13 @@ module input138 #(parameter logic [31:0] CLOCK_HZ = 25_000_000) (
   endfunction
 
   // ---- the queue: one record a clock, keyboards first
-  logic [63:0] queue[32];                           // HEAD, DATA
   logic [4:0] in, out;
   logic [5:0] count;
   logic lost, inten;
   logic [3:0] want, grant;
   always_comb begin
-    for (int s = 0; s < 2; s++) begin
+    want = 0;
+    for (int s = 0; s < SOCKETS; s++) begin
       want[s] = kbd_cur[s] != kbd_last[s];
       want[2+s] = btn_cur[s] != btn_last[s] || ((sum_x[s] != 0 || sum_y[s] != 0 || sum_w[s] != 0) && wait_left[s] == 0);
     end
@@ -87,7 +102,7 @@ module input138 #(parameter logic [31:0] CLOCK_HZ = 25_000_000) (
   logic [63:0] record;
   always_comb begin
     record = 0;
-    for (int s = 0; s < 2; s++) begin
+    for (int s = 0; s < SOCKETS; s++) begin
       if (grant[s]) record = {kbd_cur[s][47:32], kbd_cur[s][55:48], 3'd0, 1'(s), 4'd1, kbd_cur[s][31:0]};
       if (grant[2+s]) record = {sum_w[s], 8'd0, btn_cur[s], 3'd0, 1'(s), 4'd2, sum_x[s], sum_y[s]};
     end
@@ -97,7 +112,7 @@ module input138 #(parameter logic [31:0] CLOCK_HZ = 25_000_000) (
   logic state_lost;
   always_comb begin
     state_lost = 0;
-    for (int s = 0; s < 2; s++) begin
+    for (int s = 0; s < SOCKETS; s++) begin
       if (ev[s] && !grant[s] && kbd_cur[s] != kbd_last[s] && kbd_hold[s] != kbd_cur[s]) state_lost = 1;
       if (ev[2+s] && !grant[2+s] && btn_cur[s] != btn_last[s] && mouse_hold[s][39:32] != btn_cur[s]) state_lost = 1;
     end
@@ -109,24 +124,35 @@ module input138 #(parameter logic [31:0] CLOCK_HZ = 25_000_000) (
   wire pop = wr && addr[4:2] == 3'd5 && wdata[0] && count != 0;
   wire [5:0] count_next = count + 6'(push) - 6'(pop);
   wire inten_next = wr && addr[4:2] == 3'd2 ? wdata[0] : inten;
-  wire [63:0] head = count != 0 ? queue[out] : 64'd0;
-
-  always_ff @(posedge clk) if (push) queue[in] <= record;
+  // The queue holds HEAD and DATA. A block RAM answers a clock later: a record pushed into an empty queue is shown once
+  // it has been read. After a POP the next one is read in the POP's own answer clock, before any access can see it.
+  logic [63:0] oldest; logic seen_head;
+  if (BLOCK) begin : g_block
+    logic [63:0] queue[32] /* synthesis syn_ramstyle = "block_ram" */;
+    always_ff @(posedge clk) begin if (push) queue[in] <= record; oldest <= queue[out]; seen_head <= count != 0; end
+  end else begin : g_lut
+    logic [63:0] queue[32];
+    always_ff @(posedge clk) if (push) queue[in] <= record;
+    assign oldest = queue[out], seen_head = 1'b1;
+  end
+  wire [5:0] shown = seen_head ? count : 6'd0;
+  wire [63:0] head = shown != 0 ? oldest : 64'd0;
+  always_comb case (addr[4:2])
+    3'd0: value = ID;
+    3'd1: value = {18'd0, shown, 5'd0, attached, lost, shown != 0};
+    3'd2: value = {31'd0, inten};
+    3'd3: value = head[63:32];
+    3'd4: value = head[31:0];
+    default: value = 0;
+  endcase
 
   always_ff @(posedge clk) begin
     ack <= first && !bad;
     err <= first && bad;
     rdata <= 0;
-    if (go) case (addr[4:2])
-      3'd0: rdata <= ID;
-      3'd1: rdata <= {18'd0, count, 6'd0, lost, count != 0};
-      3'd2: rdata <= {31'd0, inten};
-      3'd3: rdata <= head[63:32];
-      3'd4: rdata <= head[31:0];
-      default: ;
-    endcase
+    if (go) rdata <= value;
 
-    for (int s = 0; s < 2; s++) begin
+    for (int s = 0; s < SOCKETS; s++) begin
       if (ev[s]) kbd_cur[s] <= kbd_hold[s];
       if (grant[s]) kbd_last[s] <= kbd_cur[s];
       if (ev[2+s]) btn_cur[s] <= mouse_hold[s][39:32];
@@ -149,7 +175,7 @@ module input138 #(parameter logic [31:0] CLOCK_HZ = 25_000_000) (
     if (!rst_n || dev_reset) begin
       ack <= 0; err <= 0; irq <= 0; in <= 0; out <= 0; count <= 0; lost <= 0; inten <= 0;
       kbd_cur <= 0; kbd_last <= 0; btn_cur <= 0; btn_last <= 0; wait_left <= 0;
-      for (int s = 0; s < 2; s++) begin sum_x[s] <= 0; sum_y[s] <= 0; sum_w[s] <= 0; end
+      for (int s = 0; s < SOCKETS; s++) begin sum_x[s] <= 0; sum_y[s] <= 0; sum_w[s] <= 0; end
     end
   end
 endmodule

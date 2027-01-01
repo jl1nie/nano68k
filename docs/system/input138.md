@@ -47,7 +47,7 @@ Page FF023000, 32-bit accesses only, level 2 input 0, number 28. Other sizes and
 | Offset | Name | |
 |---|---|---|
 | 00 | ID | 4E384849, "N8HI" |
-| 04 | STATUS | bit 0: a record waits; bit 1: a state was lost, write 1 to clear; bits 13:8: records in the queue |
+| 04 | STATUS | bit 0: a record waits; bit 1: a state was lost, write 1 to clear; bit 2: a PC is attached, for display only; bits 13:8: records in the queue |
 | 08 | INTEN | bit 0: interrupt while a record waits; reset 0 |
 | 0C | HEAD | bits 1:0: 1 keyboard, 2 mouse, 0 none waits; bit 4: socket, 0 left; bits 15:8: modifiers or buttons; bits 31:24, 23:16: keys 1, 2, or the wheel, signed, in 31:24 and 0 in 23:16 |
 | 10 | DATA | keys 3 to 6 from bits 31:24 down; or dx in 31:16 and dy in 15:0, signed |

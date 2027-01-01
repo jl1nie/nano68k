@@ -3,18 +3,18 @@
 // strobe. Parts: directed cases; serial events (reports, CPU accesses, resets) each compared with the model; all four
 // sources at once while the CPU pops, checked source by source.
 `timescale 1ns/1ps
-module tb_input138 #(parameter int CLOCK_HZ = 2_500_000);   // the 8 ms are CLOCK_HZ/125 clocks: 20,000 here
+module tb_input138 #(parameter int CLOCK_HZ = 2_500_000, parameter bit BLOCK = 0);   // the 8 ms are CLOCK_HZ/125 clocks: 20,000 here
   localparam int HOLD = CLOCK_HZ / 125;
   localparam int ID = 0, STATUS = 4, INTEN = 8, HEAD = 12, DATA = 16, POP = 20;
   real half = 20, usb_half = 10.4167, T;
   logic clk = 0, usb_clk = 0;
   logic rst_n = 0, dev_reset = 0, sel = 0, we = 0; logic [11:0] addr = 0; logic [3:0] be = 0; logic [31:0] wdata = 0;
-  wire ack, err, irq; wire [31:0] rdata;
+  wire ack, err, irq; wire [31:0] rdata, value; logic attached = 0;
   logic [1:0] kbd_report = 0, mouse_report = 0;
   logic [1:0][7:0] kbd_modifiers = 0, mouse_btn = 0, mouse_wheel = 0;
   logic [1:0][47:0] kbd_keys = 0;
   logic [1:0][11:0] mouse_dx = 0, mouse_dy = 0;
-  input138 #(.CLOCK_HZ(CLOCK_HZ)) dut(.*);
+  input138 #(.CLOCK_HZ(CLOCK_HZ), .BLOCK(BLOCK)) dut(.*);
   int seed, events, cycle = 0;
   initial begin
     if (!$value$plusargs("seed=%d", seed)) seed = 1;

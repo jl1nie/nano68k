@@ -1,6 +1,6 @@
 // The whole 138K system with a card model and a memory: does the boot ROM start the card's image, or say why not?
 // +card=HEX (from sector 8) +says=TEXT (_ for blank) +code=HEX: what must be printed, and the progress code then
-// +times=N: how often. +picture: the image is display_image.S; each picture it announces is compared pixel by pixel. +input: the image is input_image.S; reports are sent when it is ready. Faults: +poke=BYTE +crc=BLOCK +crctimes=N +dead +notready +old +stuck=BIT +dq=BIT +noirq +nmi; +again: insert card, then Ctrl-R; +keys=HEX +rom=HEX
+// +times=N: how often. +picture: the image is display_image.S; each picture it announces is compared pixel by pixel. +input: the image is input_image.S; INPUT frames and a report are sent when it is ready. Faults: +poke=BYTE +crc=BLOCK +crctimes=N +dead +notready +old +stuck=BIT +dq=BIT +noirq +nmi; +again: insert card, then Ctrl-R; +keys=HEX +rom=HEX
 `timescale 1ns/1ps
 module tb_m138k;
   parameter int RAM = 32'h0010_0000;                // its upper half is the framebuffer
@@ -16,12 +16,6 @@ module tb_m138k;
   logic usb_clk = 0; logic [1:0] kbd_report = 0, mouse_report = 0; logic [1:0][7:0] kbd_modifiers = 0, mouse_btn = 0, mouse_wheel = 0;
   logic [1:0][47:0] kbd_keys = 0; logic [1:0][11:0] mouse_dx = 0, mouse_dy = 0; bit input_ready = 0;
   initial if ($test$plusargs("input")) begin #3.1; forever #10.4167 usb_clk = !usb_clk; end
-  initial begin
-    wait (input_ready); repeat (100) @(negedge usb_clk);
-    kbd_modifiers[1] = 8'h02; kbd_keys[1] = 48'h040506070809; kbd_report[1] = 1; @(negedge usb_clk); kbd_report[1] = 0; kbd_keys[1] = 0;
-    repeat (4800) @(negedge usb_clk);               // 100 us
-    mouse_btn[0] = 1; mouse_dx[0] = -12'sd3; mouse_dy[0] = 12'd5; mouse_wheel[0] = -8'sd1; mouse_report[0] = 1; @(negedge usb_clk); mouse_report[0] = 0;
-  end
   m138k_system #(.RAM_BYTES(RAM)) dut(.pix_clk, .pix_reset, .de, .hsync, .vsync, .gray, .clk, .rst_n, .keys, .progress, .stopped, .panicked, .uart_rx, .uart_tx, .sd_clk, .sd_cmd_o, .sd_cmd_oe, .sd_cmd_i(cmd), .sd_dat_o, .sd_dat_oe, .sd_dat_i(dat),
     .usb_clk, .kbd_report, .kbd_modifiers, .kbd_keys, .mouse_report, .mouse_btn, .mouse_dx, .mouse_dy, .mouse_wheel,
     .m_reset, .m_valid, .m_write, .m_ready, .m_rvalid, .m_addr, .m_wdata, .m_be, .m_rdata);
@@ -100,16 +94,54 @@ module tb_m138k;
   endtask
   initial begin int taken; taken = 0; forever begin wait (asked != taken); taken = asked; picture(taken); end end
 
-  // terminal
+  // terminal. After the bench's HELLO (+input) the line is framed: the answer is taken out and checked.
+  bit framed = 0; int dle = 0, answers = 0; logic [7:0] answer[$];
+  function automatic logic [15:0] crc(logic [7:0] s[$]);   // CRC-16 CCITT; zero over a frame with its CRC
+    logic [15:0] c; c = 16'hFFFF;
+    foreach (s[i]) begin c ^= {s[i], 8'd0}; repeat (8) c = c[15] ? {c[14:0], 1'b0} ^ 16'h1021 : {c[14:0], 1'b0}; end
+    return c;
+  endfunction
   string text = "", says = "image ok", s; int code = 'h0C, times = 1, seen = 0; logic [7:0] b;
   initial forever begin
     @(negedge uart_tx); repeat (217 + 108) @(posedge clk); for (int i = 0; i < 8; i++) begin b[i] = uart_tx; repeat (217) @(posedge clk); end
-    if (!uart_tx) $fatal(1, "no stop bit"); if (b == 8'h0A) $display("%0.1f ms: %s", real'(cyc) / 25000, text); if (b == 8'h0A && $test$plusargs("picture") && text.len() == 2 && text[0] == "p") asked = int'(text[1]) - "0";
+    if (!uart_tx) $fatal(1, "no stop bit");
+    if (framed && dle == 0 && b == 8'h10) begin dle = 1; continue; end
+    if (dle == 1 && b != 8'h10) begin dle = 2; answer = {b}; continue; end
+    if (dle == 2) begin
+      answer.push_back(b);
+      if (answer.size() > 2 && answer.size() == int'(answer[1]) + 4) begin
+        if (answer[0] != 8'h20 || answer[1] != 6 || answer[2] != 1 || answer[3] != 8 || crc(answer) != 0) $fatal(1, "HELLO answer");
+        answers++; dle = 0;
+      end
+      continue;
+    end
+    dle = 0;
+    if (b == 8'h0A) $display("%0.1f ms: %s", real'(cyc) / 25000, text); if (b == 8'h0A && $test$plusargs("picture") && text.len() == 2 && text[0] == "p") asked = int'(text[1]) - "0";
     if (b == 8'h0A && text == "input ready") input_ready = 1;
     if (b == 8'h0A) text = ""; else if (b != 8'h0D) text = {text, string'(b)};
     if (text == says && b != 8'h0D) seen++;
   end
   task automatic key(logic [7:0] c); uart_rx = 0; repeat (217) @(posedge clk); for (int i = 0; i < 8; i++) begin uart_rx = c[i]; repeat (217) @(posedge clk); end uart_rx = 1; repeat (434) @(posedge clk); endtask
+
+  // ---- +input: a key and a movement as the PC sends them, then a report on socket 1's ports
+  task automatic send_frame(logic [7:0] code, logic [7:0] data[$]);
+    logic [7:0] f[$]; logic [15:0] c;
+    f = {code, 8'(data.size())}; foreach (data[i]) f.push_back(data[i]);
+    c = crc(f); f.push_back(c[15:8]); f.push_back(c[7:0]);
+    key(8'h10); foreach (f[i]) key(f[i]);
+  endtask
+  task automatic send_input(logic [55:0] k, logic [7:0] btn, logic [15:0] x, logic [15:0] y, logic [7:0] w);
+    send_frame(8'h21, '{k[55:48], k[47:40], k[39:32], k[31:24], k[23:16], k[15:8], k[7:0], btn, x[15:8], x[7:0], y[15:8], y[7:0], w});
+  endtask
+  initial begin
+    wait (input_ready);
+    framed = 1; send_frame(8'h20, '{8'd1, 8'd0});
+    send_input(56'h0, 0, 16'd100, 16'd200, 8'd10);     // sets the counters
+    send_input(56'h02_04_05_06_07_08_09, 0, 16'd100, 16'd200, 8'd10);
+    send_input(56'h02_04_05_06_07_08_09, 8'd1, 16'd97, 16'd205, 8'd9);
+    repeat (1000) @(posedge clk); @(negedge usb_clk);
+    kbd_modifiers[1] = 8'h20; kbd_keys[1] = 48'h1B1C1D000000; kbd_report[1] = 1; @(negedge usb_clk); kbd_report[1] = 0; kbd_keys[1] = 0;
+  end
 
   int poke = -1, fd, slowest = 0; string file; logic [7:0] img [262144 - 4096]; longint limit = 6_000_000;
   task automatic await(string w, int n); while (seen < n) begin @(posedge clk); if (cyc > limit) $fatal(1, "never says \"%s\" %0d times; progress %h, now \"%s\"", w, n, progress, text); end if (progress != 8'(code)) $fatal(1, "progress code %h, want %h", progress, code); endtask
@@ -131,6 +163,7 @@ module tb_m138k;
       card.f_dead = 0; key("x"); repeat (20000) @(posedge clk); if (progress != 8'(code)) $fatal(1, "any key restarts"); says = "image ok"; code = 'h0C; seen = 0; key(8'h12); limit = cyc + 6_000_000; await(says, 1);
     end
     if ($test$plusargs("picture") && pictures != 5) $fatal(1, "%0d of 5 pictures compared", pictures);
+    if ($test$plusargs("input") && answers != 1) $fatal(1, "%0d answers to HELLO", answers);
     $display("PASS after %0d clocks, %0d card commands", cyc, card.commands); $finish;
   end
 endmodule

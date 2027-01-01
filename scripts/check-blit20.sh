@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-sources=(rtl/system/{boot_rom,timer,uart,sd_spi,nano_system}.sv rtl/memory/{sdram_ctl,cpu_cache,cpu_sdram}.sv
+sources=(rtl/system/{boot_rom,timer,uart,sd_spi,host_link,input138,nano_system}.sv rtl/memory/{sdram_ctl,cpu_cache,cpu_sdram}.sv
          rtl/video/{scanout,portrait,blit20}.sv)
 build() { # NAME KHZ [FILE SED]
   local src=("${sources[@]}")

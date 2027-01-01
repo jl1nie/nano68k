@@ -28,6 +28,7 @@ broken=( # NAME|SED
 jobs=()
 slot; build good $rtl & jobs+=($!)
 slot; build ms8 $rtl -GCLOCK_HZ=25000000 & jobs+=($!)          # the 8 ms as built
+slot; build block $rtl -GBLOCK=1 & jobs+=($!)                  # the queue in block RAM, as on the Nano
 for b in "${broken[@]}"; do n=${b%%|*}
   sed "${b#*|}" $rtl >"$tmp/$n.sv"; cmp -s "$tmp/$n.sv" $rtl && { echo "Control $n did not apply" >&2; exit 1; }
   slot; build "$n" "$tmp/$n.sv" & jobs+=($!); done
@@ -38,6 +39,7 @@ good=()
 # CPU clocks of 25, 29, 31.5 and 33.75 MHz against USB's 48, each seed another pair of phases
 s=0; for h in 20 17.241 15.873 14.815; do for i in 1 2; do s=$((s+1)); run "good$s" good +half=$h +seed=$((RANDOM*10+s)); good+=("good$s"); done; done
 run ms8 ms8 +seed=$((RANDOM+1)) +n=300; good+=(ms8)
+run block20 block +seed=$((RANDOM+1)); run block15 block +seed=$((RANDOM+1)) +half=14.815; good+=(block20 block15)
 for b in "${broken[@]}"; do n=${b%%|*}; run "${n}0" $n +seed=1; run "${n}1" $n +seed=2 +half=14.815; done 2>/dev/null
 wait || true
 bad=0

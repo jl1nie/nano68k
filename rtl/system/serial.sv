@@ -9,7 +9,10 @@ module serial #(parameter logic [31:0] CLOCK_HZ = 25_000_000) (
   output logic [31:0] rdata,
   output logic        irq, idle,                    // idle: everything is sent
   input  logic        rxd,
-  output logic        txd
+  output logic        txd,
+  // byte port for host_link.sv; all inputs 0 without one. Contract: docs/host/README.md, The circuit
+  input  logic lk_on, lk_put, lk_req, input logic [7:0] lk_put_data, lk_data,
+  output logic lk_rx, lk_lost, lk_sent, lk_fifo, lk_busy, lk_reset, output logic [7:0] lk_rx_data, lk_fifo_data
 );
   localparam logic [15:0] DIVISOR = 16'((CLOCK_HZ + 57600) / 115200);
   logic [15:0] div; logic [1:0] enable; logic overrun, framing;
@@ -24,16 +27,20 @@ module serial #(parameter logic [31:0] CLOCK_HZ = 25_000_000) (
   wire pop = go && !we && addr[3:2] == 0 && rx_ready, push = wr && addr[3:2] == 0 && tx_room;
 
   logic tx_busy; logic [8:0] tx_shift; logic [3:0] tx_bits; logic [15:0] tx_time;
-  wire take = !tx_busy && tx_ready;
+  wire tx_link = !tx_busy && lk_req;                // the link's bytes go between those of the send FIFO
+  wire take = !tx_busy && tx_ready && !lk_req;
   (* syn_preserve = 1 *) logic [2:0] rx_s;
   logic [1:0] rx_state; logic [2:0] rx_bits; logic [7:0] rx_shift; logic [15:0] rx_time;
   localparam logic [1:0] IDLE = 0, START = 1, DATA = 2, STOP = 3;
   wire rx = rx_s[2], sample = rx_time == 0;
-  wire arrived = rx_state == STOP && sample, store = arrived && !rx_used[8];
-  assign idle = tx_used == 0 && !tx_busy;
+  wire arrived = rx_state == STOP && sample, store = (arrived && !lk_on || lk_put) && !rx_used[8];
+  assign idle = tx_used == 0 && !tx_busy && !lk_req;
+  assign lk_rx = arrived, lk_rx_data = rx_shift, lk_lost = lk_put && rx_used[8];
+  assign lk_sent = tx_link && rst_n, lk_fifo = take && rst_n, lk_fifo_data = tx_q;
+  assign lk_busy = tx_busy, lk_reset = !rst_n;
 
   always_ff @(posedge clk) begin if (push) tx_mem[tx_in[7:0]] <= wdata[7:0]; tx_q <= tx_mem[tx_out[7:0]]; end
-  always_ff @(posedge clk) begin if (store) rx_mem[rx_in[7:0]] <= rx_shift; rx_q <= rx_mem[rx_out[7:0]]; end
+  always_ff @(posedge clk) begin if (store) rx_mem[rx_in[7:0]] <= lk_put ? lk_put_data : rx_shift; rx_q <= rx_mem[rx_out[7:0]]; end
 
   always_ff @(posedge clk) begin
     ack <= first && !bad;
@@ -63,9 +70,10 @@ module serial #(parameter logic [31:0] CLOCK_HZ = 25_000_000) (
         tx_bits <= tx_bits - 1'b1;
         if (tx_bits == 0) tx_busy <= 0;
       end
-    end else if (take) begin
-      tx_busy <= 1; txd <= 0; tx_shift <= {1'b1, tx_q};
-      tx_out <= tx_out + 1'b1; tx_bits <= 9; tx_time <= div - 1'b1;
+    end else if (tx_link || take) begin
+      tx_busy <= 1; txd <= 0; tx_shift <= {1'b1, tx_link ? lk_data : tx_q};
+      tx_bits <= 9; tx_time <= div - 1'b1;
+      if (take) tx_out <= tx_out + 1'b1;
     end
 
     // Sample in the middle of each bit, timed from the falling edge of the start bit.
@@ -81,9 +89,10 @@ module serial #(parameter logic [31:0] CLOCK_HZ = 25_000_000) (
       STOP: if (sample) begin
         rx_state <= IDLE;                           // the next start needs a falling edge
         if (!rx) framing <= 1;
-        if (rx_used[8]) overrun <= 1; else rx_in <= rx_in + 1'b1;
+        if (!lk_on) begin if (rx_used[8]) overrun <= 1; else rx_in <= rx_in + 1'b1; end
       end
     endcase
+    if (lk_put) begin if (rx_used[8]) overrun <= 1; else rx_in <= rx_in + 1'b1; end
     if (!rst_n || dev_reset) begin
       enable <= 0; overrun <= 0; framing <= 0; irq <= 0; ack <= 0; err <= 0;
       rx_in <= 0; rx_out <= 0; rx_ready <= 0; rx_state <= IDLE; rx_s <= 3'b111;
