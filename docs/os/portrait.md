@@ -50,9 +50,13 @@ xgray in portrait, the CPU draws everything, ms per scene:
 Before the first round xgray computes the sky for 72 s and 57 s. That is not in the times, and too long.
 
 **Simulation:** the portrait display session passes: directions 2, 0 and 1 with `fbturn`, `fbturn 3` refused, every character of 80 rows, 45 rows back in landscape, 80 rows after 200 scrolled lines; a wrong pixel
-and a wrong character are noticed. A kernel with `FB_TURN=1` boots to a shell.
+and a wrong character are noticed. A kernel with `FB_TURN=1` boots to a shell in portrait, all 80 rows right.
 
 **Under Xvfb**, 8 and 24 bits: xgray in landscape draws the same pictures as before, two portrait runs are equal and have four grays only. Xvfb has no two-bit depth.
 
-**Not run:** the full check-netbsd.sh with this kernel, so card errors (faults) and unreadable swap (swapfault), which the board cannot produce, were last checked with the kernel before this change; check-xserver.sh,
-whose portrait sessions are written; anything of the 138K beyond compiling. ENODEV has not been tried.
+The full check-netbsd.sh was stopped at the user's wish, with this kernel. By then session, faults, regress, display, display-portrait and swapfault had passed and their pictures agreed; swap was not finished
+(it passed on the board). Its last check, of the copied file on the card image, did not run, so the changed script has never run to its end.
+
+**138K, simulation only:** the N138 kernel boots and draws the text in directions 1 and 2 (80 rows) and back in landscape (45 rows), all as in the serial output. No board.
+
+**Not run:** check-xserver.sh, whose portrait sessions are written; X in portrait on the 138K. ENODEV has not been tried.
