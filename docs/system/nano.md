@@ -52,7 +52,7 @@ cleared. All enables are off after reset. The acknowledge makes no bus cycle.
 |---:|---|---|
 | 6 | Serial port | spltty |
 | 5 | Timer | splclock |
-| 4 | Reserved for input devices | |
+| 4 | Reserved for input devices: [specified](../host/README.md#the-circuit), not built | |
 | 3 | Reserved for a network link | splnet |
 | 2 | SD card | splbio |
 | 7, 1 | Unused; soft interrupts are emulated by the kernel | |

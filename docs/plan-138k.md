@@ -23,7 +23,8 @@ Every result below is from simulation or the tools' estimates after place and ro
 3. **Gowin's DDR3 IP first, behind our own line port.** The installed Education 1.9.11.03 contains it and lists GW5AST-138C. Whether it generates, routes and calibrates is the first thing to find out.
    If it fails, or its licence does not go with a GPL CPU, we write or choose another controller; nothing above the line port changes.
 4. **One new thing at a time on the board**, each with its own small bitstream. On the Nano the SD card and the HDMI output failed in ways no simulation had shown.
-5. The CPU is not changed for speed without a reviewed decision and the full acceptance run.
+5. **Keyboard and mouse come from the [PC program](host/README.md) first**, decided 2027-01-02. The USB core follows before M5, which must work without a host.
+6. The CPU is not changed for speed without a reviewed decision and the full acceptance run.
 
 ## Part A: without a board
 
@@ -33,8 +34,8 @@ Every result below is from simulation or the tools' estimates after place and ro
 | A2 | **Repeatable timing.** At least three placement settings of the whole system | A1 | each reaches 27.8 MHz (10% slack at 25 MHz), no violations; script and reports recorded |
 | A3 | **DDR3.** Specification `docs/memory/ddr3.md`; generate the IP; bridge from the 256-bit line port to it with the clock crossing | – | bench with random traffic, refresh and latency against a model, broken variants caught; routed with the system, no violations |
 | A4 | **Board top** `boards/console138k`: PLLs for CPU, pixel, serialiser, USB and DDR3; reset; HDMI output; pins from the schematic or two agreeing sources | A3 for DDR3 | a complete bitstream with constrained pins and crossings meets A2's limits |
-| A5 | **Keyboard and mouse software:** `/dev/input0`, console typing, Xnano, [as specified](system/input138.md) | – | acceptance point 4 there, with reports driven by the bench |
-| A6 | **USB core:** [four points](system/input138.md#usb-side) before it is adopted | A1, permission to run its tests | a keyboard and a mouse model at the wires reach NetBSD; two copies routed |
+| A5 | **Keyboard and mouse from the PC:** steps H1, H2 and H5 of the [PC program](host/README.md#order), tried on the Nano first | – | its acceptance points 1 to 3 on the 138K system |
+| A6 | **USB core, after B8:** [four points](system/input138.md#usb-side) before it is adopted | A1, permission to run its tests | a keyboard and a mouse model at the wires reach NetBSD; two copies routed |
 | A7 | **Software left from the Nano:** X in portrait and the quick text on the N138 system; card image for the 138K | – | check-xserver.sh in both orientations; the image starts in the whole-system bench |
 | A8 | **Netlist check of the CPU** | A2 | a chosen part of the acceptance tests passes on the routed netlist |
 | A9 | **Test bitstreams** for part B: clocks and serial port, test picture, memory test | A3, A4 | each routed, and simulated as far as possible |
@@ -70,15 +71,15 @@ Each step starts only when the one before has passed. Results go into `docs/syst
 | B5 | CPU with boot ROM and L2 on DDR3; our CPU tests from the card or ROM | all pass at 25 MHz |
 | B6 | SD card: several real cards, 1 and 4 lines, errors, removal | reads and writes compared; recovery works |
 | B7 | NetBSD: single user, `regress`, `swap`, file check, reboot, then a normal start with login; 16, 32, 64 and 128 MiB | all pass; times compared with the simulation |
-| B8 | X in both orientations, `xgray`, `xspeed`, `xtext` | the user finds the picture right; times recorded |
-| B9 | USB keyboard and mouse at both sockets, pulled out and put back | acceptance point 5 of [input138](system/input138.md) |
+| B8 | X in both orientations with the PC's keyboard and mouse, `xgray`, `xspeed`, `xtext` | the user finds the picture right; times recorded |
+| B9 | Later, with A6: USB keyboard and mouse at both sockets, pulled out and put back | acceptance point 5 of [input138](system/input138.md) |
 | B10 | Circuit in flash, start without a PC, mixed load for 24 hours | no crash, no wrong data, no black picture |
 
-**B1 to B7 and the soak of B10 close M3.** B8 and B9 are the hardware part of M4.
+**B1 to B7 and the soak of B10 close M3.** B8 is the hardware part of M4, B9 belongs to M5.
 
 ## Part C: ku and the TurboKu IDE
 
-Independent of the board until C4; the Nano can run the early tests.
+Independent of the board until C4; the Nano can run the early tests, if the Nano's 8 MiB or the lack of a 138K gets in the way, the [emulator](host/emulator.md), now on hold, is decided again.
 
 | | Work | Done when |
 |---|---|---|
@@ -90,7 +91,7 @@ Independent of the board until C4; the Nano can run the early tests.
 
 ## Part D: later, optional
 
-- **33.75 MHz.** First placement settings after A1. Then one more register around the data cache's addresses, where the slow paths of the 25 MHz run were; that touches restart after faults and needs decision 5.
+- **33.75 MHz.** First placement settings after A1. Then one more register around the data cache's addresses, where the slow paths of the 25 MHz run were; that touches restart after faults and needs decision 6.
 - Larger first-level caches: the [model](system/m138k.md#memory-latency-and-caches) predicts more from them than from anything else, but they need block RAMs and change the CPU. Decide after B4 has measured the memory.
 - High-speed SD, Linux on the AE350 (S1).
 
@@ -98,8 +99,8 @@ Independent of the board until C4; the Nano can run the early tests.
 
 ```
 A1 -> A2 -> A8
-A1 -> A6 ------------------------> B9
-A3 -> A4 -> A9 -> B1..B7 -> B8 -> B9 -> B10
+A3 -> A4 -> A9 -> B1..B7 -> B8 -> B10
+A1, B8 -> A6 -> B9
 A5, A7 ----------------> B7, B8
 C1 -> C2 -> C3 ----------------> C4 -> C5
 ```
@@ -120,5 +121,5 @@ Start with **A1 and A3**: they decide whether everything fits. A5 and C1 can run
 ## Open decisions for the user
 
 1. Is a Console with the 138K module here or ordered? Parts A and C do not wait for it.
-2. May the tests of the USB core be run, which needs a Docker image with a RISC-V compiler?
+2. Not urgent any more: may the tests of the USB core be run, which needs a Docker image with a RISC-V compiler?
 3. The project licence. AP68040 is under GPL-2.0 or later, the USB core under Apache-2.0, the DDR3 IP under Gowin's terms. This must be settled before bitstreams are published.

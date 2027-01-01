@@ -15,7 +15,7 @@ The open work on the 138K, step by step with its tests: [138K work plan](plan-13
 
 **Next, in this order.** The first three need no board.
 
-1. Keyboard and mouse: kernel driver and X server, then the choice of a USB host core.
+1. [PC program](host/README.md): keyboard and mouse from the PC for both boards, kernel driver and X server. An [emulator](host/emulator.md) is on hold. The USB host core comes later.
 2. m68k backend of the ku compiler for NetBSD 1.6.2 (ELF).
 3. First version of the TurboKu IDE on the simulated machine.
 4. With the board: pins, memory controller, HDMI, SD card and serial port, then the board tests of M1 to M4.

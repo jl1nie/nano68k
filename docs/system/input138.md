@@ -2,6 +2,8 @@
 
 **Status: specified 2026-12-31. The circuit and its registers pass in simulation and are in the system; not synthesised. No driver. The USB core below has been read about, not run.**
 
+**2027-01-02:** reports come from the [PC program](../host/README.md) first, through the same queue and driver, on the Nano too. The USB core comes later.
+
 Goal: a USB keyboard and mouse work at the NetBSD console and in X, so that the machine needs no host. Keyboards and mice only; storage, sound and game pads are out of scope.
 
 ## USB side
