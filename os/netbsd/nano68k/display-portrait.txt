@@ -1,0 +1,29 @@
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send e=$(echo x | awk '{printf "%c", 27}'); c="$e[H$e[J"; a=0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ; echo set$((1+1))
+expect set2
+expect # 
+send fbturn; /sbin/fbturn 3 || echo refused$((1+1))
+expect refused2
+expect # 
+send fbturn 2; t=$(fbturn); echo "$c"; echo turn$t; ls -l /bin /sbin; echo $a$a; echo two$((1+1))
+expect turn2
+expect two2
+pause 300
+shot two
+send fbturn 0; t=$(fbturn); echo "$c"; echo turn$t; ls -l /bin /sbin; echo $a$a$a; echo zero$((1+1))
+expect turn0
+expect zero2
+pause 300
+shot zero
+send fbturn 1; t=$(fbturn); echo "$c"; echo turn$t; ls -l /bin /sbin /dev; echo list$((1+1))
+expect turn1
+expect list2
+send i=0; while [ $i -lt 200 ]; do echo "line $i of the scrolling test in portrait"; i=$(($i+1)); done; echo scroll$((1+1))
+mark
+expect scroll2
+elapsed 0 30000
+send echo $a$a$a$a; echo "$e[20;80Hmoved$e[80;1H"; echo end$((1+1))
+expect end2
+pause 300

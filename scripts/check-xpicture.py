@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """check-xpicture.py PICTURE.pgm DEPTH: compare every pixel with the picture that
-os/netbsd/xnano/xpicture.c asks for, computed here from the meaning of the X requests."""
+os/netbsd/xnano/xpicture.c asks for, computed here from the meaning of the X requests.
+The size, 1280x720 or 720x1280, comes from the header of the picture."""
 import sys
 
-W, H = 1280, 720
 data = open(sys.argv[1], "rb").read()
-header = b"P5\n1280 720\n255\n"
-if not data.startswith(header) or len(data) != len(header) + W * H:
-    sys.exit("not a 1280x720 PGM file")
+for W, H in ((1280, 720), (720, 1280)):
+    header = b"P5\n%d %d\n255\n" % (W, H)
+    if data.startswith(header) and len(data) == len(header) + W * H:
+        break
+else:
+    sys.exit("not a 1280x720 or 720x1280 PGM file")
 m = (1 << int(sys.argv[2])) - 1
 s = [[0] * W for _ in range(H)]
 state = 1
@@ -35,22 +38,22 @@ def copy(x0, y0, w, h, x1, y1):
 
 for i in range(60):
     p = i & m
-    fill(i * 97 % 1100 + i % 7, i * 61 % 560, 30 + i * 5, 20 + i * 3,
+    fill(i * 97 % (W - 180) + i % 7, i * 61 % (H - 160), 30 + i * 5, 20 + i * 3,
          (lambda x, y, old: old ^ p) if i % 3 == 2 else (lambda x, y, old: p))
 image = [[rnd() & m for _ in range(203)] for _ in range(101)]
-fill(37, 580, 203, 101, lambda x, y, old: image[y - 580][x - 37])
-copy(30, 570, 300, 110, 47, 583)
+fill(37, H - 140, 203, 101, lambda x, y, old: image[y - (H - 140)][x - 37])
+copy(30, H - 150, 300, 110, 47, H - 137)
 copy(100, 100, 501, 303, 93, 90)
-fill(701, 600, 333, 77, lambda x, y, old: ((x - 3) % 8 * ((y - 5) % 8) + (x - 3) % 8) & m)
+fill(W - 579, H - 120, 333, 77, lambda x, y, old: ((x - 3) % 8 * ((y - 5) % 8) + (x - 3) % 8) & m)
 dot = lambda x, y: (((x - 3) % 8) ** 2 + 3 * ((y - 5) % 8)) % 5 < 2
-fill(1050, 590, 201, 99, lambda x, y, old: m if dot(x, y) else 0)
+fill(W - 230, H - 130, 201, 99, lambda x, y, old: m if dot(x, y) else 0)
 fill(5, 7, 333, 55, lambda x, y, old: m if dot(x, y) else None)
 for i in range(40):
     p = (i + 1) & m
     fill(11 + i, 400 + i * 3, 890 + i * 6, 1, lambda x, y, old: p)
-    fill(500 + i * 5, 20 + i, 1, 681 - 2 * i, lambda x, y, old: p)
+    fill(500 + i * 5, 20 + i, 1, H - 39 - 2 * i, lambda x, y, old: p)
     for k in range(301):
-        s[50 + k][800 + i * 4 + k] = p
+        s[50 + k][W - 480 + i * 4 + k] = p
 for i in range(500):
     p = rnd() & m
     x = rnd() % W

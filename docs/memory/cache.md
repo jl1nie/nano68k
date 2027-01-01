@@ -18,9 +18,9 @@ ordering behaviour. Baseline: 6 cycles for a translated read from SDRAM.
   access waits for it. A read hit may pass it, because the line is already updated.
 - After reset the tags are cleared, 1024 cycles, and SDRAM accesses wait.
 - Table walks use the same path, so descriptors are coherent.
-- (Until the Nano's [BitBLT](../video/blit20.md) is built, which brings its own rule for the framebuffer.) The CPU is the only writer of memory, so the cache is invisible to software. The
-  CACR and the cache-inhibit bit are ignored. **A DMA master must invalidate lines
-  before this stays true.** Buffered writes cannot report a bus error; SDRAM has
+- The CPU is the only writer of memory, except in the framebuffer, the last 256 KiB, which [BitBLT](../video/blit20.md) writes too. So at most one line of the framebuffer is in the
+  cache; filling another removes it, and so do the start and the end of a BitBLT command, before its STATUS says that it is done. With that the cache is invisible to software. The
+  CACR and the cache-inhibit bit are ignored. **Any further DMA master needs its own rule before this stays true.** Buffered writes cannot report a bus error; SDRAM has
   none.
 
 Best case in CPU cycles, from the cycle in which the CPU presents the address: read

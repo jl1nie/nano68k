@@ -1,6 +1,7 @@
 #!/bin/bash
 # card.sh WORK_DIR SETS_DIR X_DIR OUT.img: card for scripts/check-xserver.sh, after
-# os/netbsd/nano68k/build.sh (kernel in WORK_DIR) and build.sh here (X_DIR).
+# os/netbsd/nano68k/build.sh (kernel in WORK_DIR) and build.sh and demo.sh here (both into X_DIR).
+# For /sbin/fbturn, first copy the one the kernel build leaves beside its card image into X_DIR.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); work=$(realpath "$1"); sets=$(realpath "$2"); x=$(realpath "$3"); out=$(realpath -m "$4")
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT

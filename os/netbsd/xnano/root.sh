@@ -1,12 +1,13 @@
 #!/bin/bash
 # root.sh SETS_DIR OUT.img: small root with the X server and official clients. SETS_DIR holds base.tgz,
 # xbase.tgz, xcontrib.tgz and xfont.tgz. Runs in the container of card.sh, fills /r.
+# /x: Xnano and xpicture (build.sh), xgray (demo.sh) and, if there, the kernel build's fbturn.
 set -euo pipefail
 . /port/dev.sh
 mkdir -p /r; cd /r
 x=usr/X11R6
-for f in bin/{sh,cat,date,dd,echo,kill,ls,mkdir,ps,rm,sleep,stty,sync} sbin/{init,fsck_ffs,mount,mount_ffs,sysctl,swapctl,reboot} \
-  usr/bin/{awk,vmstat} usr/libexec/ld.elf_so usr/lib/libc.so.12{,.83.2} usr/lib/libm.so.0{,.1} usr/lib/libtermcap.so.0{,.5} \
+for f in bin/{sh,cat,chmod,cp,date,dd,echo,kill,ls,mkdir,ps,rm,sleep,stty,sync} sbin/{init,fsck_ffs,mount,mount_ffs,sysctl,swapctl,reboot} \
+  usr/bin/{awk,cksum,tail,vmstat} usr/libexec/ld.elf_so usr/lib/libc.so.12{,.83.2} usr/lib/libm.so.0{,.1} usr/lib/libtermcap.so.0{,.5} \
   usr/lib/libkvm.so.5{,.1} usr/share/misc/termcap; do echo ./$f; done > /tmp/base
 tar tzf "$1/base.tgz" > /tmp/have; grep -vxFf /tmp/have /tmp/base >&2 || true
 grep -xFf /tmp/have /tmp/base > /tmp/files; tar xzpf "$1/base.tgz" -T /tmp/files
@@ -19,7 +20,8 @@ tar xzpf "$1/xbase.tgz" -T /tmp/files
 tar xzpf "$1/xfont.tgz" ./$x/lib/X11/fonts/misc/{6x13,6x13B,7x13,7x13B,8x13,8x13B,cursor}.pcf.gz ./$x/lib/X11/fonts/misc/fonts.{dir,alias}
 # The font directory lists only what is here.
 ( cd $x/lib/X11/fonts/misc; sed 1d fonts.dir | while read -r f rest; do [ ! -e "$f" ] || echo "$f $rest"; done > /tmp/l; { wc -l < /tmp/l; cat /tmp/l; } > fonts.dir )
-install -m 755 /x/Xnano $x/bin/Xnano; install -m 755 /x/xpicture $x/bin/xpicture
+for f in Xnano xpicture xgray; do install -m 755 /x/$f $x/bin/$f; done
+[ ! -e /x/fbturn ] || install -m 555 /x/fbturn sbin/fbturn
 # Every shared library that a program or library names must be here.
 for f in $x/bin/* $x/lib/lib* usr/lib/lib* bin/* sbin/* usr/bin/*; do
   /usr/nb/tools/bin/m68k--netbsdelf-objdump -p "$f" 2>/dev/null | awk '$1=="NEEDED"{print $2}' | while read -r l; do

@@ -1,6 +1,6 @@
 // TG68K, MMU, SDRAM, boot ROM, registers and scanout. Board clocks, SDRAM pins and
 // HDMI stay in the board top. Contract: docs/system/nano.md, bus in docs/memory/cpu-bus.md
-module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
+module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1, parameter bit BLIT = 1) (
   input logic cpu_clk, mem_clk, pix_clk, cpu_reset, mem_reset, pix_reset,
   input logic key_mode, key_depth2, short_run,
   output logic [7:0] progress, output logic underrun, halted, reset_request,
@@ -78,7 +78,7 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
         'h000: if (sys) reg_q <= 16'h4e32;
         'h002: if (sys) reg_q <= 1;
         'h004: if (sys) reg_q <= {9'b0, serial_irq, timer_irq, 2'b0, card_irq, 2'b0}; else if (video) reg_q <= {14'b0, 1'b1, under_s[1]};   // bit 1: can turn
-        'h012: if (video) reg_q <= {12'b0, blit_busy, 3'b100};       // STATUS, the low half of the long at 10
+        'h012: if (video) reg_q <= {12'b0, blit_busy, BLIT, 2'b0};    // STATUS, the low half of the long at 10
         'h006: if (sys) reg_q <= {8'b0, progress};
         'h00a: if (sys) reg_q <= 8;
         'h00c: if (sys) reg_q <= {short_run, 13'b0, depth_s[1], mode_s[1]};

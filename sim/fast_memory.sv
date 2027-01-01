@@ -1,6 +1,7 @@
 // Stand-ins for cpu_sdram and sdram_ctl in long simulations (check-netbsd.sh): memory
 // that answers after a fixed number of CPU clocks, without a memory clock. The real pair is
-// covered by check-system.sh and check-sdram.sh.
+// covered by check-system.sh and check-sdram.sh. The video port answers from its own copy of the
+// memory, which the bench fills to take a portrait picture; its clock runs only then.
 `timescale 1ns/1ps
 module cpu_sdram(
   input logic cpu_clk, mem_clk, cpu_reset, mem_reset,
@@ -24,7 +25,7 @@ module cpu_sdram(
   end
   assign c_req=0, c_we=0, c_addr=0, c_be=0, c_wdata=0;
 endmodule
-// No BitBLT here: its port is never granted, so a command would stay busy.
+// No BitBLT here: its port is never granted. The bench sets BLIT=0, so STATUS says so and the CPU draws.
 module sdram_ctl #(parameter int CLK_KHZ = 64800, parameter logic [20:0] B_BASE = 0, parameter int B_BITS = 16) (
   input logic clk, reset, output logic ready,
   input logic c_req, c_we, input logic [20:0] c_addr, input logic [3:0] c_be, input logic [31:0] c_wdata,
@@ -35,5 +36,13 @@ module sdram_ctl #(parameter int CLK_KHZ = 64800, parameter logic [20:0] B_BASE 
   output logic cke, cs_n, ras_n, cas_n, we_n, output logic [3:0] dqm, output logic [1:0] ba,
   output logic [10:0] a, input logic [31:0] dq_i, output logic [31:0] dq_o, dq_oe
 );
-  assign c_gnt=0, c_rvalid=0, v_gnt=0, v_rvalid=0, b_gnt=0, b_wtake=0, b_rvalid=0;
+  assign c_gnt=0, c_rvalid=0, b_gnt=0, b_wtake=0, b_rvalid=0;
+  logic [31:0] mem [0:2097151]; logic [20:0] a_v; logic [3:0] left=0; logic [5:0] apart;
+  initial begin v_gnt=0; v_rvalid=0; end
+  always_ff @(posedge clk) begin
+    v_gnt <= 0; v_rvalid <= 0;
+    if (left!=0) begin v_rvalid<=1; v_rdata<=mem[a_v]; a_v<=a_v+21'(apart); left<=left-1'b1; end
+    else if (v_req && !v_gnt) begin v_gnt<=1; a_v<=v_addr; apart<=v_step; left<=v_len; end
+    if (reset) begin v_gnt<=0; v_rvalid<=0; left<=0; end
+  end
 endmodule

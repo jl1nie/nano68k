@@ -101,11 +101,12 @@ mode 0 on and a master that never pauses, reads / writes in MB/s; both direction
 | Pixel clock limit | 104.5 MHz | 102.6 MHz |
 | Logic / block RAMs | 47% / 293 of 340 | 47% / 293 of 340 |
 
-- No hold violations. So 25 MHz is met if the tool is asked for more; asked for just 25 MHz it stopped short. The slow paths of that run are inside the CPU, data cache addresses, 82% wiring.
+- No hold violations. So 25 MHz is met if the tool is asked for more (asked for 30 MHz it reaches 28.5); asked for just 25 MHz it stopped short. The slow paths of that run are inside the CPU, data cache addresses, 82% wiring.
 - **Block RAMs: 293, not the 270 planned.** Synthesis counts 20 for the strip buffers as planned and 241 in all; after placement the report has 52 more, before this change 30 more. So the
   buffers probably take 40. The USB core and the memory controller still have to fit into the remaining 47.
 
 **Board, 2027-01-02, Tang Nano 20K.** A boot ROM made by scripts/portrait-rom.sh from sim/portrait_rom.c shows an upright test picture in both directions, with two bits and with one, 12 s each.
 At 16.2 MHz direction, frame, circle and patterns are right, seen by eye on one monitor; at 20.25 MHz the pictures appear too. A second version also moves a box and writes, reads and compares
-memory all the time: at 20.25 MHz no underrun and no memory error in the first rounds. **Point 6 is open** until the demo has run in portrait at both clocks without the picture going black, as it
-once did [under load](../system/nano.md#board-results); that needs X in portrait.
+memory all the time: at 20.25 MHz no underrun and no memory error in the first rounds. The landscape demo [xgray](../os/xdemo.md) under X, looped for about eight minutes on the
+20.25 MHz build with this circuit, never went black. The same demo in portrait was seen
+right at 16.2 MHz (direction 1) and 20.25 MHz (direction 2, about two minutes) and never went black: **point 6 is met**, see [portrait.md](../os/portrait.md#results).

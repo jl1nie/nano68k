@@ -13,7 +13,7 @@ Character device, major 9, minor 0, for root.
 - `FBIOSDEPTH` (int) selects 1 or 2 bits per pixel and clears the picture; other values give EINVAL.
 - `mmap` gives the 256 KiB of framebuffer memory; the picture starts at offset 0, 1280x720, lines
   without padding, format in [scanout.md](../video/scanout.md).
-- On the 138K, `mmap` at offset 0x100000 (`FBIO_REGS`) gives one page, the display's registers, if its STATUS says that BitBLT is built in; otherwise, and on the Nano, it fails.
+- `mmap` at offset 0x100000 (`FBIO_REGS`) gives one page, the display's registers, if its STATUS says that BitBLT is built in; otherwise it fails.
   The circuit cannot reach memory outside the framebuffer, but the program can also change the display's other registers. The device is for root only.
 - The last close, also when the process dies, clears the picture and brings the text display back
   at an empty screen.
@@ -31,9 +31,9 @@ Character device, major 9, minor 0, for root.
   font files.
 - Local clients (Unix socket) and TCP. TCP is off with `-nolisten tcp`.
 
-## BitBLT on the 138K
+## BitBLT
 
-With the register page, solid fills and copies within the screen go to the [BitBLT circuit](../video/display138.md) through KDrive's acceleration hooks (kaa.c): two bits per pixel,
+With the register page, solid fills and copies within the screen go to the BitBLT circuit ([138K](../video/display138.md), [Nano](../video/blit20.md)) through KDrive's acceleration hooks (kaa.c): two bits per pixel,
 all planes, raster operations copy, XOR, AND, OR and those that reduce to them. Everything else, glyphs too, is drawn by the CPU after waiting for the circuit. The server says at its
 start which of the two draws. Without the page, or with `XNANO_CPU` in the environment, the CPU draws everything; the same binary runs on both boards. The last close of /dev/fb0 waits
 for a command still running before it clears the picture.

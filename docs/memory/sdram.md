@@ -1,7 +1,7 @@
 # Nano SDRAM controller
 
 One controller and arbiter for the 8 MiB SDRAM inside the GW2AR-18, serving a
-single-word CPU port and the [scanout](../video/scanout.md) burst port. The
+single-word CPU port, the [scanout](../video/scanout.md) burst port and the burst port of [BitBLT](../video/blit20.md). The
 TG68K bus adapter, clock generation and pins are separate.
 
 ## Clocks
@@ -43,14 +43,15 @@ the board tuning knob.
 - Video port: reads of 1 to 8 words, returned in order, at any alignment,
   including across rows, banks and the end of memory (wraps to 0). v_step, below 64, is the
   distance in words from one to the next: 1, or 24 and 48 for the [portrait picture](../video/portrait.md).
-- Requests take effect in grant order across both ports.
-- Refresh goes first when due. Otherwise the ports alternate when both wait, so
-  a port waits for at most one refresh and one transfer of the other.
+- BitBLT port: reads and writes of 1 to 9 words, one after the other, with byte enables for the first and the last word written. It wraps inside the framebuffer and reaches nothing else.
+- Requests take effect in grant order across all ports.
+- Refresh goes first when due. Otherwise the ports take turns, so
+  a port waits for at most one refresh and one transfer of each other.
 - No grant before ready. Reset at any time restarts the power-up sequence;
   memory contents are then undefined.
 
 Targets: refresh gap never above 15.625 us; uncontended CPU read at most 200 ns
-from grant to data; CPU request to grant at most 600 ns with both ports busy.
+from grant to data; CPU request to grant at most 600 ns with video busy, 800 ns with BitBLT too.
 
 ## Acceptance
 
