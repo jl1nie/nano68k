@@ -16,7 +16,7 @@ python3 scripts/make-boot-image.py --m138k "$tmp/h.bin" "$tmp/input.img" 0x10000
 od -An -v -tx1 -w1 "$tmp/input.img" >"$tmp/input.hex"
 verilator --binary --timing -j 0 --build-jobs 0 -O3 -Wno-fatal -Wno-lint -Wno-style -Werror-PINMISSING --top-module tb_m138k --Mdir "$tmp/obj" -o tb -I"$r" -I"$r/fpu" \
   "$r/ap68040_pkg.sv" "$r/gen/ap68040_upkg.sv" $(ls "$r"/ap68040*.sv | grep -v _pkg) "$r/fpu/ap040_fpu.v" \
-  rtl/system/{m138k_system,boot_rom040,bus040,virt_devices,intc,clock_ns,serial,sd_host,display,input138}.sv rtl/video/{scanout,scan_fetch,blit}.sv rtl/memory/{l2_cache,mem_share}.sv sim/sd_native.sv sim/ap040/tb_m138k.sv \
+  rtl/system/{m138k_system,boot_rom040,bus040,virt_devices,intc,clock_ns,serial,sd_host,display,input138}.sv rtl/video/{scanout,portrait,scan_fetch,blit}.sv rtl/memory/{l2_cache,mem_share}.sv sim/sd_native.sv sim/ap040/tb_m138k.sv \
   >"$tmp/build.log" 2>&1 || { grep -m8 -A3 Error "$tmp/build.log" >&2; exit 1; }
 cat >"$tmp/list" <<'L'
 all +keys=8001 +limit=40000000

@@ -49,7 +49,7 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
   sd_spi storage(.clk(cpu_clk), .reset(device_reset), .go(device_go && card),
     .buf_go(word_go && card && pa[11:9] == 1), .we(write), .a(pa[8:1]), .d(wdata), .q(card_reg_q),
     .buf_q(card_q), .irq(card_irq), .sck(sd_clk), .mosi(sd_mosi), .cs_n(sd_cs_n), .miso(sd_miso));
-  logic [2:0] vctl; logic [15:0] base;
+  logic [4:0] vctl; logic [15:0] base;        // vctl: on, mode, depth2, turn (2 bits)
   logic [1:0] mode_s, depth_s, under_s;
   boot_rom boot(.clk(cpu_clk), .a(pa[12:1]), .q(rom_q));
   always_ff @(posedge cpu_clk) begin
@@ -65,14 +65,14 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
       if (sys && write && !uds_n && !lds_n && pa[11:0] == 'h006) progress <= wdata[7:0];
       if (sys && write && !uds_n && !lds_n && pa[11:0] == 'h008) reset_request <= wdata == 16'h5253;
       if (video && write && !uds_n && !lds_n) case (pa[11:0])
-        'h000: vctl <= wdata[2:0];
+        'h000: vctl <= wdata[4:0];
         'h002: base <= wdata;
         default: ;
       endcase
       if (!write) case (pa[11:0])
         'h000: if (sys) reg_q <= 16'h4e32;
         'h002: if (sys) reg_q <= 1;
-        'h004: if (sys) reg_q <= {9'b0, serial_irq, timer_irq, 2'b0, card_irq, 2'b0}; else if (video) reg_q <= {15'b0, under_s[1]};
+        'h004: if (sys) reg_q <= {9'b0, serial_irq, timer_irq, 2'b0, card_irq, 2'b0}; else if (video) reg_q <= {14'b0, 1'b1, under_s[1]};   // bit 1: can turn
         'h006: if (sys) reg_q <= {8'b0, progress};
         'h00a: if (sys) reg_q <= 8;
         'h00c: if (sys) reg_q <= {short_run, 13'b0, depth_s[1], mode_s[1]};
@@ -88,7 +88,7 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
 
   // ---- memory and display ----
   wire c_req, c_we, c_gnt, c_rvalid; wire [20:0] c_addr; wire [3:0] c_be; wire [31:0] c_wdata, c_rdata;
-  wire v_req, v_gnt, v_rvalid; wire [20:0] v_addr; wire [3:0] v_len; wire [31:0] v_rdata;
+  wire v_req, v_gnt, v_rvalid; wire [20:0] v_addr; wire [3:0] v_len; wire [5:0] v_step; wire [31:0] v_rdata;
   wire [1:0] m_state; wire [22:1] m_addr; wire m_uds_n, m_lds_n, m_done; wire [15:0] m_wdata; wire [31:0] m_word;
   cpu_cache #(.ENABLE(CACHE)) cache(.clk(cpu_clk), .reset(cpu_reset), .state, .sel(ram), .addr(pa[22:1]),
     .uds_n, .lds_n, .wdata, .rdata(ram_q), .ack(ram_done), .drained,
@@ -98,10 +98,10 @@ module nano_system #(parameter int CLK_KHZ = 64800, parameter bit CACHE = 1) (
     .c_req, .c_we, .c_addr, .c_be, .c_wdata, .c_gnt, .c_rvalid, .c_rdata);
   sdram_ctl #(.CLK_KHZ(CLK_KHZ)) sdram(.clk(mem_clk), .reset(mem_reset), .ready(),
     .c_req, .c_we, .c_addr, .c_be, .c_wdata, .c_gnt, .c_rvalid, .c_rdata,
-    .v_req, .v_addr, .v_len, .v_gnt, .v_rvalid, .v_rdata,
+    .v_req, .v_addr, .v_len, .v_step, .v_gnt, .v_rvalid, .v_rdata,
     .cke, .cs_n, .ras_n, .cas_n, .we_n, .dqm, .ba, .a, .dq_i, .dq_o, .dq_oe);
   scanout scan(.pix_clk, .pix_reset, .mem_clk, .mem_reset, .enable(vctl[0]), .mode(vctl[1]),
-    .depth2(vctl[2]), .base({base, 5'b0}), .palette(32'hff_aa_55_00), .underrun, .base_taken(),
-    .req(v_req), .gnt(v_gnt), .addr(v_addr), .len(v_len), .rvalid(v_rvalid), .rdata(v_rdata),
+    .depth2(vctl[2]), .turn(vctl[4:3]), .base({base, 5'b0}), .palette(32'hff_aa_55_00), .underrun, .base_taken(),
+    .req(v_req), .gnt(v_gnt), .addr(v_addr), .len(v_len), .step(v_step), .rvalid(v_rvalid), .rdata(v_rdata),
     .de, .hsync, .vsync, .gray);
 endmodule

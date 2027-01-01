@@ -123,9 +123,9 @@ whole 512-byte blocks with CRC16 and interrupts once per block. No DMA.
 
 | Offset | | |
 |---|---|---|
-| 00 | w | Bit 0 enable, 1 mode, 2 two bits per pixel |
+| 00 | w | Bit 0 enable, 1 mode, 2 two bits per pixel, 4:3 turn: [portrait](../video/portrait.md) |
 | 02 | w | Framebuffer address / 128, within RAM. A change while the display is on counts from the next frame |
-| 04 | r | Bit 0 underrun |
+| 04 | r | Bit 0 underrun, 1 reads 1: can turn |
 
 Modes and pixel format are in [scanout.md](../video/scanout.md).
 

@@ -1,14 +1,19 @@
 // Grayscale line-buffered scanout. Contract: docs/video/scanout.md
-module scanout(
+// The portrait picture of mode 0 is portrait.sv, which shares the timing and the memory port: docs/video/portrait.md
+module scanout #(
+  parameter int BW = 32, COLS = 16, GROUPS = 12    // portrait: word width, strip width, fetch groups a line
+) (
   input logic pix_clk, pix_reset, mem_clk, mem_reset,
-  input logic enable, mode, depth2,        // mode, depth2, base, palette: static while enabled
+  input logic enable, mode, depth2,        // mode, depth2, turn, base, palette: static while enabled
+  input logic [1:0] turn,                  // 1 monitor turned clockwise, 2 counterclockwise; ignored in mode 1
   input logic [20:0] base,
   input logic [31:0] palette,
   output logic underrun,
   output logic base_taken,            // mem_clk: base is read for the frame now starting
   output logic req, input logic gnt,
   output logic [20:0] addr, output logic [3:0] len,
-  input logic rvalid, input logic [31:0] rdata,
+  output logic [5:0] step,            // words between the words of a burst: 1 in landscape
+  input logic rvalid, input logic [BW-1:0] rdata,     // landscape uses bits 31:0
   output logic de, hsync, vsync, output logic [7:0] gray
 );
   // ---- pixel domain: timing ----
@@ -26,6 +31,8 @@ module scanout(
   logic [1:0] en_s, done_s, seq, done_seq;
   logic done_d, done_tgl, start_tgl, start_first;
   logic run, line_ok, show, rbuf, under_p;
+  wire portrait = !mode && (turn[0] ^ turn[1]);
+  wire p_show, p_late; wire [1:0] p_value;
 
   always_ff @(posedge pix_clk) begin
     line_end <= cx == ht - 12'd2;
@@ -43,10 +50,11 @@ module scanout(
       if (run && pic1 && !line_ok) under_p <= 1;
       rbuf <= seq[0];
       line_ok <= 0;
-      if (pic2 && (run || first2) && en_s[1]) begin
+      if (pic2 && (run || first2) && en_s[1] && !portrait) begin
         run <= 1; seq <= seq + 1'b1; start_first <= first2; start_tgl <= !start_tgl;
       end
     end else cx <= cx + 12'd1;
+    if (p_late) under_p <= 1;
     if (!en_s[1]) begin run <= 0; show <= 0; under_p <= 0; end
     if (pix_reset) begin
       cx <= 0; cy <= va; cy1 <= va + 11'd1; cy2 <= va + 11'd2;   // start in vertical blank
@@ -67,12 +75,12 @@ module scanout(
   always_ff @(posedge pix_clk) begin
     n1   <= n0[4:0];
     de1  <= cx < ha && cy < va;
-    on1  <= show && cx >= px0 && cx < px1;
+    on1  <= (portrait ? p_show : show) && cx >= px0 && cx < px1;
     hs1q <= cx >= hs0 && cx < hs1;
     vs1q <= (cy > vs0 || (cy == vs0 && cx >= hs0)) && (cy < vs1 || (cy == vs1 && cx < hs0));
     v2   <= depth2 ? word1[{~n1[3:0], 1'b0} +: 2] : {2{word1[~n1]}};
     {de2, on2, hs2q, vs2q} <= {de1, on1, hs1q, vs1q};
-    gray <= on2 ? palette[{v2, 3'b000} +: 8] : 8'd0;
+    gray <= on2 ? palette[{portrait ? p_value : v2, 3'b000} +: 8] : 8'd0;
     {de, hsync, vsync} <= {de2, hs2q, vs2q};
     if (pix_reset) begin
       {de1, on1, hs1q, vs1q, de2, on2, hs2q, vs2q, de, hsync, vsync} <= 0;
@@ -83,30 +91,36 @@ module scanout(
   typedef enum logic [1:0] {IDLE, REQ, DATA} state_t;
   state_t state;
   logic [1:0] start_s, under_s, cur_seq;
+  logic [20:0] line_addr;
   logic start_d, fresh, drop;
   logic [20:0] line_base;
   logic [6:0] left, wp;
   logic [3:0] beats;
   wire start = start_s[1] != start_d;
-  assign req = state == REQ;
-  assign len = left > 7'd8 ? 4'd8 : left[3:0];
+  wire p_busy, p_req, p_taken; wire [20:0] p_addr; wire [5:0] p_step;
+  // Only one of the two fetches has a request in hand at a time.
+  assign req = p_req || state == REQ;
+  assign addr = p_busy ? p_addr : line_addr;
+  wire [3:0] l_len = left > 7'd8 ? 4'd8 : left[3:0];
+  assign len = p_busy ? 4'd8 : l_len;
+  assign step = p_busy ? p_step : 6'd1;
   assign underrun = under_s[1] && enable;
-  assign base_taken = start && start_first;
+  assign base_taken = (start && start_first) || p_taken;
 
   always_ff @(posedge mem_clk)
-    if (state == DATA && rvalid) buffer[{cur_seq[0], wp}] <= rdata;
+    if (state == DATA && rvalid) buffer[{cur_seq[0], wp}] <= rdata[31:0];
 
   always_ff @(posedge mem_clk) begin
     start_s <= {start_s[0], start_tgl}; start_d <= start_s[1];
     under_s <= {under_s[0], under_p};
     case (state)
-      IDLE: if (fresh && enable) begin
+      IDLE: if (fresh && enable && !p_busy) begin
         fresh <= 0; drop <= 0; cur_seq <= seq;
-        addr <= line_base; left <= words; wp <= 0; state <= REQ;
+        line_addr <= line_base; left <= words; wp <= 0; state <= REQ;
       end
-      REQ: if (gnt) begin beats <= len; state <= DATA; end
+      REQ: if (gnt) begin beats <= l_len; state <= DATA; end
       DATA: if (rvalid) begin
-        wp <= wp + 7'd1; addr <= addr + 21'd1; left <= left - 7'd1; beats <= beats - 4'd1;
+        wp <= wp + 7'd1; line_addr <= line_addr + 21'd1; left <= left - 7'd1; beats <= beats - 4'd1;
         if (beats == 4'd1) begin
           if (drop || left == 7'd1) state <= IDLE; else state <= REQ;
           if (!drop && left == 7'd1) begin done_seq <= cur_seq; done_tgl <= !done_tgl; end
@@ -125,4 +139,9 @@ module scanout(
       done_tgl <= 0; done_seq <= 0; cur_seq <= 0; left <= 0;
     end
   end
+
+  portrait #(.BW(BW), .COLS(COLS), .GROUPS(GROUPS)) turned(.pix_clk, .pix_reset, .mem_clk, .mem_reset,
+    .on(portrait), .turn2(turn[1]), .en(en_s[1]), .depth2, .line_end, .cx, .cy1, .show(p_show), .late(p_late),
+    .value(p_value), .enable, .hold(state != IDLE), .base, .busy(p_busy), .base_taken(p_taken), .req(p_req), .gnt,
+    .addr(p_addr), .step(p_step), .rvalid, .rdata);
 endmodule

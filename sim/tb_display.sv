@@ -43,12 +43,12 @@ module tb_display;
   end
 
   // ---- scanout's rules: depth and palette change only while off, four clocks of each domain from both edges of enable
-  realtime t_fall = 0, t_change = 0; logic was_on = 0, was_two = 0; logic [31:0] was_pal = 0; int falls = 0, changes = 0;
+  realtime t_fall = 0, t_change = 0; logic was_on = 0, was_two = 0; logic [31:0] was_pal = 0; logic [1:0] was_turn = 0; int falls = 0, changes = 0;
   always @(negedge clk) if (rst_n) begin
     realtime least; least = 4 * (half > 6.734 ? 2 * half : 13.468);
     if (was_on && !dut.scan.enable) begin t_fall = $realtime; falls++; end
-    if (dut.scan.depth2 !== was_two || dut.scan.palette !== was_pal) begin
-      if (dut.scan.enable || was_on) $fatal(1, "depth or palette changed while on");
+    if (dut.scan.depth2 !== was_two || dut.scan.palette !== was_pal || dut.scan.turn !== was_turn) begin
+      if (dut.scan.enable || was_on) $fatal(1, "depth, direction or palette changed while on");
       if (t_fall != 0 && $realtime - t_fall < least) $fatal(1, "changed %0t after switching off", $realtime - t_fall);
       t_change = $realtime; changes++;
     end
@@ -56,7 +56,7 @@ module tb_display;
       if (t_fall != 0 && $realtime - t_fall < least) $fatal(1, "on again after %0t", $realtime - t_fall);
       if (t_change != 0 && $realtime - t_change < least) $fatal(1, "on %0t after a change", $realtime - t_change);
     end
-    was_on = dut.scan.enable; was_two = dut.scan.depth2; was_pal = dut.scan.palette;
+    was_on = dut.scan.enable; was_two = dut.scan.depth2; was_pal = dut.scan.palette; was_turn = dut.scan.turn;
   end
 
   // ---- the device port; every access ends in the next clock
@@ -75,30 +75,39 @@ module tb_display;
   task automatic clocks(int n); repeat (n) @(negedge clk); endtask
 
   // ---- frames
-  logic [31:0] want_start = 0, want_pal = 0; bit want_two = 0; logic [18:0] shown = 0; int takes = 0, frames_seen = 0;
+  logic [31:0] want_start = 0, want_pal = 0; bit want_two = 0; int want_turn = 0; logic [18:0] shown = 0; int takes = 0, frames_seen = 0;
   always @(posedge clk) if (dut.taken && dut.enable) begin shown = 19'(want_start); takes++; end
   task automatic taken; int t; t = takes; while (takes == t) @(posedge clk); @(negedge clk); endtask
   task automatic whole_frame;                       // the frame whose start was just taken
     int k; logic was; taken();
     was = 1; forever begin @(negedge pix_clk); if (vsync && !was) break; was = vsync; end   // after the last line: the old frame is out
-    taken(); was = 1; forever begin @(negedge pix_clk); if (de) break; end
+    taken();
+    if (want_turn == 1 || want_turn == 2) begin      // taken some lines before the old picture has ended
+      was = 1; forever begin @(negedge pix_clk); if (vsync && !was) break; was = vsync; end
+    end
+    was = 1; forever begin @(negedge pix_clk); if (de) break; end
     k = 0;
     while (k < 1280 * 720) begin
       if (de) begin
         int px, n; logic [31:0] w; logic [1:0] v;
-        px = k % 1280; n = want_two ? px / 16 : px / 32;
-        w = word_of({FB, 3'b0} + 25'(17'((32'(shown) >> 2) + (k / 1280) * (want_two ? 80 : 40) + n)));
-        v = want_two ? w[31 - 2*(px % 16) -: 2] : {2{w[31 - px % 32]}};
-        if (gray !== want_pal[8*v +: 8]) $fatal(1, "pixel %0d,%0d is %h, want %h", px, k / 1280, gray, want_pal[8*v +: 8]);
+        int u, l, pitch;                              // picture pixel (u, l) at this signal pixel
+        px = k % 1280;
+        if (want_turn == 1) begin l = px; u = 719 - k / 1280; pitch = want_two ? 48 : 24; end
+        else if (want_turn == 2) begin l = 1279 - px; u = k / 1280; pitch = want_two ? 48 : 24; end
+        else begin u = px; l = k / 1280; pitch = want_two ? 80 : 40; end
+        n = want_two ? u / 16 : u / 32;
+        w = word_of({FB, 3'b0} + 25'(17'((32'(shown) >> 2) + l * pitch + n)));
+        v = want_two ? w[31 - 2*(u % 16) -: 2] : {2{w[31 - u % 32]}};
+        if (gray !== want_pal[8*v +: 8]) $fatal(1, "pixel %0d,%0d is %h, want %h (turn %0d)", px, k / 1280, gray, want_pal[8*v +: 8], want_turn);
         k++;
       end
       @(negedge pix_clk);
     end
     frames_seen++;
   endtask
-  task automatic show(bit two, logic [31:0] pal, logic [31:0] offset);
-    want_two = two; want_pal = pal; want_start = offset & 32'h7FF80;
-    write(PALETTE, pal); write(START, offset); write(CONTROL, {30'd0, two, 1'b1});
+  task automatic show(bit two, logic [31:0] pal, logic [31:0] offset, int turn = 0);
+    want_two = two; want_pal = pal; want_start = offset & 32'h7FF80; want_turn = turn;
+    write(PALETTE, pal); write(START, offset); write(CONTROL, {28'd0, 2'(turn), two, 1'b1});
   endtask
 
   // BitBLT's registers in the same page: readback, done and its interrupt, busy, the RESET instruction
@@ -107,16 +116,16 @@ module tb_display;
     write(DST, 32'h00030005); read(DST, 32'h00030005);
     write(DBASE, 32'hFFFFFFFF); read(DBASE, 32'h7FFE0); read(CONTROL, 0); read(PALETTE, 32'h12345678);
     write(BLIT_SIZE, 0); write(INTEN, 32'h10); if (irq) $fatal(1, "BitBLT interrupt without a command");
-    write(COMMAND, 1); read(COMMAND, 0); read(STATUS, 32'h14); if (!irq) $fatal(1, "no BitBLT interrupt");
-    write(STATUS, 1); read(STATUS, 32'h14);
-    write(STATUS, 32'h10); if (irq_at_end) $fatal(1, "BitBLT interrupt not cleared"); read(STATUS, 4);
-    l2_idle = 0; write(BLIT_SIZE, 32'h00010001); write(COMMAND, 0); read(STATUS, 32'h0C);
+    write(COMMAND, 1); read(COMMAND, 0); read(STATUS, 32'h34); if (!irq) $fatal(1, "no BitBLT interrupt");
+    write(STATUS, 1); read(STATUS, 32'h34);
+    write(STATUS, 32'h10); if (irq_at_end) $fatal(1, "BitBLT interrupt not cleared"); read(STATUS, 32'h24);
+    l2_idle = 0; write(BLIT_SIZE, 32'h00010001); write(COMMAND, 0); read(STATUS, 32'h2C);
     write(DST, 0); read(DST, 32'h00030005);
-    @(negedge clk) dev_reset = 1; clocks(2); dev_reset = 0; l2_idle = 1; read(DST, 0); read(STATUS, 4); read(INTEN, 0);
+    @(negedge clk) dev_reset = 1; clocks(2); dev_reset = 0; l2_idle = 1; read(DST, 0); read(STATUS, 32'h24); read(INTEN, 0);
     write(PALETTE, 32'h12345678); write(START, 32'hFFFFFFFF); write(INTEN, 32'hFFFFFFFF);
   endtask
   task automatic cleared;
-    read(ID, 32'h4E385644); read(CONTROL, 0); read(START, 0); read(PALETTE, 0); read(STATUS, 4); read(INTEN, 0); read(FRAMES, 0);
+    read(ID, 32'h4E385644); read(CONTROL, 0); read(START, 0); read(PALETTE, 0); read(STATUS, 32'h24); read(INTEN, 0); read(FRAMES, 0);
     for (int o = DST; o <= COMMAND; o += 4) read(o, 0);
     read(SIZE, 32'h80000); if (irq) $fatal(1, "interrupt after reset");
   endtask
@@ -129,12 +138,12 @@ module tb_display;
     cleared();
 
     // every register
-    write(CONTROL, 32'hFFFFFFFC); read(CONTROL, 0);
+    write(CONTROL, 32'hFFFFFFFC); read(CONTROL, 32'hC);
     write(PALETTE, 32'h12345678); read(PALETTE, 32'h12345678);
     write(START, 32'hFFFFFFFF); read(START, 32'h7FF80);
     write(INTEN, 32'hFFFFFFFF); read(INTEN, 32'h13);
     write(ID, 0); write(SIZE, 0); write(FRAMES, 32'h55); write(STATUS, 32'hFFFFFFFF);
-    read(ID, 32'h4E385644); read(SIZE, 32'h80000); read(FRAMES, 0); read(STATUS, 4);
+    read(ID, 32'h4E385644); read(SIZE, 32'h80000); read(FRAMES, 0); read(STATUS, 32'h24);
     // refused: other offsets and other sizes, which change nothing
     for (int o = 32; o < 4096; o += 4) if (o < DST || o > COMMAND) begin
       access(0, o); if (!refused) $fatal(1, "read of %h not refused", o);
@@ -145,7 +154,8 @@ module tb_display;
       access(0, o, 0, 4'(l)); if (!refused) $fatal(1, "size %b at %h not refused", l, o);
       access(1, DST + o, $urandom, 4'(l)); if (!refused) $fatal(1, "size %b at %h not refused", l, DST + o);
     end
-    read(CONTROL, 0); read(PALETTE, 32'h12345678); read(START, 32'h7FF80); read(INTEN, 32'h13);
+    read(CONTROL, 32'hC); read(PALETTE, 32'h12345678); read(START, 32'h7FF80); read(INTEN, 32'h13);
+    write(CONTROL, 0);
     blit_registers();
     // RESET instruction
     write(CONTROL, 3); @(negedge clk) dev_reset = 1; clocks(3); dev_reset = 0; cleared();
@@ -155,7 +165,15 @@ module tb_display;
     show(1, 32'hf0a05010, 32'h1280); whole_frame();
     show(0, 32'hc8905818, 32'h2a00); whole_frame();
     show(1, 32'h20406080, 32'h7F000); whole_frame();
-    read_any(STATUS); if (got != 5) $fatal(1, "status %h while running", got);
+    read_any(STATUS); if (got != 32'h25) $fatal(1, "status %h while running", got);
+    // the portrait picture, changed while on as the depth is; 3 acts as landscape
+    show(1, 32'hf0a05010, 32'h1280, 1); whole_frame(); read(CONTROL, 7);
+    show(1, 32'hf0a05010, 32'h1280, 2); whole_frame(); read(CONTROL, 32'hB);
+    show(0, 32'hc8905818, 32'h7F000, 1); whole_frame();
+    show(0, 32'hc8905818, 32'h2a00, 2); whole_frame();
+    show(1, 32'h20406080, 32'h2a00, 3); whole_frame(); read(CONTROL, 32'hF);
+    show(1, 32'h20406080, 32'h7F000); whole_frame();
+    write(STATUS, 2);
     read_any(FRAMES); f = int'(got); taken(); taken(); read(FRAMES, 32'(f + 2));
 
     // writes that change nothing leave the picture alone
@@ -169,13 +187,13 @@ module tb_display;
     // frame interrupt
     write(STATUS, 1); write(INTEN, 1); if (irq) $fatal(1, "interrupt without a cause");
     while (!irq) @(negedge clk);
-    read(STATUS, 5);
+    read(STATUS, 32'h25);
     write(STATUS, 2); if (!irq_at_end) $fatal(1, "interrupt cleared by another bit");
     write(INTEN, 0); if (irq_at_end) $fatal(1, "masked interrupt still there at the acknowledge");
-    read(STATUS, 5); write(INTEN, 2); if (irq) $fatal(1, "frame interrupt while masked");
+    read(STATUS, 32'h25); write(INTEN, 2); if (irq) $fatal(1, "frame interrupt while masked");
     write(INTEN, 1); if (!irq_at_end) $fatal(1, "no interrupt after unmasking");
     write(STATUS, 1); if (irq_at_end) $fatal(1, "cleared interrupt still there at the acknowledge");
-    read(STATUS, 4);
+    read(STATUS, 32'h24);
 
     // underrun
     write(INTEN, 2); taken(); clocks(2000); if (irq) $fatal(1, "underrun without cause");
@@ -193,7 +211,7 @@ module tb_display;
     for (int i = 0; i < 4000; i++) begin
       case ($urandom_range(5))
         0: write(CONTROL, $urandom_range(3));
-        1: write(CONTROL, {30'd0, 1'($urandom), 1'b1});
+        1: write(CONTROL, {28'd0, 2'($urandom), 1'($urandom), 1'b1});
         2: write(PALETTE, $urandom_range(1) != 0 ? $urandom : 32'hf0a05010);
         3: write(START, $urandom);
         4: read_any(STATUS);
@@ -205,9 +223,9 @@ module tb_display;
         default: clocks($urandom_range(3));
       endcase
       if (i % 1000 == 999) begin                    // after any history: the written values are reached and shown
-        show(1'($urandom), $urandom | 32'h01010101, $urandom);
+        show(1'($urandom), $urandom | 32'h01010101, $urandom, $urandom_range(3));
         clocks(300);
-        if (!dut.scan.enable || dut.scan.depth2 !== want_two || dut.scan.palette !== want_pal) $fatal(1, "written values not reached");
+        if (!dut.scan.enable || dut.scan.depth2 !== want_two || dut.scan.turn !== 2'(want_turn) || dut.scan.palette !== want_pal) $fatal(1, "written values not reached");
         write(STATUS, 3); whole_frame(); read_any(STATUS); if (got[1]) $fatal(1, "underrun after random writes");
       end
     end

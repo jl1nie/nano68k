@@ -46,7 +46,7 @@ start:  move.w  #0x2700,%sr
         bne     fail
         tst.l   CONTROL(%a5)
         bne     fail
-        cmpi.l  #4,STATUS(%a5)          | the BitBLT circuit is there
+        cmpi.l  #0x24,STATUS(%a5)       | the BitBLT circuit is there, and the picture can be turned
         bne     fail
         tst.l   INTEN(%a5)
         bne     fail

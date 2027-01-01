@@ -1,4 +1,5 @@
-// The 138K's display: registers, scanout in mode 0, its line fetch and the BitBLT circuit. Contract: docs/video/display138.md
+// The 138K's display: registers, scanout in mode 0, its line fetch and the BitBLT circuit.
+// Contracts: docs/video/display138.md and, for the portrait picture, docs/video/portrait.md
 module display #(
   parameter logic [26:0] FB_BASE = 27'h7F80000      // framebuffer, 512 KiB, aligned to its size
 ) (
@@ -33,6 +34,7 @@ module display #(
   // ---- registers
   logic on, two, framed, late, late_was, blitted;
   logic [18:7] start;
+  logic [1:0] turn;
   logic [31:0] palette, frames;
   logic [2:0] inten;                                // STATUS bits 4, 1 and 0
   logic enable;                                     // scanout's, driven below
@@ -54,17 +56,17 @@ module display #(
     err <= first && bad;
     case (addr[4:2])
       3'd0: rdata <= ID;
-      3'd1: rdata <= {30'd0, two, on};
+      3'd1: rdata <= {28'd0, turn, two, on};
       3'd2: rdata <= {13'd0, start, 7'd0};
       3'd3: rdata <= palette;
-      3'd4: rdata <= {27'd0, blitted, blit_busy, 1'b1, late, framed};
+      3'd4: rdata <= {26'd0, 1'b1, blitted, blit_busy, 1'b1, late, framed};
       3'd5: rdata <= {27'd0, inten[2], 2'd0, inten[1:0]};
       3'd6: rdata <= frames;
       3'd7: rdata <= SIZE;
     endcase
     if (blit_page) rdata <= blit_q;
     if (own) case (addr[4:2])
-      3'd1: {two, on} <= wdata[1:0];
+      3'd1: {turn, two, on} <= wdata[3:0];
       3'd2: start <= wdata[18:7];
       3'd3: palette <= wdata;
       default: ;
@@ -78,40 +80,41 @@ module display #(
     irq <= (framed_next && inten_next[0]) || (late_next && inten_next[1]) || (blitted_next && inten_next[2]);
     if (frame) frames <= frames + 32'd1;
     if (!rst_n || dev_reset) begin
-      ack <= 0; err <= 0; irq <= 0; on <= 0; two <= 0; start <= 0; palette <= 0;
+      ack <= 0; err <= 0; irq <= 0; on <= 0; two <= 0; start <= 0; turn <= 0; palette <= 0;
       framed <= 0; late <= 0; blitted <= 0; inten <= 0; frames <= 0;
     end
     if (!rst_n) late_was <= 0;
   end
 
-  // ---- depth and palette change only while scanout is off, long enough in both clock domains:
+  // ---- depth, direction and palette change only while scanout is off, long enough in both clock domains:
   // 64 clocks of 25 to 34 MHz are 1.9 to 2.6 us, far more than four clocks of either.
   logic two_now;
+  logic [1:0] turn_now;
   logic [31:0] palette_now;
   logic [6:0] quiet;                                // clocks since enable fell or the values changed
   wire settled = quiet[6];
-  wire differs = two != two_now || palette != palette_now;
+  wire differs = two != two_now || turn != turn_now || palette != palette_now;
 
   always_ff @(posedge clk) begin
     if (!settled) quiet <= quiet + 7'd1;
     if (enable) begin
       if (!on || differs) begin enable <= 0; quiet <= 0; end
     end else if (settled) begin
-      if (differs) begin two_now <= two; palette_now <= palette; quiet <= 0; end
+      if (differs) begin two_now <= two; turn_now <= turn; palette_now <= palette; quiet <= 0; end
       else if (on) enable <= 1;
     end
-    if (!rst_n) begin enable <= 0; quiet <= 0; two_now <= 0; palette_now <= 0; end
+    if (!rst_n) begin enable <= 0; quiet <= 0; two_now <= 0; turn_now <= 0; palette_now <= 0; end
   end
 
   // ---- scanout. A restart resets its memory side, so its pixel side has to be reset with it.
   (* syn_preserve = 1 *) logic [1:0] reset_s;
   always_ff @(posedge pix_clk) reset_s <= {reset_s[0], !rst_n};
 
-  wire req, gnt, rvalid; wire [20:0] word_addr; wire [3:0] len; wire [31:0] word;
-  scanout scan(.pix_clk, .pix_reset(pix_reset || reset_s[1]), .mem_clk(clk), .mem_reset(!rst_n), .enable, .mode(1'b0),
-    .depth2(two_now), .base({4'd0, start, 5'd0}), .palette(palette_now), .underrun, .base_taken(taken),
-    .req, .gnt, .addr(word_addr), .len, .rvalid, .rdata(word), .de, .hsync, .vsync, .gray);
-  scan_fetch #(.FB_BASE(FB_BASE)) fetch(.clk, .rst_n, .enable, .depth2(two_now), .req, .gnt, .addr(word_addr), .len, .rvalid,
+  wire req, gnt, rvalid; wire [20:0] word_addr; wire [3:0] len; wire [5:0] step; wire [127:0] word;
+  scanout #(.BW(128), .COLS(64), .GROUPS(4)) scan(.pix_clk, .pix_reset(pix_reset || reset_s[1]), .mem_clk(clk), .mem_reset(!rst_n), .enable, .mode(1'b0),
+    .depth2(two_now), .turn(turn_now), .base({4'd0, start, 5'd0}), .palette(palette_now), .underrun, .base_taken(taken),
+    .req, .gnt, .addr(word_addr), .len, .step, .rvalid, .rdata(word), .de, .hsync, .vsync, .gray);
+  scan_fetch #(.FB_BASE(FB_BASE)) fetch(.clk, .rst_n, .enable, .depth2(two_now), .req, .gnt, .addr(word_addr), .len, .step, .rvalid,
     .rdata(word), .m_valid, .m_ready, .m_addr, .m_rvalid, .m_rdata);
 
   blit #(.FB_BASE(FB_BASE)) blitter(.clk, .rst_n, .dev_reset, .wr(wr && blit_page), .index(addr[4:2]), .wdata, .q(blit_q),

@@ -41,7 +41,8 @@ the board tuning knob.
 - CPU port: one word, read or write. A read returns one c_rvalid pulse. A write
   is complete for ordering purposes when granted.
 - Video port: reads of 1 to 8 words, returned in order, at any alignment,
-  including across rows, banks and the end of memory (wraps to 0).
+  including across rows, banks and the end of memory (wraps to 0). v_step, below 64, is the
+  distance in words from one to the next: 1, or 24 and 48 for the [portrait picture](../video/portrait.md).
 - Requests take effect in grant order across both ports.
 - Refresh goes first when due. Otherwise the ports alternate when both wait, so
   a port waits for at most one refresh and one transfer of the other.

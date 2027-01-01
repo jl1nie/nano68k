@@ -3,7 +3,7 @@
 module mem_test #(parameter int BITS = 21) (
   input logic clk, reset, ready, redraw,       // redraw: level, holds off drawing
   input logic [6:0] words,                     // framebuffer words per line
-  input logic [9:0] lines,
+  input logic [10:0] lines,
   output logic drawn, failed, soaked,          // soaked: one upper-half pass verified
   output logic req, we, output logic [20:0] addr, output logic [3:0] be, output logic [31:0] wdata,
   input logic gnt, rvalid, input logic [31:0] rdata
@@ -11,7 +11,7 @@ module mem_test #(parameter int BITS = 21) (
   typedef enum logic [2:0] {FILL, VERIFY, DRAW, SOAK_W, SOAK_R, STOP} state_t;
   state_t state;
   logic [BITS-1:0] at;
-  logic [6:0] col; logic [9:0] line;
+  logic [6:0] col; logic [10:0] line;
   logic flip, waiting;
   // Every address bit appears in the data, so aliases are visible.
   wire [31:0] pattern = {~addr[10:0], addr} ^ {32{flip}};
@@ -34,8 +34,8 @@ module mem_test #(parameter int BITS = 21) (
         DRAW: begin
           col <= col + 7'd1;
           if (col == words - 7'd1) begin
-            col <= 0; line <= line + 10'd1;
-            if (line == lines - 10'd1) begin
+            col <= 0; line <= line + 11'd1;
+            if (line == lines - 11'd1) begin
               line <= 0; drawn <= 1; state <= SOAK_W; flip <= !flip; at <= {1'b1, {(BITS-1){1'b0}}};
             end
           end

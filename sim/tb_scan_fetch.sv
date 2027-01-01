@@ -12,15 +12,15 @@ module tb_scan_fetch;
   wire [31:0] palette = 32'hf0a05010;
 
   wire req, gnt, rvalid, underrun, base_taken, de, hsync, vsync;
-  wire [20:0] addr; wire [3:0] len; wire [31:0] rdata; wire [7:0] gray;
-  scanout scan(.pix_clk, .pix_reset, .mem_clk(clk), .mem_reset(!rst_n), .enable, .mode(1'b0), .depth2, .base, .palette,
+  wire [20:0] addr; wire [3:0] len; wire [5:0] step; wire [127:0] rdata; wire [7:0] gray;
+  scanout #(.BW(128), .COLS(64), .GROUPS(4)) scan(.turn(2'd0), .step, .pix_clk, .pix_reset, .mem_clk(clk), .mem_reset(!rst_n), .enable, .mode(1'b0), .depth2, .base, .palette,
     .underrun, .base_taken, .req, .gnt, .addr, .len, .rvalid, .rdata, .de, .hsync, .vsync, .gray);
 
   wire d_valid; wire [26:5] d_addr;
   logic l_valid = 0, l_write = 0, b_valid = 0, b_write = 0; logic [26:5] l_addr = 0, b_addr = 0;
   wire [2:0] s_ready, s_rvalid; wire [255:0] s_rdata, m_wdata; wire m_valid, m_write; wire [26:5] m_addr; wire [31:0] m_be;
   logic m_ready = 0, m_rvalid = 0; logic [255:0] m_rdata = 0;
-  scan_fetch fetch(.clk, .rst_n, .enable, .depth2, .req, .gnt, .addr, .len, .rvalid, .rdata,
+  scan_fetch fetch(.clk, .rst_n, .enable, .depth2, .req, .gnt, .addr, .len, .step, .rvalid, .rdata,
     .m_valid(d_valid), .m_ready(s_ready[0]), .m_addr(d_addr), .m_rvalid(s_rvalid[0]), .m_rdata(s_rdata));
   mem_share share(.clk, .rst_n, .s_valid({b_valid, l_valid, d_valid}), .s_ready, .s_write({b_write, l_write, 1'b0}),
     .s_addr({b_addr, l_addr, d_addr}), .s_wdata('0), .s_be('0), .s_rvalid, .s_rdata,

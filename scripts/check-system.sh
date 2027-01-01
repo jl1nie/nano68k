@@ -38,7 +38,7 @@ scripts/prepare-tg68.sh "$mini" "$tmp/build"
   ghdl synth --std=08 -fsynopsys --latches --out=verilog TG68KdotC_Kernel >"$tmp/kernel.v" ) 2>"$tmp/ghdl.log" || { cat "$tmp/ghdl.log" >&2; exit 1; }
 build() { # KHZ CACHE [SYSTEM NAME]
   verilator --binary --timing -j 4 -Wno-fatal -Wno-lint -Wno-style --top-module tb_system "-GCLK_KHZ=$1" "-GCACHE=$2" --Mdir "$tmp/v$1$2${4:-}" \
-  "$tmp/kernel.v" rtl/mmu/*.sv rtl/system/{boot_rom,timer,uart,sd_spi,nano_reset}.sv "${3:-rtl/system/nano_system.sv}" rtl/memory/*.sv rtl/video/scanout.sv sim/sdram_fast.sv sim/sd_card.sv sim/tb_system.sv \
+  "$tmp/kernel.v" rtl/mmu/*.sv rtl/system/{boot_rom,timer,uart,sd_spi,nano_reset}.sv "${3:-rtl/system/nano_system.sv}" rtl/memory/*.sv rtl/video/{scanout,portrait}.sv sim/sdram_fast.sv sim/sd_card.sv sim/tb_system.sv \
   >"$tmp/build$1$2${4:-}.log" 2>&1 || { grep -A4 Error "$tmp/build$1$2${4:-}.log" >&2; return 1; }; }
 builds=(); for c in "64800 1" "81000 1" "64800 0"; do build $c & builds+=($!); done
 wrong() { # NAME SED

@@ -9,7 +9,7 @@ module tb_cpu_sdram;
   logic [1:0] state=1; logic sel=0; logic [22:1] addr=0; logic uds_n=1, lds_n=1; logic [15:0] wdata=0;
   wire [31:0] rword; wire [15:0] rdata = addr[1] ? rword[15:0] : rword[31:16]; wire done;
   wire c_req,c_we,c_gnt,c_rvalid; wire [20:0] c_addr; wire [3:0] c_be; wire [31:0] c_wdata,c_rdata;
-  logic v_req=0; logic [20:0] v_addr=0; logic [3:0] v_len=1; wire v_gnt,v_rvalid; wire [31:0] v_rdata;
+  logic v_req=0; logic [20:0] v_addr=0; logic [3:0] v_len=1; logic [5:0] v_step=1; wire v_gnt,v_rvalid; wire [31:0] v_rdata;
   wire cke,cs_n,ras_n,cas_n,we_n; wire [3:0] dqm; wire [1:0] ba; wire [10:0] a; wire [31:0] dq_i,dq_o,dq_oe;
   cpu_sdram dut(.mem_clk(clk),.mem_reset(reset),.*);
   sdram_ctl #(.CLK_KHZ(CLK_KHZ)) ctl(.*);

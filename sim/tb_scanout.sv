@@ -6,6 +6,7 @@ module tb_scanout;
   logic pix_reset=1, mem_reset=1, enable=0;
   logic mode, depth2; logic [20:0] base=21'h12345; logic [31:0] palette=32'hf0a05010;
   wire req, underrun, base_taken; logic gnt=0, rvalid=0; wire [20:0] addr; wire [3:0] len; logic [31:0] rdata=0;
+  logic [1:0] turn=0; wire [5:0] step;          // +turn=N: only 1 and 2 in mode 0 turn the picture
   wire de, hsync, vsync; wire [7:0] gray;
   scanout dut(.*);
 
@@ -21,6 +22,7 @@ module tb_scanout;
       logic [20:0] a; int n;
       a=addr; n=len;
       if (n<1 || n>8) $fatal(1,"length %0d",n);
+      if (step!==6'd1) $fatal(1,"step %0d",step);
       repeat($urandom(seed)%6) begin
         @(negedge mem_clk);
         if (!req || addr!==a || len!==n) $fatal(1,"request not held");
@@ -89,6 +91,7 @@ module tb_scanout;
   initial begin
     if (!$value$plusargs("mode=%b",mode)) mode=0;
     if (!$value$plusargs("depth2=%b",depth2)) depth2=1;
+    void'($value$plusargs("turn=%d",turn));
     if (mode) begin ht=2200;vt=1125;ha=1920;va=1080;hs0=2008;hs1=2052;vs0=1084;vs1=1089;px=400;py=124;pw=1120;ph=832; end
     else begin ht=1650;vt=750;ha=1280;va=720;hs0=1390;hs1=1430;vs0=725;vs1=730;px=0;py=0;pw=1280;ph=720; end
     wpl=pw/(depth2?16:32);

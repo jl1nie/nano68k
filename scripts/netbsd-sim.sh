@@ -11,7 +11,7 @@ netbsd_sim() (
   build() { # KHZ
     verilator --binary --timing -j 8 -O3 --x-assign fast --x-initial fast --noassert -CFLAGS -O3 -Wno-fatal -Wno-lint -Wno-style \
       --top-module tb_netbsd "-GCLK_KHZ=$1" "-GSECTORS=$sectors" --Mdir "$tmp/v$1" "$tmp/kernel.v" rtl/mmu/*.sv \
-      rtl/system/{boot_rom,timer,uart,sd_spi,nano_reset,nano_system}.sv rtl/memory/cpu_cache.sv rtl/video/scanout.sv \
+      rtl/system/{boot_rom,timer,uart,sd_spi,nano_reset,nano_system}.sv rtl/memory/cpu_cache.sv rtl/video/{scanout,portrait}.sv \
       sim/{fast_memory,sd_card,tb_netbsd}.sv >"$tmp/build$1.log" 2>&1 || { grep -A4 Error "$tmp/build$1.log" >&2; return 1; }; }
   pids=(); for k in "$@"; do build "$k" & pids+=($!); done
   for p in "${pids[@]}"; do wait "$p"; done

@@ -41,10 +41,10 @@ Between scanout's 32-bit port and mem_share. scanout asks for 8 words at a time,
 | Offset | Name | |
 |---|---|---|
 | 00 | ID | 4E385644, read only |
-| 04 | CONTROL | bit 0 on, bit 1 two bits a pixel |
+| 04 | CONTROL | bit 0 on, bit 1 two bits a pixel, bits 3:2 turn: [portrait](portrait.md) |
 | 08 | START | byte offset of the picture in the framebuffer, multiple of 128, taken at the start of the next frame |
 | 0C | PALETTE | four gray levels, entry 0 in bits 7:0 |
-| 10 | STATUS | bit 0: a frame has started, bit 1: underrun, bit 2: BitBLT is built in, bit 3: BitBLT busy, bit 4: BitBLT done. Writing 1 clears bits 0, 1 and 4 |
+| 10 | STATUS | bit 0: a frame has started, bit 1: underrun, bit 2: BitBLT is built in, bit 3: BitBLT busy, bit 4: BitBLT done, bit 5: can turn. Writing 1 clears bits 0, 1 and 4 |
 | 14 | INTEN | interrupt while (STATUS and INTEN) is not 0; bits 0, 1 and 4 |
 | 18 | FRAMES | counts frames, 32 bits |
 | 1C | SIZE | framebuffer bytes, read only |

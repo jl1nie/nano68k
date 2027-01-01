@@ -6,7 +6,7 @@
 
 | | Done | Open |
 |---|---|---|
-| Nano 20K, TG68K (M1, M2) | NetBSD 1.6.2 to a multi-user start, swap, text display, X server with xterm and twm, in simulation; circuits routed at 16.2 MHz; boot ROM tests, NetBSD to a shell, X and a [drawing benchmark](os/xdemo.md) on the board at both clocks | [portrait display](video/portrait.md) (720x1280, both directions; specified), then BitBLT; multi-user start, regression and swap tests and long runs on the board |
+| Nano 20K, TG68K (M1, M2) | NetBSD 1.6.2 to a multi-user start, swap, text display, X server with xterm and twm, in simulation; circuits routed at 16.2 MHz; boot ROM tests, NetBSD to a shell, X and a [drawing benchmark](os/xdemo.md) on the board at both clocks | [portrait display](video/portrait.md) (720x1280, both directions; the circuit works on the board): console and X for it, then BitBLT; multi-user start, regression and swap tests and long runs on the board |
 | 138K hardware (M3, M4) | AP68040, 128 KiB L2 cache, bus, interrupts, timer, serial port, SD controller, boot ROM, 720p display in four grays, [BitBLT](video/display138.md); routed together: 31.5 MHz against 25 MHz needed, 46% of the logic | memory controller for the board's RAM, HDMI pins, [keyboard and mouse](system/input138.md) (circuit done in simulation, not routed; USB core open) |
 | 138K software (M3, M4) | NetBSD 1.6.2: start, restart, swap, card errors, full installation with login; X with twm, xterm, xclock and xcalc; scrolling a large window by one line takes 10 ms | drivers for keyboard and mouse |
 | ku and TurboKu IDE (M4, M5) | first version of the IDE chosen: NeXT-like, four grays | everything: m68k backend, ABI, IDE |

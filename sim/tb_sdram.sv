@@ -6,7 +6,7 @@ module tb_sdram;
   logic reset=1; wire ready;
   logic c_req=0, c_we=0; logic [20:0] c_addr=0; logic [3:0] c_be=0; logic [31:0] c_wdata=0;
   wire c_gnt, c_rvalid; wire [31:0] c_rdata;
-  logic v_req=0; logic [20:0] v_addr=0; logic [3:0] v_len=0; wire v_gnt, v_rvalid; wire [31:0] v_rdata;
+  logic v_req=0; logic [20:0] v_addr=0; logic [3:0] v_len=0; logic [5:0] v_step=1; wire v_gnt, v_rvalid; wire [31:0] v_rdata;
   wire cke, cs_n, ras_n, cas_n, we_n; wire [31:0] dq_oe; wire [3:0] dqm; wire [1:0] ba; wire [10:0] a;
   wire [31:0] dq_o, dq_i;
   sdram_ctl #(.CLK_KHZ(CLK_KHZ)) dut(.*);
@@ -28,7 +28,7 @@ module tb_sdram;
         since_c=0; if (v_req) begin since_v++; if (since_v>1) $fatal(1,"video starved"); end
       end
       if (v_req && v_gnt) begin
-        for (int i=0;i<v_len;i++) begin vq[vt%64]=shadow[21'(v_addr+i)]; vt++; end
+        for (int i=0;i<v_len;i++) begin vq[vt%64]=shadow[21'(v_addr+i*v_step)]; vt++; end
         since_v=0; if (c_req) begin since_c++; if (since_c>1) $fatal(1,"CPU starved"); end
         bursts++;
       end
@@ -51,17 +51,20 @@ module tb_sdram;
     c_addr=$urandom; c_wdata=$urandom; c_be=$urandom;
     if (!we) begin while (ch!=ct) @(posedge clk); end else @(posedge clk);
   endtask
-  task video(input logic [20:0] ad, input logic [3:0] n);
-    #1; v_req=1; v_addr=ad; v_len=n;
-    do @(negedge clk); while (!v_gnt); @(posedge clk); #1; v_req=0; v_addr=$urandom; v_len=$urandom;
+  task video(input logic [20:0] ad, input logic [3:0] n, input logic [5:0] s=1);
+    #1; v_req=1; v_addr=ad; v_len=n; v_step=s;
+    do @(negedge clk); while (!v_gnt); @(posedge clk); #1; v_req=0; v_addr=$urandom; v_len=$urandom; v_step=$urandom;
     while (vh!=vt) @(posedge clk);
   endtask
   function automatic logic [20:0] near(input int k);   // clusters around row, bank and memory ends
     near = {k[4:0],8'd0,8'd0} + 21'($urandom(seed)%24) - 21'd12;
   endfunction
-  task fill; // every location the random phase can touch
-    for (int k=0;k<32;k++) for (int i=0;i<40;i++) cpu(1,{k[4:0],16'd0}+21'(i)-21'd20,15,$urandom);
+  task fill; // every location the random phase can touch: 7 steps of 48 words from near a cluster
+    for (int k=0;k<32;k++) for (int i=0;i<380;i++) cpu(1,{k[4:0],16'd0}+21'(i)-21'd20,15,$urandom);
   endtask
+  function automatic logic [5:0] some_step(input int r);   // landscape and both portrait pitches
+    some_step = r%3==0 ? 6'd1 : r%3==1 ? 6'd24 : 6'd48;
+  endfunction
   int read_ns, wait_ns;
   initial begin
     repeat(5) @(posedge clk); reset=0;
@@ -77,11 +80,17 @@ module tb_sdram;
     fill;
     for (int n=1;n<=8;n++) for (int k=0;k<20;k++) video(21'(-14+k),n[3:0]);
     for (int k=0;k<20;k++) video(21'h10000-12+k,8);
+    // Bursts with a step over row, bank and memory ends: every start around each of them.
+    for (int s=24;s<=48;s+=24) for (int k=0;k<s+12;k+=1) begin
+      video(21'(-(7*s)+k*7),8,6'(s));                       // memory end
+      video(21'(-14+k),8,6'(s));                            // row and bank ends near 0
+      video(21'h10000+21'(20-(7*s)+k*7),8,6'(s));           // up to a bank boundary inside memory
+    end
     // Both ports saturated with random traffic.
     worst_wait=0;
     fork
       for (int i=0;i<6000;i++) begin cpu($urandom(seed)%2,near($urandom(seed)%32),$urandom(seed),$urandom); if (i%8==0) repeat($urandom(seed)%6) @(posedge clk); end
-      for (int j=0;j<4500;j++) begin video(near($urandom(seed)%32),1+$urandom(seed)%8); if (j%8==0) repeat($urandom(seed)%6) @(posedge clk); end
+      for (int j=0;j<4500;j++) begin video(near($urandom(seed)%32),1+$urandom(seed)%8,some_step($urandom(seed)%1000)); if (j%8==0) repeat($urandom(seed)%6) @(posedge clk); end
     join
     wait_ns=worst_wait*2*HALF;
     if (wait_ns>600) $fatal(1,"CPU waited %0d ns",wait_ns);
@@ -93,10 +102,10 @@ module tb_sdram;
     #1 reset=1; disable fork; c_req=0; v_req=0; ch=0; ct=0; vh=0; vt=0; since_c=0; since_v=0;
     repeat(5) @(posedge clk); if (ready!==0) $fatal(1,"ready in reset");
     board.ram.power_up; #1 reset=0; wait(ready);
-    fill; for (int k=0;k<32;k++) begin cpu(0,near(k),15,0); video(near(k),8); end
+    fill; for (int k=0;k<32;k++) begin cpu(0,near(k),15,0); video(near(k),8,some_step(k)); end
     $display("PASS SDRAM %0d kHz: read %0d ns, worst CPU wait %0d ns, refresh gap %0d ns, %0d reads, %0d bursts",
              CLK_KHZ,read_ns,wait_ns,board.ram.max_gap_ns,reads,bursts);
     $finish;
   end
-  initial begin #20_000_000 $fatal(1,"timeout"); end
+  initial begin #40_000_000 $fatal(1,"timeout"); end
 endmodule

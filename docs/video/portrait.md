@@ -3,7 +3,7 @@
 For a monitor turned by 90 degrees, either way round. The circuit turns the picture; software sees an ordinary upright picture 720 pixels wide and
 1280 high. One circuit for the Nano 20K (TG68K) and the Tang Console 138K (AP68040). The HDMI signal stays mode 0 of [scanout.md](scanout.md), 1280x720 at 60 Hz.
 
-**Status: specified 2027-01-02. Nothing is built.**
+**Status 2027-01-02: passes in simulation for both boards, is routed, and shows its test pictures on the Nano. No software uses it yet. [Results](#results).**
 
 ## Picture
 
@@ -24,7 +24,7 @@ COLS signal lines. Two strip buffers.
 | COLS, with one and with two bits | 16 | 64 |
 | Buffers | 2 x 1280 x 32 bits, 5 block RAMs | 2 x 1280 x 128 bits, 20 block RAMs |
 | Memory reads in a signal line, on average | 80 words, as in landscape | 20 of 32 bytes, landscape 10 |
-| Block RAMs after it | 18 of 46 | about 270 of 340 |
+| Block RAMs after it | 18 of 46 | about 270 of 340 planned, 293 routed |
 
 - Strips begin at multiples of COLS in u. On the 138K the strip at u = 704 has 16 columns and is shown for 16 lines only: the first one with turn 1, the last with turn 2.
 - **A strip is fetched as soon as its buffer is free**, that is when the strip two before it has been shown, in the next frame too: strip 0 of a frame is fetched when the last strip of the frame before
@@ -32,6 +32,7 @@ COLS signal lines. Two strip buffers.
 - base is read when the fetch of strip 0 starts; base_taken reports it. The old picture is then completely in the buffers, so it may be drawn on. A frame is entirely old or new.
 - The fetch is spread out: in groups of eight picture lines, at most 12 groups per signal line on the Nano and 4 on the 138K, evenly spaced. So it never holds the memory for long.
 - A strip that is not complete when its first line starts is black as a whole, and underrun sticks as in landscape. At the latest the frame after the next is right again.
+- base_taken, and so STATUS bit 0 and FRAMES of the 138K, comes while the last strip of the old picture is still being shown. It is not a sign of vertical blank.
 - Clearing enable never abandons a memory request. After enable rises the picture starts with a whole frame.
 
 ## Memory side
@@ -65,3 +66,46 @@ After reset turn is 0. On the 138K it may be written at any time, like the depth
 ## Afterwards
 
 Software, in its own step: the kernel's console with 90x80 characters, a call on /dev/fb0 that sets the direction, Xnano with 720x1280. Then BitBLT for the Nano.
+
+## Results
+
+**Circuit:** rtl/video/portrait.sv inside scanout.sv, with parameters for the word and strip width; v_step in sdram_ctl.sv; on the 138K scan_fetch.sv turns a request with a step into eight reads.
+
+**Simulation, 2027-01-02.** Points 1 to 4 pass, with every broken variant caught; check-boot040.sh passes too. Not run with this circuit: the NetBSD benches. CPU port of the Nano with
+mode 0 on and a master that never pauses, reads / writes in MB/s; both directions give the same:
+
+| | Landscape | Portrait |
+|---|---:|---:|
+| 64.8 MHz, two bits | 34.4 / 39.5 | 33.4 / 38.4 |
+| 64.8 MHz, one bit | 35.7 / 41.3 | 33.8 / 38.9 |
+| 81 MHz, two bits | 43.3 / 50.2 | 42.3 / 49.1 |
+| 81 MHz, one bit | 44.7 / 52.0 | 42.8 / 49.7 |
+
+- Longest wait of the CPU port in random traffic with these bursts: 448 ns at 64.8 MHz, 407 ns at 81 MHz (before 386 and 346).
+- Nano: a strip is complete at least 2.65 of 16 signal lines before it is needed. 138K at 25 MHz, L2 and BitBLT busy: at least 5.75 lines, memory latency 64.
+
+**Routed, Nano**, Education 1.9.11.03, no setup or hold violations:
+
+| | 16.2 MHz | 20.25 MHz |
+|---|---:|---:|
+| CPU clock limit | 24.0 MHz | 22.5 MHz |
+| Memory clock limit | 129.5 MHz | 114.4 MHz |
+| Pixel clock limit, 74.25 needed | 101.7 MHz | 98.7 MHz |
+| Logic / block RAMs | 61% / 18 of 46 | 61% / 18 of 46 |
+
+**Routed, 138K**, same tool, the whole system with BitBLT and for the first time the keyboard and mouse circuit; memory controller, HDMI output and pins are missing as before:
+
+| Constraint for the CPU clock | 33.75 MHz | 25 MHz |
+|---|---:|---:|
+| CPU clock limit, 25 MHz needed | **32.2 MHz** | 24.74 MHz, 3 paths too slow |
+| Pixel clock limit | 104.5 MHz | 102.6 MHz |
+| Logic / block RAMs | 47% / 293 of 340 | 47% / 293 of 340 |
+
+- No hold violations. So 25 MHz is met if the tool is asked for more; asked for just 25 MHz it stopped short. The slow paths of that run are inside the CPU, data cache addresses, 82% wiring.
+- **Block RAMs: 293, not the 270 planned.** Synthesis counts 20 for the strip buffers as planned and 241 in all; after placement the report has 52 more, before this change 30 more. So the
+  buffers probably take 40. The USB core and the memory controller still have to fit into the remaining 47.
+
+**Board, 2027-01-02, Tang Nano 20K.** A boot ROM made by scripts/portrait-rom.sh from sim/portrait_rom.c shows an upright test picture in both directions, with two bits and with one, 12 s each.
+At 16.2 MHz direction, frame, circle and patterns are right, seen by eye on one monitor; at 20.25 MHz the pictures appear too. A second version also moves a box and writes, reads and compares
+memory all the time: at 20.25 MHz no underrun and no memory error in the first rounds. **Point 6 is open** until the demo has run in portrait at both clocks without the picture going black, as it
+once did [under load](../system/nano.md#board-results); that needs X in portrait.

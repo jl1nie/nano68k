@@ -28,7 +28,7 @@ module sdram_ctl #(parameter int CLK_KHZ = 64800) (
   input logic clk, reset, output logic ready,
   input logic c_req, c_we, input logic [20:0] c_addr, input logic [3:0] c_be, input logic [31:0] c_wdata,
   output logic c_gnt, c_rvalid, output logic [31:0] c_rdata,
-  input logic v_req, input logic [20:0] v_addr, input logic [3:0] v_len, output logic v_gnt, v_rvalid, output logic [31:0] v_rdata,
+  input logic v_req, input logic [20:0] v_addr, input logic [3:0] v_len, input logic [5:0] v_step, output logic v_gnt, v_rvalid, output logic [31:0] v_rdata,
   output logic cke, cs_n, ras_n, cas_n, we_n, output logic [3:0] dqm, output logic [1:0] ba,
   output logic [10:0] a, input logic [31:0] dq_i, output logic [31:0] dq_o, dq_oe
 );
