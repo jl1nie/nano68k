@@ -89,4 +89,10 @@ one-bit pictures were expanded with a missing table; images had the wrong pixel 
 the server closes standard input at its start, so no keys arrived.
 
 Not tested: X after a normal multi-user start, which leaves only 91 free pages (364 KB) with the text display,
-so X will probably swap; clients over TCP; the arrow keys; other clients than those above; long runs; hardware.
+so X will probably swap; clients over TCP; the arrow keys; other clients than those above; long runs.
+
+### On the board
+
+**2027-01-01, Tang Nano 20K at 16.2 and 20.25 MHz, single-user mode:** Xnano with twm, xterm, xclock and xcalc runs and shows on an HDMI
+monitor, seen by eye and not compared pixel by pixel. From starting the server to a shell in the first xterm took about 19 s, against 17 s
+in simulation; at 20.25 MHz about 16 s. No swap in use. Drawing and scrolling speed: [xdemo.md](xdemo.md#results). Keyboard input to X was not tested.
