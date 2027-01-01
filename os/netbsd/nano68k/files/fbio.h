@@ -12,6 +12,20 @@
 #define FBIO_SIZE	0x40000
 
 /*
+ * Direction of the picture, docs/os/portrait.md: 0 landscape, 1 and 2 portrait for a monitor turned
+ * clockwise and counterclockwise. FBIO_WIDTH and FBIO_HEIGHT are those of landscape.
+ */
+#define FBIOSTURN	_IOW('F', 101, int)
+#define FBIOGGEOM	_IOR('F', 102, struct fbio_geom)
+struct fbio_geom {
+	int	width, height;		/* pixels */
+	int	stride;			/* bytes from line to line at the present depth */
+	int	depth;
+	int	turn;
+	int	can_turn;		/* the circuit knows portrait */
+};
+
+/*
  * Where mmap has the display's registers, one page, on systems with a drawing circuit that cannot
  * leave the framebuffer; elsewhere mmap fails. Registers: docs/video/display138.md
  */
