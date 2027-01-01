@@ -392,5 +392,5 @@ over the onboard USB bridge. Both builds have no setup or hold violations; Fmax 
 | LVCMOS33D, 8 mA, BANK_VCCIO=3.3, ELVDS_OBUF, as [nestang](https://github.com/nand2mario/nestang) does | stays on |
 
   The last one is now used for both clocks. So the output was too weak for this monitor; why memory traffic mattered was not
-  measured. The 16.2 MHz build with it is routed without violations but has not been on the board.
+  measured. At 16.2 MHz the demo runs without a fault with it too.
 - Not tested: temperature, long runs, other cards, monitors and cables.
