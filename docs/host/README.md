@@ -23,18 +23,22 @@ PC program: window, console, keyboard, mouse, card images
 
 One serial port carries the console and frames. Code names: P is the PC, B the board.
 
-- **Plain after reset.** Until a good HELLO arrives, every byte is a console byte in both directions. So terminal programs, boot ROM and today's scripts work unchanged, also for binary data.
+- **Plain at power-on.** Until a good HELLO arrives, every byte is a console byte in both directions. So terminal programs, boot ROM and today's scripts work unchanged, also for binary data.
 - After HELLO the line is framed, both ways: a console byte 10 (DLE) is sent twice; `DLE code length data CRC` is a frame, code 20 to 7F, length 1 to 64, CRC-16 (CCITT, start FFFF, high byte first) over code, length
   and data. Data inside a frame is not doubled.
 - A frame with a wrong CRC or an unknown code is dropped as a whole. A frame that pauses for 50 ms is given up. Neither ever reaches the console or the CPU.
-- A system reset, a BYE, or 3 s without any good frame makes the line plain again. So a PC program that dies leaves a usable terminal.
+- **HELLO never reaches the console.** It is always the same seven bytes, 10 20 02 01 00 and the CRC. On a plain line the bytes that agree with its beginning are held back; at the first that differs, or after a pause of 50 ms,
+  those held go to the console in order. So a typed Ctrl-P arrives 50 ms late, and nothing is lost.
+- A BYE, or 3 s without any good frame, makes the line plain again. So a PC program that dies leaves a usable terminal. **Resets do not:** neither the CPU's RESET instruction nor a system reset changes the mode, otherwise the
+  PC's frames would run into the boot ROM's or the kernel's console. A byte or frame under way at a reset may be lost.
+- The PC sends HELLO again every second, and stops sending INPUT when 1.5 s pass without an answer, for example because the circuit was loaded again.
 - The circuit does all of this; the CPU only sees console bytes, and its receive FIFO never fills with input reports.
 
 | Code | | Data |
 |---|---|---|
-| 20 HELLO | P, answered by B | version 1, flags 0; B: version, machine (2 Nano, 8 138K), counters of bad frames and lost console bytes |
+| 20 HELLO | P, answered by B | version 1, flags 0; B, 6 bytes: version 1, machine (2 Nano, 8 138K), bad frames (16 bits), console bytes lost because the FIFO was full (16 bits) |
 | 21 INPUT | P | the whole state, 13 bytes: modifiers, six key codes, buttons, x and y (16 bits each), wheel (8 bits) |
-| 22 BYE | P, answered by B | 0 |
+| 22 BYE | P, answered by B | one byte 0; the line is plain after the answer's last byte |
 | 30 to 3F | | reserved for a disk on the PC |
 | 40 to 5F | | reserved for a debugger |
 
@@ -42,7 +46,7 @@ One serial port carries the console and frames. Code names: P is the PC, B the b
 be lost or sent twice.
 
 - P sends a change of keys or buttons at once and twice, movement at most every 8 ms, and the last state every 250 ms if nothing changes.
-- The first INPUT after HELLO only sets the counters. Movement of more than 2,047 between two frames is cut off.
+- The first INPUT after the line became framed only sets the counters; a repeated HELLO does not change that. Movement of more than 2,047 between two frames is cut off.
 - **If no good INPUT arrives for 1 s, all keys and buttons are released.** No key stays down when the cable or the program goes.
 - At 115,200 baud 125 frames a second are 2,250 bytes, 20% of the line.
 
@@ -51,12 +55,17 @@ receiver tolerates.
 
 ## The circuit
 
-`rtl/system/host_link.sv`, between the pin and the serial port of either board: receiver, sender and frame parser. Its outputs are the report signals of [input138](../system/input138.md), in the CPU clock.
+`rtl/system/host_link.sv`, beside the serial port of either board. Its outputs are the report signals of [input138](../system/input138.md), in the CPU clock; every good INPUT gives one keyboard and one mouse report, and the queue
+drops what is not new.
+
+- **There is one receiver and one sender, those of the serial port**, so the speed is the one the CPU has set, and no second receiver can drift. `uart.sv` and `serial.sv` get a byte port: each received byte goes to the
+  link, which says what enters the receive FIFO; the link may put its own bytes between those of the send FIFO. Without the link they behave as today, to the clock.
+- The link has no reset but its values at power-on.
 
 - **138K:** they go to socket 0 of `input138`. A third source is added when the USB core comes.
 - **Nano:** the same queue with one socket, page 40050000, level 4, both so far free. Offsets and bits are those of input138, ID 4E324849; a 32-bit register is read as two words, high half first, as everywhere on the Nano.
   Nothing changes by reading, so the two halves of a record agree until POP.
-- Additional STATUS bit 2 on both: a PC is attached. Software decides nothing by it; it is for display.
+- Additional STATUS bit 2 on both: the line is framed, a PC is attached. Software decides nothing by it; it is for display.
 - Nano: at most 700 more LUTs and 2 block RAMs, both clocks without violations.
 
 ## Kernel and X server
@@ -82,7 +91,7 @@ receiver tolerates.
 ## Acceptance
 
 1. **Circuit**, in simulation, both clocks of the Nano and 25 MHz: random frames, console bytes, lost, changed and doubled bytes and pauses against a model. The final state of keys, buttons and sums is right after each
-   good frame; no console byte is lost, added or changed by frames; plain before HELLO and after 3 s; release after 1 s. At least eight broken variants are caught. Existing serial tests pass unchanged.
+   good frame; no console byte is lost, added or changed by frames; plain before HELLO and after 3 s; HELLO held back and released byte for byte; RESET at random moments; release after 1 s. At least eight broken variants are caught. Existing serial tests pass unchanged.
 2. **CPU:** a boot program reads a key and a movement through the queue on both systems, with the interrupt.
 3. **NetBSD in simulation:** log in with INPUT frames; in X type into xterm, move, click, drag a window; end X and type on the console again.
 4. **Nano board:** the same by hand with the PC program, in portrait; ten minutes of typing and moving while `xgray` runs, no lost or stuck key; cable pulled while a key is down; the program killed and started again.
