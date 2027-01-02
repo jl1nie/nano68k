@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 b=boards/console138k
-src="$b/tc_pll.sv $b/tc_console.sv $b/hello/hello.sv $b/picture/pattern.sv $b/picture/picture.sv"
+src="$b/tc_pll.sv $b/tc_console.sv $b/tc_video.sv $b/hello/hello.sv $b/picture/pattern.sv $b/picture/picture.sv"
 slot() { while (( $(jobs -rp | wc -l) >= ${JOBS:-8} )); do wait -n || true; done; }
 build() { # NAME TOP FILE REPLACEMENT [verilator options]: FILE, one of the sources, is replaced if given
   local name=$1 top=$2 old=$3 new=$4 f list=(); shift 4
@@ -15,6 +15,7 @@ build() { # NAME TOP FILE REPLACEMENT [verilator options]: FILE, one of the sour
     "${list[@]}" sim/tb_hello.sv sim/tb_picture.sv >"$tmp/$name.build" 2>&1 ||
     { echo "Build $name failed" >&2; grep -m8 -A3 Error "$tmp/$name.build" >&2; return 1; }; }
 broken=( # NAME|TEST|FILE|SED
+  "pins|boot|$b/hello/hello.sv|s/pin_a <= {card_y13, key_f4, key_aa13};/pin_a <= {card_y13, key_aa13, key_f4};/"
   "baud|boot|$b/hello/hello.sv|s/DIVISOR = 434,/DIVISOR = 468,/"
   "pll|boot|$b/tc_pll.sv|s/.ODIV1_SEL(10)/.ODIV1_SEL(12)/"
   "meter|boot|$b/hello/hello.sv|s/hz <= {edges, 5'd0}/hz <= 32'({edges, 4'd0})/"
@@ -22,7 +23,7 @@ broken=( # NAME|TEST|FILE|SED
   "queuelose|echo|$b/tc_console.sv|s/wire push = arrived && wanted && !used\[12\];/wire push = arrived \&\& wanted \&\& !used[12] \&\& !printing;/"
   "queuesmall|echo|$b/tc_console.sv|s/used\[12\]/used[5]/g"
   "echobit|echo|$b/tc_console.sv|s/queue\[wp\[11:0\]\] <= q\[7:0\];/queue[wp[11:0]] <= {q[7] \&\& !q[6], q[6:0]};/"
-  "lanes|picture|$b/picture/picture.sv|s/assign lane\[0\] = blue;/assign lane[0] = green;/; s/assign lane\[1\] = green;/assign lane[1] = blue;/"
+  "lanes|picture|$b/tc_video.sv|s/assign lane\[0\] = blue;/assign lane[0] = green;/; s/assign lane\[1\] = green;/assign lane[1] = blue;/"
   "mirror|picture|$b/picture/pattern.sv|s/default: begin u <= cx; /default: begin u <= 11'd1279 - cx; /"
   "direction|picture|$b/picture/pattern.sv|s/2'd1: begin u <= 11'd719 - 11'(cy); v <= cx; end/2'd1: begin u <= 11'(cy); v <= 11'd1279 - cx; end/"
   "edge|picture|$b/picture/pattern.sv|s/u == wide - 11'd1/u == wide - 11'd2/"

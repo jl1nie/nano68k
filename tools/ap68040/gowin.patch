@@ -1,0 +1,273 @@
+Changes to AP68040 b16aa6a43d8e92190f1669859884485b3b4ea14b (https://github.com/apolkosnik/AP68040) for GOWIN EDA.
+AP68040 and this patch: GNU General Public License, version 2 or later; text in the LICENSE file of that repository.
+Changed by the nano68k project, 2026-12 to 2027-01: declarations moved before their first use, and the memories of
+ap68040_ram.sv written so that GOWIN EDA finds block RAM and distributed RAM. No change of behaviour is intended:
+scripts/check-ap68040.sh passes for both versions (docs/m0/ap68040-acceptance.md).
+Applied by scripts/fetch-ap68040.sh.
+
+--- a/rtl/ap68040.sv
++++ b/rtl/ap68040.sv
+@@ -94,6 +94,19 @@
+ 	output logic        dbg_halted
+ );
+ 
++logic        ras_rv;
++logic  [2:0] ras_rtp;
++logic  [3:0] ras_rn;
++logic        iw_req, iw_fc2, iw_done;
++logic [31:0] iw_va;
++logic        ic_inv, ic_inv_done;
++logic  [1:0] ic_inv_scope;
++logic [31:0] ic_inv_pa;
++logic        iatc_flush_all, iatc_flush_page, iatc_flush_ng, iatc_flush_fc2;
++logic [31:0] iatc_flush_la;
++logic        iatc_wr, iatc_wfc2;
++logic [31:0] iatc_wla;
++atce_t       iatc_went;
+ // reset synchronizer: two bus clocks, so the reset and the release of the
+ // bus pins it begins start on a bus clock edge.  Once RSTI negates the
+ // processor stays in reset for another 128 bus clocks (MC68040UM 7.10.1).
+@@ -176,6 +189,7 @@
+ logic          be_fstop;
+ logic          b_drop;
+ 
++logic        kill_now, adv_ag, lk_abandon;
+ ap68040_biu #(.NC(NC)) biu (
+ 	.clk(clk), .nreset(nreset), .bclk_en(bclk_en),
+ 	// (client 1, the fetch, is held while stopped, halted or resetting)
+@@ -231,7 +245,7 @@
+ logic [15:0] sr;
+ logic [31:0] vbr, cacr;
+ logic  [2:0] sfc, dfc;
+-logic        kill_now, adv_ag, lk_abandon;
++
+ logic [31:0] dtt0, dtt1, itt0, itt1, tc;
+ logic        q_odd;
+ logic        dm_hold1, mt_v, mt_ng, mt_wr, mt_done, mt_fault;
+@@ -334,16 +348,16 @@
+ );
+ 
+ // instruction side <-> DMU
+-logic        iw_req, iw_fc2, iw_done;
+-logic [31:0] iw_va;
+-logic        ic_inv, ic_inv_done;
+-logic  [1:0] ic_inv_scope;
+-logic [31:0] ic_inv_pa;
+-logic        iatc_flush_all, iatc_flush_page, iatc_flush_ng, iatc_flush_fc2;
+-logic [31:0] iatc_flush_la;
+-logic        iatc_wr, iatc_wfc2;
+-logic [31:0] iatc_wla;
+-atce_t       iatc_went;
++
++
++
++
++
++
++
++
++
++
+ 
+ // front end
+ logic [15:0] win [8];
+@@ -355,9 +369,9 @@
+ logic [30:0] btb_wtgt;
+ logic  [1:0] btb_wkind;
+ logic [30:0] d_ras;
+-logic        ras_rv;
+-logic  [2:0] ras_rtp;
+-logic  [3:0] ras_rn;
++
++
++
+ logic  [2:0] d_ras_tp;
+ logic  [3:0] d_ras_n;
+ pd_t         pd0, pd0_n;
+--- a/rtl/ap68040_atc.sv
++++ b/rtl/ap68040_atc.sv
+@@ -81,6 +81,7 @@
+ wire [3:0] lset = EXT_SET ? set_m : p8k ? la[16:13] : la[15:12];
+ wire [3:0] wset = p8k ? wla[16:13] : wla[15:12];
+ 
++logic [1:0] wway;
+ slot_t s [4];
+ slot_t ws [4];
+ // synthesis translate_off
+@@ -152,7 +153,7 @@
+ // synthesis translate_on
+ 
+ // install way: the same page if present (an M-bit update), else invalid, else rr
+-logic [1:0] wway;
++
+ always_comb begin
+ 	logic found;
+ 	found = 1'b0;
+--- a/rtl/ap68040_backend.sv
++++ b/rtl/ap68040_backend.sv
+@@ -398,6 +398,7 @@
+ 
+ assign ag_hold = ag_interlock;
+ 
++logic [31:0] ex_latch;
+ ap68040_rf #(.NR(5)) rff (.clk(clk), .we(fwe), .wa(fwa), .wd(fwd), .ra(rra), .rd(frd));
+ ap68040_rf #(.NR(5), .NW(2)) rfb (.clk(clk), .we(bwe), .wa(bwa), .wd(bwd), .ra(rra), .rd(brd));
+ // AG's base and index are read as the uop enters AG (ports 0/1 address
+@@ -733,7 +734,7 @@
+ end
+ 
+ // latch for CAS / bit fields
+-logic [31:0] ex_latch;
++
+ 
+ //--------------------------------------------------------------------------
+ // bit field unit.  BFSET latched the offset (bf_off) and width (bf_w,
+--- a/rtl/ap68040_decode.sv
++++ b/rtl/ap68040_decode.sv
+@@ -394,6 +394,9 @@
+ //    RTS records (not repaired after a redirect: a wrong entry only costs
+ //    the redirect EX would have made anyway).
+ logic  [1:0] bht_q;
++logic        bw_we;
++logic  [7:0] bw_wa;
++logic  [1:0] bw_wd;
+ ap68040_lutram #(.AW(8), .DW(2)) bht (
+ 	.clk(clk), .we(bw_we), .waddr(bw_wa), .wdata(bw_wd), .raddr(qpc[8:1]), .q(bht_q)
+ );
+@@ -406,9 +409,9 @@
+ // registered the read (the request just before, to the same counter) is
+ // not in what it returns: that write's value is taken instead.
+ logic  [1:0] bht_t, bht_c, bht_nd;
+-logic        bw_we;
+-logic  [7:0] bw_wa;
+-logic  [1:0] bw_wd;
++
++
++
+ logic        tr_v, tr_dis;           // the training request, a clock on
+ logic  [7:0] tr_a;
+ logic        wq_v;                   // the write of the clock before
+--- a/rtl/ap68040_fetch.sv
++++ b/rtl/ap68040_fetch.sv
+@@ -327,6 +327,7 @@
+ // being fetched (the burst's first) is kept for a fill that is not
+ // allocated (TCI, a later beat's bus error), which delivers it alone.
+ wire         c_dwe = (st == S_FILL) && b_rvalid && m_alloc && !m_vclr;
++logic  [1:0] m_way;
+ genvar gw;
+ generate
+ 	for (gw = 0; gw < 4; gw++) begin : g_way
+@@ -376,7 +377,7 @@
+ logic [31:0] m_pa;
+ logic  [1:0] m_upa;
+ logic        m_s, m_dem, m_ci, m_alloc;
+-logic  [1:0] m_way;
++
+ 
+ // invalidation
+ logic        inv_busy, inv_hold, inv_ph;
+--- a/rtl/ap68040_fpif.sv
++++ b/rtl/ap68040_fpif.sv
+@@ -244,6 +244,8 @@
+ logic  [7:0] r_cusavepc;
+ logic        r_et15, r_fpt15, r_busy;
+ 
++logic [2:0] n_srcr, n_dstr, n_class, n_fmt;
++logic [6:0] n_opm;
+ ap040_fpu #(.PIPE(FPU_PIPE)) fpu (
+ 	.clk(clk), .nreset(nreset), .ce(1'b1),
+ 	.req(f_req), .op_class(f_class), .opmode(f_opm), .wb_ok(f_wbok),
+@@ -727,8 +729,6 @@
+ // -- pdone, and with it the core's stall path -- starts from those
+ // (and the operation's class, opmode and format: the FPU registers whether
+ // the request can go into its pipeline from them, a cycle ahead)
+-logic [2:0] n_srcr, n_dstr, n_class, n_fmt;
+-logic [6:0] n_opm;
+ always_comb begin
+ 	n_srcr  = f_srcr;
+ 	n_dstr  = f_dstr;
+--- a/rtl/ap68040_ram.sv
++++ b/rtl/ap68040_ram.sv
+@@ -30,18 +30,17 @@
+ 	// built from 32-bit slices).  The read data is registered: a read of
+ 	// the word written in the same cycle returns the old data (the users
+ 	// track that case).
+-	localparam int SL = (NB > 4) ? 4 : NB;      // bytes per slice
+-	localparam int NS = (NB + SL - 1) / SL;     // slices
+ 	logic [NB*8-1:0] qr;
+-	genvar gs, gb;
++	genvar gb;
+ 	generate
+-		for (gs = 0; gs < NS; gs++) begin : g_sl
+-			(* ramstyle = "M10K, no_rw_check" *) logic [SL-1:0][7:0] mem [0:(1<<AW)-1];
+-			for (gb = 0; gb < SL; gb++) begin : g_b
+-				always_ff @(posedge clk)
+-					if (we && wbe[gs*SL + gb]) mem[waddr][gb] <= wdata[(gs*SL + gb)*8 +: 8];
++		for (gb = 0; gb < NB; gb++) begin : g_b
++			(* syn_ramstyle = "block_ram" *) logic [7:0] mem [0:(1<<AW)-1];
++			logic [7:0] qb;
++			always_ff @(posedge clk) begin
++				if (we && wbe[gb]) mem[waddr] <= wdata[gb*8 +: 8];
++				qb <= mem[raddr];
+ 			end
+-			always_ff @(posedge clk) qr[gs*SL*8 +: SL*8] <= mem[raddr];
++			assign qr[gb*8 +: 8] = qb;
+ 		end
+ 	endgenerate
+ 	generate
+@@ -84,8 +83,8 @@
+ 	always_ff @(posedge clk) begin
+ 		if (we_a) mem[addr_a] <= wd_a;
+ 		if (we_b) mem[addr_b] <= wd_b;
+-		qa_r <= mem[addr_a];
+-		qb_r <= mem[addr_b];
++		if (we_a) qa_r <= wd_a; else qa_r <= mem[addr_a];
++		if (we_b) qb_r <= wd_b; else qb_r <= mem[addr_b];
+ 		ra   <= addr_a;
+ 		rb   <= addr_b;
+ 		wa_v <= we_a; wa_q <= addr_a; wa_d <= wd_a;
+@@ -110,7 +109,7 @@
+ 	input  logic [AW-1:0] raddr,
+ 	output logic [DW-1:0] q
+ );
+-	(* ramstyle = "MLAB, no_rw_check" *) logic [DW-1:0] mem [0:(1<<AW)-1];
++	(* syn_ramstyle = "distributed_ram" *) logic [DW-1:0] mem [0:(1<<AW)-1];
+ 	initial for (int i = 0; i < (1 << AW); i++) mem[i] = '0;
+ 	always_ff @(posedge clk) if (we) mem[waddr] <= wdata;
+ 	assign q = mem[raddr];
+@@ -135,25 +134,26 @@
+ 	output logic [31:0] rd [NR]
+ );
+ 	logic [1:0]  lvt [32];
+-	logic [31:0] q [NW][NR];
+ 	genvar gw, gr;
+ 	generate
+-		for (gw = 0; gw < NW; gw++) begin : g_w
+-			for (gr = 0; gr < NR; gr++) begin : g_r
++		for (gr = 0; gr < NR; gr++) begin : g_r
++			wire [4:0] a = ra[gr];
++			wire [1:0] sel = lvt[a];
++			wire [NW*32-1:0] qq;
++			for (gw = 0; gw < NW; gw++) begin : g_w
++				wire [4:0] wai = wa[gw];
++				wire [31:0] wdi = wd[gw];
+ 				ap68040_lutram #(.AW(5), .DW(32)) bank (
+-					.clk(clk), .we(we[gw]), .waddr(wa[gw]), .wdata(wd[gw]),
+-					.raddr(ra[gr]), .q(q[gw][gr])
+-				);
++					.clk(clk), .we(we[gw]), .waddr(wai), .wdata(wdi), .raddr(a), .q(qq[gw*32 +: 32]));
+ 			end
++			if (NW == 3) assign rd[gr] = sel == 2 ? qq[NW*32-1 -: 32] : sel == 1 ? qq[63:32] : qq[31:0];
++			else         assign rd[gr] = sel[0] ? qq[63:32] : qq[31:0];
+ 		end
+ 	endgenerate
+ 	initial for (int i = 0; i < 32; i++) lvt[i] = 2'd0;
+ 	always_ff @(posedge clk)
+ 		for (int w = 0; w < NW; w++)
+ 			if (we[w]) lvt[wa[w]] <= 2'(w);
+-	always_comb
+-		for (int r = 0; r < NR; r++)
+-			rd[r] = q[lvt[ra[r]]][r];
+ endmodule
+ 
+ //--------------------------------------------------------------------------

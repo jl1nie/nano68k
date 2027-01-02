@@ -7,6 +7,7 @@ module hello #(
 ) (
   input  logic clk,                           // 50 MHz
   input  logic uart_rx,
+  input  logic key_aa13, key_f4, card_y13,     // levels as the pins give them, only reported
   output logic uart_tx,
   output logic led                            // V13: lights when high
 );
@@ -54,10 +55,13 @@ module hello #(
     " Hz\015\012clk74 ", 8'h82,
     " Hz\015\012clk371 ", 8'h83,
     " Hz\015\012lock25=", 8'h84, " lockvideo=", 8'h85,
+    "\015\012key_aa13=", 8'h89, " key_f4=", 8'h8A, " card_y13=", 8'h8B,
     "\015\012framing=", 8'h86, " overrun=", 8'h87, " dropped=", 8'h88, "\015\012end\015\012"};
   wire framing, overrun; wire [31:0] dropped;
-  wire [8:0][31:0] val = {dropped, 32'(overrun), 32'(framing), 32'(lv_s[1]), 32'(l25_s[1]), f371, f74, f25, 32'(BUILD)};
-  tc_console #(.DIVISOR(DIVISOR), .LEN($bits(TEXT) / 8), .TEXT(TEXT), .NVAL(9), .ECHO(1'b1)) console(.clk, .reset,
+  (* syn_preserve = 1 *) logic [2:0] pin_a, pin_s;
+  always_ff @(posedge clk) begin pin_a <= {card_y13, key_f4, key_aa13}; pin_s <= pin_a; end
+  wire [11:0][31:0] val = {32'(pin_s[2]), 32'(pin_s[1]), 32'(pin_s[0]), dropped, 32'(overrun), 32'(framing), 32'(lv_s[1]), 32'(l25_s[1]), f371, f74, f25, 32'(BUILD)};
+  tc_console #(.DIVISOR(DIVISOR), .LEN($bits(TEXT) / 8), .TEXT(TEXT), .NVAL(12), .ECHO(1'b1)) console(.clk, .reset,
     .rxd(uart_rx), .txd(uart_tx), .report, .val, .rx_valid, .rx_byte, .framing, .overrun, .dropped);
 
   // ---- one blink a second

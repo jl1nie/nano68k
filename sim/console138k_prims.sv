@@ -1,8 +1,9 @@
-// Simple models of the GW5A primitives used by boards/console138k/{hello,picture}, for tb_hello and tb_picture.
+// Simple models of the GW5A primitives used by boards/console138k, for tb_hello, tb_picture and tb_system138.
 `timescale 1ns/1fs
 
 // PLL, internal feedback, integer output dividers. All outputs come from one VCO clock, so they keep their phase.
-// The VCO range of the 138K is checked. +noclocks: nothing toggles and LOCK stays low.
+// The VCO range of the 138K is checked. +noclocks: nothing toggles and LOCK stays low; +deadpll=M: the same for the
+// PLLs whose MDIV_SEL is M.
 module PLL #(
   parameter FCLKIN = "50", parameter CLKOUT0_EN = "TRUE", parameter CLKOUT1_EN = "FALSE", parameter CLKFB_SEL = "INTERNAL",
   parameter int IDIV_SEL = 1, FBDIV_SEL = 1, MDIV_SEL = 8, MDIV_FRAC_SEL = 0, ODIV0_SEL = 8, ODIV0_FRAC_SEL = 0, ODIV1_SEL = 8
@@ -14,20 +15,30 @@ module PLL #(
   output reg CLKOUT0, CLKOUT1, output CLKOUT2, CLKOUT3, CLKOUT4, CLKOUT5, CLKOUT6, CLKFBOUT, output reg LOCK
 );
   real vco, half;
-  int n0 = 0, n1 = 0;
+  int n0 = 0, n1 = 0, step, rest;
+  bit off = 0;                                     // set by a bench which has seen enough: the clocks stop
+  int dead = -1;
   initial begin
+    void'($value$plusargs("deadpll=%d", dead));
     CLKOUT0 = 0; CLKOUT1 = 0; LOCK = 0;
     if (FCLKIN != "50" || CLKFB_SEL != "INTERNAL" || ODIV0_FRAC_SEL != 0) $fatal(1, "PLL model: unsupported setting");
     vco = 50.0 / IDIV_SEL * FBDIV_SEL * (MDIV_SEL + MDIV_FRAC_SEL / 8.0);
     if (vco < 650.0 || vco > 1300.0) $fatal(1, "PLL: VCO %f MHz outside 650..1300", vco);
     half = 500.0 / vco;
-    if (!$test$plusargs("noclocks")) begin
+    step = ODIV0_SEL;                              // VCO half periods between two events: the gcd of the dividers
+    rest = CLKOUT1_EN == "TRUE" ? ODIV1_SEL : 0;
+    while (rest != 0) begin
+      int t;
+      t = step % rest; step = rest; rest = t;
+    end
+    if (!$test$plusargs("noclocks") && dead != MDIV_SEL) begin
       fork
         begin #2000 LOCK = 1; end
         // a clock of VCO/n changes every n half periods of the VCO
         forever begin
-          #(half);
-          n0++; n1++;
+          wait (!off);
+          #(half * step);
+          n0 += step; n1 += step;
           if (n0 == ODIV0_SEL) begin n0 = 0; CLKOUT0 = !CLKOUT0; end
           if (n1 == ODIV1_SEL) begin n1 = 0; if (CLKOUT1_EN == "TRUE") CLKOUT1 = !CLKOUT1; end
         end

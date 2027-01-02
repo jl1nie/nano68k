@@ -28,11 +28,15 @@ If JTAG works and the serial port stays silent, pull the cable and put it back, 
     clk74 74375000 Hz
     clk371 371875000 Hz
     lock25=1 lockvideo=1
+    key_aa13=1 key_f4=0 card_y13=1
     framing=0 overrun=0 dropped=0
     end
 
 The three measured values are within a few tens of Hz of these, as the board's oscillator is both clock and reference.
 `lock25` and `lockvideo` show the PLLs; a clock that does not run reads 0. About 70000000 and 350000000 would mean that
 the PLL's fraction is not applied (see `../tc_pll.sv`).
+The third line from the end gives the levels at the pins: the keys AA13 (pulled up here, expected 0 while pressed) and F4 (pulled down,
+1.5 V, expected 1 while pressed) and the card-present pin Y13 (pulled up). What they show with the key pressed and with a card in is what B2 is to find out;
+the values above are only the expected ones.
 `?` prints the report again; if it does, pin V14 works. Every other byte comes back. For the 1 MB comparison leave out
 the byte 3Fh (`?`). LED V13 blinks once a second.

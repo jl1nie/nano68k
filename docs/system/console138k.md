@@ -2,7 +2,7 @@
 
 [日本語の計画](../ja/plan-138k.md)
 
-2027-01-02. **Status: facts from others; the first test circuits are simulated and routed** (A4 and A9 of the [plan](../plan-138k.md)). Our board has not arrived; nothing here was measured by us.
+2027-01-02. **Status: facts from others; the test circuits and the computer are simulated and routed** (A4 and A9 of the [plan](../plan-138k.md)). Our board has not arrived; nothing here was measured by us.
 
 ## The board
 
@@ -50,14 +50,23 @@ Every clock has its own reset, released in its own clock after the PLL's lock. C
 Each is one small bitstream, loaded into SRAM.
 
 **T1, clocks and serial port** (`hello`, step B2). At start, and when a key `?` arrives, it prints name, build number and the measured frequency of each clock that is present, counted over a second against 50 MHz. Other bytes come back as they are, through a queue,
-so that 1 MB can be sent both ways and compared. LED V13 blinks once a second. The same checks say whether the input pin V14 works.
+so that 1 MB can be sent both ways and compared. The report also gives the levels of the keys AA13 and F4 and of the card-present pin Y13, read as inputs, so that their sense is known before T4 depends on it.
+LED V13 blinks once a second. The same checks say whether the input pin V14 works.
 
 **T2, test picture** (`picture`, step B3). 1280 x 720 at 60 Hz: one pixel wide frame at the very edge, the four gray levels as broad bars, a field of single-pixel lines, and the words TOP and a number, so that direction and mirror images show. It uses `scanout`'s timing and `tmds_encoder`, no memory.
 A byte 0, 1 or 2 on the serial port changes the direction of the picture; it prints lock state and frame count each second. K14 is high.
 
 **T3, memory test:** [ddr3.md](../memory/ddr3.md#memory-test), step B4.
 
-**T4, the computer** (`system`): `m138k_system` with everything above, step B5 on. It starts only after DDR3 is calibrated, and prints the reason on the serial port if it is not within 2 s.
+**T4, the computer** (`system`): `m138k_system` with everything above, step B5 on. Its rules:
+
+- The CPU system stays in reset until both PLLs it needs are locked and DDR3 is `calibrated`, and while the key AA13 is pressed (debounced, 10 ms). The key does not reset the DDR3 controller.
+- While the system is in reset the serial output belongs to a small printer on the 50 MHz clock. If the system has not started 2 s after power-on, it prints once a second which condition is missing: CPU PLL, memory PLL, calibration, key. It lets go between two characters' stop bits only, before the system starts.
+- A missing video PLL does not stop the system: the serial console must work without a picture. The display side stays in reset.
+- `lost` from the bridge: nothing is reset and no data are invented; the LED goes from blinking to steady on. Off means not calibrated.
+- SD lines are bidirectional with pull-ups and follow `sd_*_oe`. The card-present pin is not used.
+- `usb_clk` is the CPU clock and the report ports are idle; keyboard and mouse come over the serial line (`HOST_LINK` = 1).
+- The CPU side's constraint is 33.75 MHz, the clock 25 MHz. Every other group's relation is as in the circuits T2 and T3.
 
 Acceptance before the board: T1 and T2 pass a bench that reads the serial text, sends 64 KB through the echo, and decodes the TMDS output back into a picture that is compared pixel by pixel; each circuit is routed without a violated endpoint and with every pin located as in the table.
 
@@ -76,7 +85,8 @@ T2's direction byte may be the character `0`, `1`, `2` or the value 0, 1, 2.
 * T1: reports at start and for `?`, the three frequencies within 70 edges in a 2 ms window, the serial line at 115,200 baud by the bench's own time, LED. With a faster divisor, 64 KB back in order,
   then 6,000 bytes with 9 reports in between, nothing lost.
 * T2: the decoded TMDS lanes give 1280 x 720 in 1650 x 750, the syncs equal to `scanout`'s clock by clock; 7 whole frames equal pixel by pixel in the three directions; frame count in the report; K14 high.
-* 13 broken variants are caught: baud divisor, PLL divider, counter scale, `?` echoed, echo queue losing a byte during a report, queue too small, a bit of the queue stuck, two TMDS lanes swapped, mirrored picture,
+* T1 also reports the levels of AA13, F4 and Y13, each tried on its own.
+* 14 broken variants are caught: two pin levels swapped in the report, baud divisor, PLL divider, counter scale, `?` echoed, echo queue losing a byte during a report, queue too small, a bit of the queue stuck, two TMDS lanes swapped, mirrored picture,
   wrong direction, frame one pixel in, hsync one clock early, K14 low.
 
 **After routing** (GOWIN EDA Education 1.9.11.03, GW5AST-LV138PG484AC1/I0 version C; estimates of the tool):
@@ -84,9 +94,9 @@ T2's direction byte may be the character `0`, `1`, `2` or the value 0, 1, 2.
 | | T1 | T2 |
 |---|---|---|
 | Violated endpoints, setup / hold | 0 / 0 | 0 / 0 |
-| LUT and ALU / registers / block RAMs | 995 / 602 / 2 | 755 / 399 / 0 |
-| Highest clock, 50 MHz domain | 94 MHz | 90 MHz |
-| Highest clock, pixel domain (74.375) | 627 MHz (a counter) | 130 MHz |
+| LUT and ALU / registers / block RAMs | 1037 / 611 / 2 | 759 / 399 / 0 |
+| Highest clock, 50 MHz domain | 84 MHz | 100 MHz |
+| Highest clock, pixel domain (74.375) | 627 MHz (a counter) | 133 MHz |
 | PLLs | 2 | 1, with DHCE and CLKDIV |
 
 The pins are located as in the table. No `use_..._as_gpio` option is needed or set; JTAG keeps its pins. Warnings that remain:
@@ -94,3 +104,53 @@ The pins are located as in the table. No `use_..._as_gpio` option is needed or s
 
 **Untested, only the board can tell:** that the PLLs lock and give these frequencies with the tool's loop-filter settings; that V14 receives; the differential output, K14 and the monitor; the start of the serialisers through `DHCE` on this
 family (the Nano's way; Sipeed's example for this board releases the reset in the running clock instead).
+
+### T4, the computer
+
+2027-01-02. `boards/console138k/system` is written, passes in simulation and is routed. **Nothing was loaded into a board.**
+`tc_video_clock` and `tc_hdmi_tx` moved from `picture.sv` to `tc_video.sv`, which T2 and T4 share.
+
+**Choices beyond the rules above.**
+
+* The 2 s count again whenever the system goes back into reset: a key pressed in a running system is named only if held that long.
+* The line names everything that is missing, as `waiting: cpu-pll memory-pll calibration key`. Without the CPU or memory PLL the memory cannot be calibrated, so `calibration` is listed with them.
+* The key is debounced in both directions: a level counts once it has held 10 ms.
+* While the system is in reset the display side is too, so there are no HDMI syncs, and a monitor will show no signal.
+* The constraint file has the pins T4 uses. U12, G11, F4, Y13 and the USB pins are not ports and are not driven.
+
+**Simulation** (`scripts/check-system138k.sh <AP68040 rtl>`, Verilator 5.032, about 80 s with builds in parallel on 24 cores; exit 0 with the pinned RTL and with its version for Gowin).
+The whole top with the real CPU, boot ROM, bridge and devices; PLLs and serialisers from `sim/console138k_prims.sv`, the card from `sim/sd_native.sv`; the controller's PLL and user side are simple models in `sim/tb_system138.sv`. A second of the design is 5 ms there.
+
+* The ROM prints its text through the bridge and memory model, sends its commands to the card, reads on 4 data lines and ends in `no boot image`; what the card drives is what is on the pins.
+* A bounce of the key does nothing; a press restarts the computer and not the controller; a held key is named.
+* Calibration late: the reason from 2 s, once a second; calibration arrives inside a character, that character is finished and the ROM's text follows.
+* CPU PLL or memory PLL missing: the reason, LED off, SD lines released. Video PLL missing: the ROM runs, no HDMI clock.
+* Lost calibration: LED steady on, nothing reset.
+* 11 broken variants of the top are caught: line taken inside a character, start without calibration, start waiting for the video PLL, key ignored, not debounced, resetting the controller, lost calibration not shown,
+  SD command always driven, SD data direction reversed, printer silent, printer early.
+
+Not simulated: the DDR3 controller itself, NetBSD, a press of the key during card traffic.
+
+**After routing** (Education 1.9.11.03, `place_option` 3, one run; AP68040 b16aa6a in its version for Gowin, Sipeed's IP files; estimates of the tool):
+
+| Clock | Constraint, MHz | Reported limit, MHz | Violated setup / hold |
+|---|---:|---:|---:|
+| 50 MHz input | 50 | 126.8 | 0 / 0 |
+| CPU (runs at 25) | 33.75 | 31.9 | 93 / 0 |
+| `clk_out` of the controller | 100 | 109.4 | 0 / 0 |
+| memory clock | 400 | 2016 (one level, not meaningful) | 0 / 0 |
+| pixel | 74.375 | 97.8 | 0 / 0 |
+
+The serial clock has no timing paths. **The CPU clock meets the 25 MHz it runs at with 28% to spare, but not the constraint of 33.75 MHz** (worst slack -1.68 ns; the violated paths of the report are inside the CPU).
+The same system without DDR3 and pins met it with this setting ([A2](../plan-138k.md#a2-results)). Other settings were not tried with T4.
+
+Logic 69,290 of 138,240 (51%), registers 23,343, **277 of 340 block RAMs** (82%), 22 DSP, 3 PLLs. All 82 ports are at the pins of the table with the intended I/O type and pull.
+
+Analysed between the CPU clock and `clk_out` with at most 10 ns: the bridge's pointers (worst slack 8.6 ns) and reset release. Not related by the analysis, as in T2 and T3: the 50 MHz clock, the memory clock and
+the pixel and serial clocks, each against everything else; so nothing between the CPU clock and the pixel clock, or between the 50 MHz logic (printer, LED, start) and the CPU, is timed. It rests on the synchronisers.
+The queue data of the bridge is not analysed either ([ddr3.md](../memory/ddr3.md#results)). Warnings of the kinds seen before: `PR1014` (V22), `TA1123` (`cpu_clk` is constrained to 33.75 while the PLL gives 25, and `ser` as in T2).
+
+Reports and bitstreams are in the Gowin work directory: `a4-system.KhmIUR`, `a4-hello.iTf3As`, `a4-picture.KU7Zv5`, each `run/impl/pnr/` (`project.rpt.txt`, `project_tr_content.html`, `project.pin.html`, `project.fs`).
+
+**Untested, only the board can tell:** everything above on hardware; in particular calibration, the SD card on these pins, the sense of the key AA13, and V14.
+

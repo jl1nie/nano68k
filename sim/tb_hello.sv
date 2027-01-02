@@ -10,6 +10,7 @@ module tb_hello;
   always #10 clk = !clk;
   logic uart_rx = 1;
   wire uart_tx, led;
+  logic key_aa13 = 1, key_f4 = 0, card_y13 = 1;
   if (DIVISOR == 434) begin : g_dut
     hello #(.SECOND(SECOND), .BUILD(2701021530)) dut(.*);     // the divisor as the file has it
   end else begin : g_dut
@@ -73,6 +74,7 @@ module tb_hello;
     frequency("clk74", clocks ? 74.375 : 0.0);
     frequency("clk371", clocks ? 371.875 : 0.0);
     expect_line(clocks ? "lock25=1 lockvideo=1" : "lock25=0 lockvideo=0");
+    expect_line($sformatf("key_aa13=%0d key_f4=%0d card_y13=%0d", key_aa13, key_f4, card_y13));
     expect_line("framing=0 overrun=0 dropped=0");
     expect_line("end");
   endtask
@@ -97,7 +99,10 @@ module tb_hello;
       bit_in = 1.0e9 / 115200; bit_out = bit_in;
       report(1);                                          // at start
       #100_000 if (got.size() != 0) $fatal(1, "more than one report at start");
-      send("?"); report(1);
+      // each pin on its own, so that two swapped in the report show
+      key_aa13 = 0; send("?"); report(1);
+      key_aa13 = 1; key_f4 = 1; send("?"); report(1);
+      key_f4 = 0; card_y13 = 0; send("?"); report(1);
       fork
         begin send("H"); send(8'h00); send(8'hFF); send(8'h0A); send("!"); end
       join_none

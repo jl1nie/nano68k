@@ -83,6 +83,20 @@ The Nano's build (video81) is unchanged: 20 of 46 block RAMs, 15,137 logic units
 check-video.sh (without the Gowin library), check-display.sh, check-blit20.sh, check-system.sh and check-boot040.sh pass. Not done: a simulation of the synthesised netlist, and the NetBSD benches.
 Placement still counts 16 more than synthesis; those memories were not looked for, as the target is met.
 
+#### A2 results
+
+2027-01-02, Education 1.9.11.03, GW5AST-138C, the whole system of A1 without DDR3 and board pins, constraint 33.75 MHz, one run per placement setting:
+
+| `place_option` | 1 | 2 | 3 |
+|---|---:|---:|---:|
+| CPU clock limit, MHz | 30.0 | 32.4 | 35.1 |
+| Pixel clock limit, MHz (74.25 needed) | 135.2 | 125.4 | 152.4 |
+| Setup violations against 33.75 MHz / hold | 1458 / 0 | 103 / 0 | 0 / 0 |
+| Placed block RAMs | 245 | 245 | 245 |
+
+All three are above the 27.8 MHz that A2 asks for. Each setting is still only one variation, as a seed would be, and DDR3 and the pins are not in these runs (A4).
+Reports: `a2-p1`, `a1-new` (setting 2) and `a2-p3` in the Gowin work directory, each `run/impl/pnr/project_tr_content.html`.
+
 #### A3 results
 
 2027-01-02. Bridge and memory test pass in simulation (17 broken bridges caught) and are routed with Gowin's IP: no setup or hold violation with the clock groups the IP needs, CPU side 53.9 MHz, `clk_out` 103.9 MHz for 100 needed, 32 block RAMs.
@@ -91,6 +105,10 @@ With A1's 245 that would be about 277 of 340, not yet routed together (A4). Deta
 #### A9 results
 
 2027-01-02. The test circuits T1 (clocks, serial port) and T2 (HDMI picture) pass in simulation, 13 broken variants caught, and are routed without violations; with the memory test of A3 all three circuits for B2 to B4 exist. Untested on a board; [details](system/console138k.md#results).
+
+#### A4 results
+
+2027-01-02. The board top T4 passes in simulation (11 broken variants caught) and is routed: no violation in the 50 MHz, DDR3 and pixel clocks and no hold violation; CPU clock 31.9 MHz, above the 25 needed but below the constraint of 33.75 (93 endpoints); 277 of 340 block RAMs. Untested on a board; [details](system/console138k.md#t4-the-computer).
 
 ## Part B: on the board
 
