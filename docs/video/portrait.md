@@ -22,7 +22,7 @@ COLS signal lines. Two strip buffers.
 | | Nano | 138K |
 |---|---:|---:|
 | COLS, with one and with two bits | 16 | 64 |
-| Buffers | 2 x 1280 x 32 bits, 5 block RAMs | 2 x 1280 x 128 bits, 20 block RAMs |
+| Buffers | 2 x 1280 x 32 bits, 5 block RAMs | 2 x 1280 x 128 bits, 24 block RAMs of 1024 x 16 ([why](../plan-138k.md#a1-results)) |
 | Memory reads in a signal line, on average | 80 words, as in landscape | 20 of 32 bytes, landscape 10 |
 | Block RAMs after it | 18 of 46 | about 270 of 340 planned, 293 routed |
 

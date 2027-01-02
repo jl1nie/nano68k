@@ -2,7 +2,7 @@
 
 [日本語](ja/plan-138k.md)
 
-2027-01-02. **Status: plan.** It orders the open work of M3 to M5 in the [roadmap](roadmap.md), whose gates stay in force. Nothing has run on a 138K, and no such board is known to be here.
+2027-01-02. **Status: plan.** It orders the open work of M3 to M5 in the [roadmap](roadmap.md), whose gates stay in force. Nothing has run on a 138K; a board is expected soon (the user, 2027-01-02).
 Every result below is from simulation or the tools' estimates after place and route.
 
 ## Where it starts
@@ -21,7 +21,7 @@ Every result below is from simulation or the tools' estimates after place and ro
 1. **Run at 25 MHz, constrain at 33.75 MHz.** 33.75 MHz as an operating clock is work after M3, never a condition for it.
 2. **Block RAMs before new circuits.** 47 are left, and the USB core and the DDR3 controller still have to fit.
 3. **Gowin's DDR3 IP first, behind our own line port.** The installed Education 1.9.11.03 contains it and lists GW5AST-138C. Whether it generates, routes and calibrates is the first thing to find out.
-   If it fails, or its licence does not go with a GPL CPU, we write or choose another controller; nothing above the line port changes.
+   Specified in [ddr3.md](memory/ddr3.md). If it fails, or its licence does not go with a GPL CPU, we write or choose another controller; nothing above the line port changes.
 4. **One new thing at a time on the board**, each with its own small bitstream. On the Nano the SD card and the HDMI output failed in ways no simulation had shown.
 5. **Keyboard and mouse come from the [PC program](host/README.md) first**, decided 2027-01-02. The USB core follows before M5, which must work without a host.
 6. The CPU is not changed for speed without a reviewed decision and the full acceptance run.
@@ -57,6 +57,31 @@ Whether 16 bits take one place is not known. A small test settles both first.
 - The line buffers of `scan_fetch` and `blit` are at most 16 words deep: move them to distributed RAM. Expected: about 32 fewer.
 - The strip buffers of `portrait` are 2560 words of 128 bits: use blocks of 1024 x 16. Expected: 24 instead of 40.
 - Together that would give about 245. If the cause is another, this estimate falls.
+
+#### A1 results
+
+2027-01-02, Education 1.9.11.03, GW5AST-138C. **245 of 340 block RAMs after placement: the target of 255 is met.**
+
+The test first: eight memories each, simple dual port. Synthesis counts 8 in every case. After placement 512 x 32, 256 x 32 and 512 x 36 count 16 (one or two clocks);
+1024 x 16, 1024 x 18 and 2048 x 8 count 8; ROMs of 512 x 32, 1024 x 16 and 2048 x 8 count 8. So a simple dual port RAM used with 32 or 36 bits takes two places. Eight memories of 16 x 32 became distributed RAM without being asked.
+
+Changes: the buffers of `scan_fetch` and `blit` are marked as distributed RAM; `portrait` has three banks of 1024 words for 128 bits and keeps its five banks of 512 for the Nano's 32.
+
+Routed whole system, one run each, constraint 33.75 MHz, same source but for the three files (keyboard and mouse from the serial line included, so "before" differs from the table above):
+
+| | Before | After |
+|---|---:|---:|
+| Block RAMs: synthesis, placed | 241, 293 | 229, 245 |
+| Logic units / registers | 65,017 / 18,879 | 65,549 / 18,872 |
+| RAM16 (distributed) | 706 | 834 |
+| CPU clock limit | 31.7 MHz | 32.4 MHz |
+| Pixel clock limit, 74.25 needed | 103.9 MHz | 125.4 MHz |
+| Setup violations against 33.75 MHz, all CPU clock / hold | 66 / 0 | 103 / 0 |
+
+Every path meets the 25 MHz that is needed; none of the runs meets the constraint of 33.75 MHz itself. One run does not separate 31.7 from 32.4 MHz from the spread of placement (A2).
+The Nano's build (video81) is unchanged: 20 of 46 block RAMs, 15,137 logic units, 5,416 registers and the same clock limits, no violations.
+check-video.sh (without the Gowin library), check-display.sh, check-blit20.sh, check-system.sh and check-boot040.sh pass. Not done: a simulation of the synthesised netlist, and the NetBSD benches.
+Placement still counts 16 more than synthesis; those memories were not looked for, as the target is met.
 
 ## Part B: on the board
 
@@ -120,6 +145,6 @@ Start with **A1 and A3**: they decide whether everything fits. A5 and C1 can run
 
 ## Open decisions for the user
 
-1. Is a Console with the 138K module here or ordered? Parts A and C do not wait for it.
+1. Answered 2027-01-02: a Console with the 138K module is about to arrive. Parts A and C do not wait for it.
 2. Not urgent any more: may the tests of the USB core be run, which needs a Docker image with a RISC-V compiler?
 3. The project licence. AP68040 is under GPL-2.0 or later, the USB core under Apache-2.0, the DDR3 IP under Gowin's terms. This must be settled before bitstreams are published.

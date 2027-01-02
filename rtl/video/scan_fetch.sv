@@ -22,7 +22,8 @@ module scan_fetch #(
   input  logic         m_rvalid,
   input  logic [255:0] m_rdata
 );
-  logic [255:0] buffer[16];
+  // Distributed RAM: a 32-bit block RAM takes two places on the GW5AST, and 16 words fill a fraction of one.
+  logic [255:0] buffer[16] /* synthesis syn_ramstyle = "distributed_ram" */;
   logic [13:0] next;                                 // line in the framebuffer, wraps inside it
   logic [3:0] todo;                                  // reads of this picture line not yet sent
   logic [3:0] fill;                                  // lines in the buffer

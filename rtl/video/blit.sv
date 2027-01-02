@@ -125,7 +125,7 @@ module blit #(
   logic [1:0] dstored, dflight;                     // lines in that fifo, reads of it not yet answered
 
   // ---- reads under way, and the source lines that have arrived
-  logic [255:0] fifo[4];
+  logic [255:0] fifo[4] /* synthesis syn_ramstyle = "distributed_ram" */;   // not block RAM: two places each (32 bits)
   logic [1:0] fifo_in, fifo_out;
   logic [2:0] stored, reads;                        // lines in the fifo, reads not yet answered
   logic [3:0] is_dst;                               // what each outstanding read is for

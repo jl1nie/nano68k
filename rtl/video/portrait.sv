@@ -81,18 +81,23 @@ module portrait #(
     end
   end
 
-  // ---- strip buffers: 2 x 1280 words in five banks of 512, so that no block RAM is wasted
+  // ---- strip buffers: 2 x 1280 words of BW bits in block RAMs.
+  // BW = 32 (Nano): five banks of 512, so that no block RAM is wasted.
+  // BW = 128 (138K): three banks of 1024, that is 16 bits a block. A GW5AST block used with 32 bits takes two places,
+  // so these 24 places are fewer than the 40 of five banks of 512, although the last 512 words are not used.
+  localparam int BAW = BW == 128 ? 10 : 9;   // address bits of a bank
+  localparam int BANKS = BW == 128 ? 3 : 5;
   logic [11:0] wa, ra;                       // buffer * 1280 + picture line
-  logic [BW-1:0] q [5];
+  logic [BW-1:0] q [BANKS];
   logic [BW-1:0] word;
-  logic [2:0] bank;
+  logic [11-BAW:0] bank;
   logic [LC-1:0] col;                        // column in the strip, constant for a scanline
   logic odd;                                 // one bit: which half of the word
 
-  for (genvar b = 0; b < 5; b++) begin : banks
-    logic [BW-1:0] mem [0:511];
-    always_ff @(posedge mem_clk) if (state == DATA && rvalid && wa[11:9] == 3'(b)) mem[wa[8:0]] <= rdata;
-    always_ff @(posedge pix_clk) q[b] <= mem[ra[8:0]];
+  for (genvar b = 0; b < BANKS; b++) begin : banks
+    logic [BW-1:0] mem [0:2**BAW-1];
+    always_ff @(posedge mem_clk) if (state == DATA && rvalid && wa[11:BAW] == (12-BAW)'(b)) mem[wa[BAW-1:0]] <= rdata;
+    always_ff @(posedge pix_clk) q[b] <= mem[ra[BAW-1:0]];
   end
 
   // The address runs one pixel ahead, which gives the bank select a pipeline stage of its own.
@@ -104,7 +109,7 @@ module portrait #(
     if (load) ra <= next_buf ? (ccw ? 12'd2559 : 12'd1280) : (ccw ? 12'd1279 : 12'd0);
     else ra <= ccw ? ra - 12'd1 : ra + 12'd1;
     if (line_end) begin col <= u1[LC-1:0]; odd <= u1[LC]; end
-    bank <= ra[11:9];
+    bank <= ra[11:BAW];
     word <= q[bank];
     value <= depth2 ? word[{~col, 1'b0} +: 2] : {2{word[{~odd, ~col}]}};
   end
