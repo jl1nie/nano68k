@@ -110,6 +110,13 @@ With A1's 245 that would be about 277 of 340, not yet routed together (A4). Deta
 
 2027-01-02. The board top T4 passes in simulation (11 broken variants caught) and is routed: no violation in the 50 MHz, DDR3 and pixel clocks and no hold violation; CPU clock 31.9 MHz, above the 25 needed but below the constraint of 33.75 (93 endpoints); 277 of 340 block RAMs. Untested on a board; [details](system/console138k.md#t4-the-computer).
 
+#### A7 results
+
+2027-01-02. Card images for the 138K are built by `os/netbsd/xnano/card138.sh`; [what is on them and the steps B5 to B8](system/console138k.md#software-for-the-board). Label, boot image and both file systems check on the host.
+In the whole-system simulation with 128 MiB, 25 MHz and memory latency 16, `n138.img` starts the kernel (input and display attach), mounts its root and runs `/etc/rc` to "Building databases" at 13.8 s with no bus error;
+the run ended at 20 s, before the login prompt. Its script reported FAIL: it expected two attach lines in the wrong order. X in portrait, quick text and BitBLT are in the kernel and `Xnano` of the image, but
+**`check-xserver.sh` was not run on the N138 system**, so A7's first condition is not met; that is left to B8. Open for B5 and B6: the CPU's acceptance programs do not run from a card, and ROM and driver use four SD lines only.
+
 ## Part B: on the board
 
 Each step starts only when the one before has passed. Results go into `docs/system/console138k.md`.

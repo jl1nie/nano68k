@@ -5,7 +5,8 @@ module system #(
   parameter int SECOND = 50_000_000,          // clocks of clk in a second (smaller in the bench, as the next two)
   parameter int DEBOUNCE = 500_000,           // of the key: 10 ms
   parameter int CALIB_WAIT = 5_000_000,       // of ddr3_bridge, in clocks of clk_out: 50 ms
-  parameter int DIVISOR = 434                 // of the printer in reset: 115,200 baud
+  parameter int DIVISOR = 434,                // of the printer in reset: 115,200 baud
+  parameter logic [31:0] RAM_BYTES = 32'h0800_0000    // of the DDR3 memory the computer uses; smaller for tests (B7)
 ) (
   input  logic        clk,                    // 50 MHz
   input  logic        key_n,                  // AA13, 0 while pressed
@@ -114,7 +115,7 @@ module system #(
   wire [26:5] m_addr; wire [255:0] m_wdata, m_rdata; wire [31:0] m_be;
   wire sys_tx, sd_cmd_o, sd_cmd_oe; wire [3:0] sd_dat_o, sd_dat_oe;
   wire de, hsync, vsync; wire [7:0] gray;
-  m138k_system #(.NS(40), .NUM(0), .DEN(1), .CLOCK_HZ(32'd25_000_000), .HOST_LINK(1'b1)) computer(
+  m138k_system #(.NS(40), .NUM(0), .DEN(1), .CLOCK_HZ(32'd25_000_000), .HOST_LINK(1'b1), .RAM_BYTES(RAM_BYTES)) computer(
     .clk(cpu_clk), .rst_n(run_s[1]), .keys(16'd0), .progress(), .stopped(), .panicked(), .uart_rx, .uart_tx(sys_tx),
     .sd_clk, .sd_cmd_o, .sd_cmd_oe, .sd_cmd_i(sd_cmd), .sd_dat_o, .sd_dat_oe, .sd_dat_i(sd_dat),
     .pix_clk, .pix_reset, .de, .hsync, .vsync, .gray,

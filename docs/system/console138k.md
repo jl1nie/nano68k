@@ -154,3 +154,77 @@ Reports and bitstreams are in the Gowin work directory: `a4-system.KhmIUR`, `a4-
 
 **Untested, only the board can tell:** everything above on hardware; in particular calibration, the SD card on these pins, the sense of the key AA13, and V14.
 
+
+## Software for the board
+
+2027-01-02. **Status: built; checked on the host and, for the start, in the whole-system simulation. Nothing has run on a board.** For steps B5 to B8 of the [plan](../plan-138k.md#part-b-on-the-board).
+
+    os/netbsd/xnano/card138.sh WORK_DIR SETS_DIR XSRC_DIR build/netbsd/m138k
+    scripts/check-card138.py build/netbsd/m138k/n138.img build/netbsd/m138k/netbsd-N138 build/netbsd/m138k/full.ffs
+
+| In `build/netbsd/m138k` | |
+|---|---|
+| `n138.img` | Card: kernel `N138`, the complete official 1.6.2 base and etc sets, X (`Xnano`, xterm, twm, xclock, xcalc, all fonts), `xgray`, `xspeed`, `xtext`, `fbshot`, `fbturn`, `kbd`, and in `/root` `regress`, `swap`, `m138k-swapload.sh`, `m138k-sdtest.sh`. 128 MiB free, 96 MiB swap. Login `root`, no password |
+| `n138-test.img` | Card as in the simulation: a small single-user root with `regress`, `swap`, `fbturn`, `kbd`, `fbshot` |
+| `SHA256SUMS` | of both images and the kernel |
+
+**What differs from the Nano's card.** Kernel `N138` (68040, MMU and FPU, native SD host, devices at FF000000, 512 KiB of framebuffer at the top of RAM); boot image for `boot040.S` (magic 4E383438, file systems from
+sector 16384). The userland and the X programs are the same kind of binaries as the Nano's, from the sets of NetBSD/atari. The machine's RAM comes from the control register, not from the card.
+
+**Floating point.** The 68040's FPU has no `FINTRZ`, `FINT`, `FMOVECR` or the transcendental instructions, and the userland uses them: it was built for a 68020 with a 68881, and `fintrz` and `fmovecr` are all over `sh`,
+`init`, libc, libm and `Xnano`. The kernel does not interpret the instructions itself. `N138` has Motorola's FPSP (`sys/arch/m68k/fpsp`, option `FPSP`) and no `FPU_EMULATE`: vector 11 with a format $2 frame goes to the FPSP's
+unimplemented-instruction handler, which takes the operands from the CPU's `FSAVE` frame and computes the result; vector 55 (data types such as denormals and packed decimal) and vectors 48 to 54 go to the FPSP too.
+So these programs depend on the AP68040 producing the frames a real 68040 produces. Only a little of that has run: NetBSD's start and `awk`'s `exp` and `sqrt` in simulation. The CPU's [acceptance tests](../m0/ap68040-acceptance.md) do not cover it.
+
+### Writing a card
+
+    lsblk -o NAME,SIZE,TRAN,RM,MODEL
+    sudo scripts/write-card.sh build/netbsd/m138k/n138.img /dev/sdX
+
+The script shows the device, refuses one that is mounted or neither USB, SD nor removable, wants the name typed again, writes and reads back. Everything on the card is lost.
+
+### B5: CPU, boot ROM and L2 on DDR3
+
+Load T4 (`scripts/console138k.sh system`), open the serial console at 115,200 baud with the [PC program](../host/README.md) or a terminal, insert `n138-test.img`'s card.
+Expect `nano68k 138K boot 1`, the RAM test, the kernel's messages with `ld0`, `input0`, `fb0`, and `Enter pathname of shell`; Return gives a shell. Then:
+
+    mount -u -o rw /
+    /bin/regress
+    awk 'BEGIN{printf "%.6f %d %.6f %.6f\n", exp(1)*sqrt(2), 3.9*2, sin(1), atan2(1,1)}'
+
+`regress` must report no `BAD` line; `awk` must print `3.844231 7 0.841471 0.785398`.
+
+**Gap:** the CPU programs of the acceptance tests (`sim/ap040/checks.S`, `sweep.S`) need devices of their test bench and do not run from a card. What B5 asks for is covered by `regress` only.
+The board top ties the ROM's keys to 0, so the ROM's test of every word of RAM cannot be started.
+
+### B6: SD card
+
+On either card, single user or logged in: `sh /root/m138k-sdtest.sh 20 4` on the full card writes 4 MiB of random data raw to the swap partition, 20 times in 16 places, and compares what it reads back. Swap stays off until the next start.
+Repeat with each card. Pulling the card while it runs must end in I/O errors, not in wrong data or a hang; after putting it back, restart.
+
+**Gap:** the ROM and the driver always use four data lines. A test with one line needs a changed driver; the controller has the mode.
+
+### B7: NetBSD
+
+1. `n138-test.img`: single user as in B5, `regress`, `swapctl -a /dev/ld0b && swap`, `sync; mount -u -o ro /; fsck_ffs -fn /dev/rld0a`, `reboot`.
+2. `n138.img`: normal start, login `root`. `/root/regress`, `sh /root/m138k-swapload.sh`, `sync`, `reboot`; `shutdown now` and `fsck_ffs -fn /dev/rld0a` for the file check of this card.
+3. 16, 32 and 64 MiB: build T4 with `RAM_MIB=16 scripts/console138k.sh system` and so on, and repeat. `swap` alone uses 6.5 MiB and swaps only on 8 MiB; on larger memories `m138k-swapload.sh` runs enough copies at once.
+4. Record times of boot and login from the PC program's log.
+
+### B8: X with the PC's keyboard and mouse
+
+Start the PC program, click into its input pane (the right Ctrl key releases). On the board, logged in on the serial console:
+
+    . /etc/session.sh
+    kbd jp                                     # the console's layout, if the keyboard is Japanese
+    fbturn 1                                   # or 2, or 0: the console too; for later logins: echo 1 >/etc/turn
+    Xnano :0 -turn 1 -kb jp -noreset -ac -nolisten tcp </dev/null & X=$!
+    ready
+    xsetroot -solid gray; twm -f /etc/twmrc & xterm -geometry 80x24+30+40 & xclock -geometry 200x200+500+60 &
+    xgray                                      # times per scene on standard output
+    xspeed                                     # made for portrait
+    xtext                                      # must end without a difference
+    fbshot >/dev/console                       # from an xterm: the picture on the PC
+    kill $X
+
+Both directions of the monitor (`-turn 1`, `-turn 2`) and landscape (`-turn 0`). The server says `Drawing with the BitBLT circuit`; with `XNANO_CPU=1` the CPU draws, for comparison.

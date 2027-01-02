@@ -3,6 +3,7 @@
 # with GOWIN EDA on the Windows side, started from WSL. Nothing is loaded into a board: boards/console138k/*/README.md.
 # GW_SH: another gw_sh.exe. GOWIN_WORK: where to build; default nano68k-gowin in the Windows temporary directory.
 # PLACE_OPTION: 0 to 4; default 2 for the test circuits and 3 for system.
+# RAM_MIB: the memory the computer of system uses, 16, 32, 64 or 128 (default).
 # For system, sources that are not in this repository:
 #   AP68040_RTL   rtl directory in what scripts/fetch-ap68040.sh makes
 #   DDR3_EXAMPLE  ddr_memory/ddr_memory_test_uart/src of Sipeed's TangMega-138K-example (../boards/console138k/README.md)
@@ -19,6 +20,8 @@ case $name in
     done ;;
   *) echo "usage: console138k.sh hello|picture|system" >&2; exit 2 ;;
 esac
+ram=${RAM_MIB:-128}
+[[ $ram =~ ^(16|32|64|128)$ ]] || { echo "RAM_MIB must be 16, 32, 64 or 128" >&2; exit 2; }
 [[ $place == [0-4] ]] || { echo "PLACE_OPTION must be 0 to 4" >&2; exit 2; }
 gw=${GW_SH:-/mnt/c/Gowin/Gowin_V1.9.11.03_Education_x64/IDE/bin/gw_sh.exe}
 if [[ -z ${GOWIN_WORK:-} ]]; then GOWIN_WORK=$(wslpath "$(cd /mnt/c && cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')")/nano68k-gowin; fi
@@ -35,6 +38,9 @@ if [[ $name == system ]]; then
     rtl/system/{m138k_system,boot_rom040,bus040,virt_devices,intc,clock_ns,serial,host_link,sd_host,display,input138}.sv \
     rtl/video/{scanout,portrait,scan_fetch,blit,tmds_encoder}.sv "$d/src/"
   cp $b/system/build.tcl "$d/sys.tcl"
+  # RAM_BYTES is a parameter of the top module; the copy gets it.
+  sed -i "s/RAM_BYTES = 32'h0800_0000/RAM_BYTES = 32'd$((ram * 1048576))/" "$d/src/system.sv"
+  grep -q "RAM_BYTES = 32'd$((ram * 1048576))" "$d/src/system.sv"
   echo "Build in $d, place_option $place"
 else
   cp $b/tc_pll.sv $b/tc_console.sv rtl/system/uart.sv $b/$name/*.sv $b/$name/$name.{cst,sdc} "$d/src/"
