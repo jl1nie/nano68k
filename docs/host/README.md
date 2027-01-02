@@ -3,7 +3,7 @@
 [日本語](../ja/host.md)
 
 **Status 2027-01-02: the circuit (H1) is built, passes in simulation and is routed for the Nano; not yet on the board. The driver and the X server's use of it (H2) are built and tested on the host only: no key or movement has reached
-the kernel or X, in simulation or on the board. The PC program is not built.** Decided by the user the same day: the arrangement of nano6809, where one PC program serves the board, for both CPUs, 68030 (Nano 20K) and 68040 (138K).
+the kernel or X, in simulation or on the board. The PC program (H3, [`host/`](../../host/README.md)) is built for Linux and Windows and tested against a model of the board end; it has not talked to a board, and its keyboard and mouse capture has not been tried by hand.** Decided by the user the same day: the arrangement of nano6809, where one PC program serves the board, for both CPUs, 68030 (Nano 20K) and 68040 (138K).
 
 ```
 PC program: window, console, keyboard, mouse, card images
