@@ -45,7 +45,7 @@ Two things come from outside the repository, named by variables. Both are copied
 
 * `DDR3_EXAMPLE`: `ddr_memory/ddr_memory_test_uart/src` of Sipeed's example, as above.
 * `AP68040_RTL`: `DIR/rtl` after `scripts/fetch-ap68040.sh DIR`. It takes the CPU at the pinned commit and applies
-  [our patch for Gowin](../../tools/ap68040/gowin.patch): order of declarations, form of the memories ([acceptance](../../docs/m0/ap68040-acceptance.md)).
+  [our patch for Gowin](../../tools/ap68040/gowin.patch): order of declarations, form of the memories, and [our fixes of its FPU](../../tools/ap68040/fpu.patch) ([acceptance](../../docs/m0/ap68040-acceptance.md)).
 
 From WSL:
 

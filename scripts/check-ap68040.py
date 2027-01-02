@@ -39,6 +39,19 @@ for slow in ("", "-slow"):
         if end.get("done") or not end.get("halted") or end.get("protocol"):
             error(f"double fault {m}{slow}: {end}")
 
+# fpu.S: the FPU's frames, restored exceptions and faulting stores (tools/ap68040/fpu.patch)
+for tag in ("fpu", "fpu-slow") if os.path.exists(f"{D}/fpu.hex") else ():     # (not in check-netlist040.sh)
+    end, d = load(tag)
+    if d:
+        total, failed = longs(d, 0x7000, 2)
+        if not end["done"] or end["protocol"] or total != 61:
+            error(f"{tag}: {total} checks, {end}")
+        for i in range(min(failed, 61)):
+            at, want, got = longs(d, 0x18000 + 16 * i, 3)
+            where = subprocess.run([addr2line, "-e", f"{D}/fpu.elf", hex(at)], capture_output=True, text=True).stdout
+            error("fpu.S:%s want %x got %x" % (where.strip().split(":")[-1], want, got))
+        print(f"{tag}: {total} checks, {failed} failed")
+
 qemu = {}
 if os.path.exists(f"{D}/qemu"):
     q = open(f"{D}/qemu", "rb").read()

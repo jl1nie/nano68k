@@ -28,14 +28,21 @@ module ddr3_bridge #(
   function automatic logic [2:0] gray3(input logic [2:0] b); return b ^ (b >> 1); endfunction
   function automatic logic [3:0] gray4(input logic [3:0] b); return b ^ (b >> 1); endfunction
 
-  // ---- calibration, in dclk: up once it has held CALIB_WAIT clocks without a break, and then it stays
-  logic [$clog2(CALIB_WAIT+1)-1:0] high; logic up, gone;
+  // ---- calibration, in dclk: up once it has held CALIB_WAIT clocks without a break, and then it stays.
+  // Two short counters with a registered carry: one of 23 bits was the slowest path of clk_out in the whole system.
+  // The wait is rounded up to a multiple of 2^LOW clocks.
+  localparam int LOW = ($clog2(CALIB_WAIT + 1) + 1) / 2;
+  localparam int BLOCKS = (CALIB_WAIT + 2**LOW - 1) >> LOW;
+  logic [LOW-1:0] low; logic [$clog2(BLOCKS+1)-1:0] blocks; logic carry, up, gone;
   always_ff @(posedge dclk or negedge rst_n)
-    if (!rst_n) begin high <= '0; up <= 0; gone <= 0; end
+    if (!rst_n) begin low <= '0; blocks <= '0; carry <= 0; up <= 0; gone <= 0; end
     else begin
-      if (!up) begin
-        high <= init_calib_complete ? high + 1'b1 : '0;
-        up <= init_calib_complete && 32'(high) == CALIB_WAIT - 1;
+      if (!init_calib_complete) begin low <= '0; blocks <= '0; carry <= 0; end
+      else begin
+        low <= low + 1'b1;
+        carry <= low == '1;
+        if (carry && !up) blocks <= blocks + 1'b1;
+        if (32'(blocks) == BLOCKS) up <= 1;
       end
       if (up && !init_calib_complete) gone <= 1;
     end

@@ -70,9 +70,22 @@ cover this in supervisor and user mode and with TAS. They were added after QEMU 
   reads it once. Drivers must not copy straight from such a register to pageable memory. NetBSD's writeback code runs unchanged.
 - MOVEM sets the CM bit and continues only with indexed and PC-relative operands. Others start again, with the same result.
 
+### FPU and FPSP
+
+2027-01-02. Motorola's FPSP computes what the 68040's FPU leaves out, from the CPU's `FSAVE` frames. `os/netbsd/nano68k/fptest.c` tests this on NetBSD and found three faults of b16aa6a, the newest version then.
+`tools/ap68040/fpu.patch` corrects them, `scripts/fetch-ap68040.sh` applies it, and `sim/ap040/fpu.S` (61 checks, part of `check-ap68040.sh`) fails without it.
+
+| Fault | Cause | What the FPSP expects |
+|---|---|---|
+| Wrong results from single and double denormals in memory | the frame held the raw memory image, or an operand the hardware had normalized | the fraction in place, not normalized (`get_op.sa`) |
+| No trap for an enabled exception of an emulated instruction | `FRESTORE` re-armed the exception only for instructions the hardware has | taken at the next FPU instruction (`gen_except.sa`) |
+| **The machine stops** after an FPU store that takes an access error while its own write is suppressed (denormal, packed, signalling NaN) | the suppression stayed on, and all later stores were lost, those of the kernel's fault handler first | the handler's stores are made, and the instruction restarts |
+
+The exponent the patch puts into the frame of a denormal is our choice: the FPSP overwrites it, and what a real 68040 writes there was not checked.
+
 ### Not covered
 
-The routed netlist (see [netlist check](#netlist-check)); FPU exceptions and the software for missing FPU instructions; snooping and bus arbitration; 8 KiB pages,
+The routed netlist (see [netlist check](#netlist-check)); FPU exceptions beyond [the FPSP's use of them](#fpu-and-fpsp); snooping and bus arbitration; 8 KiB pages,
 which virt68k does not use; long random programs. Booting NetBSD 11.1 covers part of this.
 
 ## Netlist check

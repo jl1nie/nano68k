@@ -121,7 +121,10 @@ the run ended at 20 s, before the login prompt. Its script reported FAIL: it exp
 
 2027-01-02. The routed netlist of the CPU alone, with the constants the system ties to it, matches the RTL clock by clock on the acceptance programs. Not covered: timing, the rest of the system, FPU exceptions; [netlist check](m0/ap68040-acceptance.md#netlist-check).
 
-With `RAM_MIB=16` the system routes as well: CPU 31.7 MHz, `clk_out` 100.2 MHz for 100 needed (109.4 in the run for 128 MiB), 277 block RAMs. So the DDR3 side meets its clock, but its margin depends on the placement.
+With `RAM_MIB=16` the system routes as well: CPU 31.7 MHz, `clk_out` 100.2 MHz for 100 needed (109.4 in the run for 128 MiB), 277 block RAMs. The slowest path there was our own counter of 50 ms in `ddr3_bridge`, since split in two.
+
+**The present circuit**, routed once with that change and with the [CPU's FPU fixes](m0/ap68040-acceptance.md#fpu-and-fpsp), 128 MiB: CPU 32.0 MHz (162 endpoints miss 33.75, none of the other clocks or hold), `clk_out` 119.1 MHz with the slowest path inside Gowin's IP, pixel 101.0 MHz, 277 block RAMs.
+The netlist of the fixed CPU was compared again: 275,447,187 clocks, none differ. Work directories `b2-system.NMgZnN` and, for the memory test alone (no violation, `clk_out` 125.7 MHz), `b2-ddrtest`.
 
 ## Part B: on the board
 

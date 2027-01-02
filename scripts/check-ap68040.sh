@@ -8,7 +8,7 @@ ap=$(cd "${1:?pass an AP68040 clone}" && pwd); r=$(cd "${2:-$ap/rtl}" && pwd)
 cd "$(dirname "$0")/.."; pin=b16aa6a43d8e92190f1669859884485b3b4ea14b
 [[ $(git -C "$ap" rev-parse HEAD) == "$pin" ]] || { echo "AP68040 must be at $pin" >&2; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT; x=${CROSS:-m68k-linux-gnu-}
-for n in sweep checks; do
+for n in sweep checks fpu; do
   "${x}as" -g -m68040 -I sim/ap040 -o "$tmp/$n.o" "sim/ap040/$n.S"
   "${x}ld" -e start -Ttext=0 --section-start=.rodata=0x4000 --section-start=.param=0x7F00 -o "$tmp/$n.elf" "$tmp/$n.o"
   "${x}objcopy" -O binary "$tmp/$n.elf" "$tmp/$n.bin"
@@ -33,6 +33,8 @@ n=$(grep -c "^ snip" sim/ap040/snippets.inc)
   for m in 0 1 2 3; do
     echo "check-$m checks +first=$m +half=0"; echo "check-$m-slow checks +first=$m +half=1 +wait=7"
   done
+  # (a run that hangs ends here: the program itself takes some 60000 clocks)
+  echo "fpu fpu +limit=1000000"; echo "fpu-slow fpu +limit=1000000 +half=1 +wait=7"
   for ((i = n - 1; i >= 0; i--)); do
     s=$(printf '+first=%x +last=%x' "$i" "$i")
     echo "through.$i sweep $s +mode=0"

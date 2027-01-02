@@ -150,6 +150,7 @@ Analysed between the CPU clock and `clk_out` with at most 10 ns: the bridge's po
 the pixel and serial clocks, each against everything else; so nothing between the CPU clock and the pixel clock, or between the 50 MHz logic (printer, LED, start) and the CPU, is timed. It rests on the synchronisers.
 The queue data of the bridge is not analysed either ([ddr3.md](../memory/ddr3.md#results)). Warnings of the kinds seen before: `PR1014` (V22), `TA1123` (`cpu_clk` is constrained to 33.75 while the PLL gives 25, and `ser` as in T2).
 
+A later route with the CPU's FPU fixes and a faster `ddr3_bridge` is in the [plan](../plan-138k.md#a8-results); **use that one on the board.**
 Reports and bitstreams are in the Gowin work directory: `a4-system.KhmIUR`, `a4-hello.iTf3As`, `a4-picture.KU7Zv5`, each `run/impl/pnr/` (`project.rpt.txt`, `project_tr_content.html`, `project.pin.html`, `project.fs`).
 
 **Untested, only the board can tell:** everything above on hardware; in particular calibration, the SD card on these pins, the sense of the key AA13, and V14.
@@ -179,8 +180,8 @@ So these programs depend on the AP68040 producing the frames a real 68040 produc
 **`/root/fptest`** (`os/netbsd/nano68k/fptest.c`, also `/bin/fptest` on the test card) tests this path: every instruction the FPU hands to the FPSP, with register, memory, immediate and data-register operands,
 denormals and unnormals, overflow and underflow, then the result, FPSR, FPIAR and every other register; operands on absent pages, four processes with their own FP contexts, and SIGFPE.
 Its expected values come from `fptest-gen.py` (Python's exact and decimal arithmetic), with Motorola's stated error bounds as tolerances. `fptest quick` shortens the run with four processes. It must end in `FPTEST PASSED`.
-**In simulation it does not, with AP68040 b16aa6a (2027-01-02):** single and double denormals from memory give wrong results with the FPU's own instructions; an enabled exception of a software instruction raises no SIGFPE;
-and an FP instruction with an operand on an absent page can stop the machine (section `paged`, which therefore runs last).
+It found three faults of AP68040 b16aa6a, which [our patch](../../tools/ap68040/fpu.patch) corrects ([what they were](../m0/ap68040-acceptance.md#fpu-and-fpsp)).
+With the patched CPU `fptest quick`, all sections, passes in the whole-system simulation (716 checks, 2027-01-02). **A circuit built without the patch can be stopped by a user program** (section `paged`).
 
 ### Writing a card
 
@@ -199,7 +200,7 @@ Expect `nano68k 138K boot 1`, the RAM test, the kernel's messages with `ld0`, `i
     awk 'BEGIN{printf "%.6f %d %.6f %.6f\n", exp(1)*sqrt(2), 3.9*2, sin(1), atan2(1,1)}'
 
 `regress` must report no `BAD` line; `awk` must print `3.844231 7 0.841471 0.785398`.
-Then `/bin/fptest table sigfpe procs`, and last `/bin/fptest paged`, must end in `FPTEST PASSED` ([Floating point](#software-for-the-board)); with the pinned CPU neither does yet.
+Then `/bin/fptest` must end in `FPTEST PASSED` ([Floating point](#software-for-the-board)).
 
 **Gap:** the CPU programs of the acceptance tests (`sim/ap040/checks.S`, `sweep.S`) need devices of their test bench and do not run from a card. What B5 asks for is covered by `regress` only.
 The board top ties the ROM's keys to 0, so the ROM's test of every word of RAM cannot be started.

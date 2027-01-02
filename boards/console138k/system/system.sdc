@@ -22,5 +22,5 @@ report_timing -setup -from_clock [get_clocks {cpu_clk}] -to_clock [get_clocks {d
 report_timing -setup -from_clock [get_clocks {ddr_clk}] -to_clock [get_clocks {cpu_clk}] -max_paths 2000 -max_common_paths 1
 report_timing -recovery -from_clock [get_clocks {ddr_clk}] -to_clock [get_clocks {cpu_clk}] -max_paths 2000 -max_common_paths 1
 report_timing -recovery -from_clock [get_clocks {cpu_clk}] -to_clock [get_clocks {ddr_clk}] -max_paths 2000 -max_common_paths 1
-// the slowest inside clk_out, which the CPU's paths push out of the first report: 100.2 and 109.4 MHz in two runs
+// the slowest inside clk_out, which the CPU's paths push out of the first report
 report_timing -setup -from_clock [get_clocks {ddr_clk}] -to_clock [get_clocks {ddr_clk}] -max_paths 25 -max_common_paths 1
