@@ -7,7 +7,12 @@ module tb_cpu_link;
   logic [3:0] command;
   wire [2:0] cmd_op=command[2:0];
   wire in_exception=command[3];
-  wire double_halt;
+  wire double_halt, mmusr_we;
+  wire [15:0] mmusr;
+  // These suites use one root and no bus errors, PTEST or TAS.
+  wire berr=0, rmw=0, cmd_areg=0;
+  wire [2:0] cmd_fc=0, cmd_level=0;
+  wire [63:0] srp=0;
   logic [15:0] wd; wire [15:0] rd;
   wire [31:0] pa;
   wire [15:0] data;

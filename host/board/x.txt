@@ -1,0 +1,29 @@
+# Board test: typing, moving and clicking in X. Needs Xnano -turn 1 -kb us (and the console at the US layout), twm, and two
+# xterms -fn 8x13 -geometry 80x30 at +30+60 (-T one) and +30+660 (-T two). A pass prints one, Hello_X23, two, lower3.
+timeout 15s
+# corner, then (300,300): one step, doubled by the acceleration
+move -900 -900
+sleep 100ms
+move -900 -900
+sleep 300ms
+move 150 150
+sleep 500ms
+send "xprop WM_NAME >/tmp/w1 2>&1 & sleep 3; echo wa$((1+1))"
+wait "wa2"
+button left
+sleep 1s
+type "echo Hello_\"X\"$((20+3)) >/tmp/k1\n"
+sleep 2s
+send "cat /tmp/w1 /tmp/k1; echo wb$((1+1))"
+wait "wb2"
+# lower window (300,900)
+send "xprop WM_NAME >/tmp/w2 2>&1 & sleep 3; echo wc$((1+1))"
+wait "wc2"
+move 0 300
+sleep 300ms
+button left
+sleep 1s
+type "echo lower$((1+2)) >/tmp/k2\n"
+sleep 2s
+send "cat /tmp/w2 /tmp/k2; echo wd$((1+1))"
+wait "wd2"

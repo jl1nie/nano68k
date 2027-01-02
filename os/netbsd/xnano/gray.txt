@@ -1,0 +1,31 @@
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send . /etc/session.sh; echo set$((1+1))
+expect set2
+expect # 
+send Xnano :0 -ac -nolisten tcp </dev/null & X=$!
+expect # 
+mark
+send ready; echo up$((1+1))
+expect up2
+elapsed 0 120000
+expect # 
+send xpicture &
+mark
+expect read back: 0 wrong
+expect drawn with depth 2
+elapsed 0 90000
+shot picture
+send cat </dev/fb0
+expect fb0: error 16
+send ps -axo pid,vsz,rss,command; swapctl -l; echo ps$((1+1))
+expect ps2
+expect # 
+send kill $X; wait $X; echo end$((1+1))
+expect end2
+expect # 
+send lines one
+expect one2
+pause 300
+shot text

@@ -1,0 +1,17 @@
+expect login:
+send root
+expect nano68k#
+send exec sh
+expect #
+send ps -axo pid,vsz,rss,ucomm; vmstat -s | egrep 'pages managed|pages free$|swap pages in use|pages swapped|page faults'; swapctl -l; echo stat$((1+1))
+expect stat2
+mark
+send ls -lR /usr/share > /tmp/l; wc /tmp/l; echo list$((1+1))
+expect list2
+elapsed 0 9999999
+send vmstat -s | egrep 'pages free$|swap pages in use'; shutdown now
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send mount -u -o ro /; fsck_ffs -fn /dev/rld0a; echo fsck$?.
+expect fsck0.

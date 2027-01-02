@@ -1,0 +1,16 @@
+--- a/target/m68k/helper.c
++++ b/target/m68k/helper.c
+@@ -884,6 +884,13 @@
+         env->mmu.mmusr |= M68K_MMU_R_040;
+     }
+ 
++    /*
++     * The page may be written, but is not marked modified yet: leave
++     * PAGE_WRITE out so that the first store walks the table and sets M.
++     */
++    if (!(access_type & ACCESS_STORE) && !(next & M68K_DESC_MODIFIED)) {
++        *prot &= ~PAGE_WRITE;
++    }
+     if (next & M68K_DESC_WRITEPROT) {
+         *prot &= ~PAGE_WRITE;
+         if (access_type & ACCESS_STORE) {

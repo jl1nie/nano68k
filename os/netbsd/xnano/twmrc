@@ -1,0 +1,8 @@
+# Fits the fonts and gray levels of the small test system.
+TitleFont "fixed"
+MenuFont "fixed"
+IconFont "fixed"
+ResizeFont "fixed"
+NoGrabServer
+RandomPlacement
+UsePPosition "on"

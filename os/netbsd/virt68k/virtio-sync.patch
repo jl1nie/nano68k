@@ -1,0 +1,34 @@
+--- sys/dev/pci/virtio.c
++++ sys/dev/pci/virtio.c
+@@ -606,6 +606,8 @@
+ 		vq_sync_aring_all(sc, vq, BUS_DMASYNC_POSTWRITE);
+ 	}
+ 
++	/* The line may be cached from an earlier look at the ring. */
++	vq_sync_uring_header(sc, vq, BUS_DMASYNC_PREREAD);
+ 	vq_sync_uring_header(sc, vq, BUS_DMASYNC_POSTREAD);
+ 	if (vq->vq_used_idx == virtio_rw16(sc, vq->vq_used->idx)) {
+ 		vq_sync_uring_header(sc, vq, BUS_DMASYNC_PREREAD);
+@@ -720,6 +722,8 @@
+ 	 */
+ 	paravirt_membar_sync();
+ 
++	/* The line may be cached from an earlier look at the ring. */
++	vq_sync_uring_header(sc, vq, BUS_DMASYNC_PREREAD);
+ 	vq_sync_uring_header(sc, vq, BUS_DMASYNC_POSTREAD);
+ 	if (vq->vq_used_idx == virtio_rw16(sc, vq->vq_used->idx)) {
+ 		vq_sync_uring_header(sc, vq, BUS_DMASYNC_PREREAD);
+@@ -1321,8 +1325,13 @@
+ {
+ 	uint16_t slot, usedidx;
+ 
++	vq_sync_uring_header(sc, vq, BUS_DMASYNC_PREREAD);
++	vq_sync_uring_header(sc, vq, BUS_DMASYNC_POSTREAD);
+ 	if (vq->vq_used_idx == virtio_rw16(sc, vq->vq_used->idx))
+ 		return ENOENT;
++	/* A cache line holds two entries: the second may be newer than the line. */
++	vq_sync_uring_payload(sc, vq, BUS_DMASYNC_PREREAD);
++	vq_sync_uring_payload(sc, vq, BUS_DMASYNC_POSTREAD);
+ 	mutex_enter(&vq->vq_uring_lock);
+ 	usedidx = vq->vq_used_idx++;
+ 	mutex_exit(&vq->vq_uring_lock);

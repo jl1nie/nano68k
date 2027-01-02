@@ -1,0 +1,16 @@
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send . /etc/session.sh; echo set$((1+1))
+expect set2
+expect # 
+send step() { i=0; while [ $i -lt $1 ]; do echo "$i abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ"; i=$(($i+1)); done; echo $2$((1+1)) >/dev/console; }
+expect # 
+send echo 'step() { i=0; while [ $i -lt $1 ]; do echo "$i abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ"; i=$(($i+1)); done; echo $2$((1+1)) >/dev/console; }' > /tmp/step
+expect # 
+send (ready; xterm +j -fn 6x13 -geometry 166x3+100+40 -e sh -c '. /tmp/step; step 50 full; step 100 hundred; echo xterm$((1+1)) >/dev/console; exec sh') & Xnano :0 -noreset -ac -nolisten tcp
+expect full2
+mark window full
+expect hundred2
+mark 100 lines scrolled
+expect xterm2

@@ -1,5 +1,8 @@
 # M0 translation integration
 
+M0 record. Later additions (own supervisor root, PTEST, page flush, bus errors, TAS) are in
+the [Nano hardware specification](../system/nano.md#mmu-and-exceptions).
+
 Run scripts/check-mmu.sh. Sample valid and ready together on a rising
 edge. Capture VA, FC and write intent. One outstanding request, one
 cycle of done, no response stalls. Use PA and CI only on successful

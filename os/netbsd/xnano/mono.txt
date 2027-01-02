@@ -1,0 +1,21 @@
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send . /etc/session.sh; echo set$((1+1))
+expect set2
+expect # 
+send Xnano :0 -ac -nolisten tcp -screen 1280x720x1 </dev/null & X=$!
+expect # 
+send ready; xpicture &
+expect read back: 0 wrong
+expect drawn with depth 1
+shot picture
+send 
+expect # 
+send kill -9 $X; wait $X; echo end$((1+1))
+expect end2
+expect # 
+send lines three
+expect three2
+pause 300
+shot text

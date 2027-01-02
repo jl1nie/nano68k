@@ -1,0 +1,24 @@
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send . /etc/session.sh; echo set$((1+1))
+expect set2
+expect # 
+send Xnano :0 -noreset -ac -nolisten tcp </dev/null & X=$!
+expect # 
+send ready; twm -f /etc/twmrc & xterm -geometry 80x24+30+40 -e sh -c 'ps -axo pid,vsz,rss,command; echo xterm$((1+1)) >/dev/console; exec sh' &
+expect xterm2
+send xclock -geometry 200x200+1000+60 & xcalc -geometry +700+60 & echo two$((1+1))
+expect two2
+send xterm -geometry 60x12+560+460 -e sh -c 'echo "NetBSD 1.6.2 on the Nano"; echo second$((1+1)) >/dev/console; exec sh' &
+expect second2
+pause 35000
+shot picture
+send 
+expect # 
+send ps -axo pid,vsz,rss,command; swapctl -l; sysctl vm.uvmexp; echo ps$((1+1))
+expect ps2
+expect # 
+send kill $X; wait $X; echo end$((1+1))
+expect end2
+pause 300

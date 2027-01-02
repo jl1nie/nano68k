@@ -1,5 +1,5 @@
 module tb_atc;
-  logic clk=0, reset=1, flush=0, fill=0, lookup=1, wr=0;
+  logic clk=0, reset=1, flush=0, flush_slot=0, fill=0, lookup=1, wr=0;
   logic [31:0] va=32'h1300;
   logic [2:0] fc=1;
   logic [19:0] ppn=4;
@@ -47,6 +47,8 @@ module tb_atc;
     for (int i=0;i<64;i++) begin
       va=i<<12; check(OK,(i+1)<<12);
     end
+    va='h5123; flush_slot=1; check(IDLE,0); flush_slot=0; check(MISS,0);  // one page only
+    va='h4000; check(OK,'h5000); va='h6000; check(OK,'h7000);
     lookup=0; check(IDLE,0);
     reset=1; check(IDLE,0);
     reset=0; lookup=1; check(MISS,0);

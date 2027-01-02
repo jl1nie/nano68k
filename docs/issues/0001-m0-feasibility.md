@@ -6,14 +6,16 @@ Produce evidence that the MMU-enabled MiSTer TG68K can be configured as a 68030 
 
 ## Scope
 
-- [ ] Identify and pin upstream commit, modules, license and configuration.
-- [ ] Document CPU-facing and memory-facing bus contracts and exception/fault path.
-- [ ] Write a minimal synthesis wrapper and CPU/MMU smoke test with externally observable results.
-- [ ] Add repeatable Gowin Education build and timing constraints targeting Nano 20K.
-- [ ] Run synthesis, place/route and clock sweep; check that MMU and restart logic have not been removed.
-- [ ] Publish measured LUT/FF/BSRAM/DSP/PLL/I/O usage, worst slack, Fmax assessment, critical paths, tool version, logs and unresolved warnings.
-- [ ] Evaluate headroom for SDRAM/DDR3, video, I/O and instrumentation.
-- [ ] Document go/no-go and follow-up actions without claiming untested compatibility.
+- [x] Identify and pin upstream commit, modules, license and configuration.
+- [x] Document CPU-facing and memory-facing bus contracts and exception/fault path.
+- [x] Write a minimal synthesis wrapper and CPU/MMU smoke test with externally observable results.
+- [x] Add repeatable Gowin Education build and timing constraints targeting Nano 20K.
+- [x] Run synthesis, place/route and clock sweep; check that MMU and restart logic have not been removed.
+- [x] Publish measured LUT/FF/BSRAM/DSP/PLL/I/O usage, worst slack, Fmax assessment, critical paths, tool version, logs and unresolved warnings.
+- [x] Evaluate headroom for SDRAM/DDR3, video, I/O and instrumentation.
+- [x] Document go/no-go and follow-up actions without claiming untested compatibility.
+
+Result: [conditional go](../m0/report.md).
 
 ## Acceptance
 

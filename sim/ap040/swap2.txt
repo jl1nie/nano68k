@@ -1,0 +1,8 @@
+expect login: 
+send root
+expect # 
+mark logged in
+send swapctl -a /swapfile; awk 'BEGIN{s="0123456789abcde\n";while(length(s)<524288)s=s s;for(k=0;k<20;k++)a[k]=k s;for(k=0;k<20;k++)printf "%s",a[k]}' | cksum; vmstat -s | grep -i 'swap\|pageout\|pages paged'; swapctl -l; echo mem$((1+1))
+expect mem2
+expect # 
+mark memory

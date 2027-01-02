@@ -1,0 +1,30 @@
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send . /etc/session.sh; echo set$((1+1))
+expect set2
+expect # 
+send (ready; xterm -geometry 80x24+200+60 -e sh -c 'echo xterm$((1+1)) >/dev/console; exec sh') & Xnano :0 -noreset -ac -nolisten tcp
+mark
+expect xterm2
+elapsed 0 180000
+pause 8000
+send echo "The quick (brown) fox: {jumps} over 'the' [lazy] dog & 23*45 = ~\`^|_"
+pause 4000
+send echo typed$((1+1)) > /dev/console
+expect typed2
+pause 2000
+send sleep 1000
+pause 4000
+key 03
+pause 4000
+send echo control$((1+1)) > /dev/console
+expect control2
+pause 6000
+shot picture
+key 1c
+expect # 
+send lines two
+expect two2
+pause 300
+shot text

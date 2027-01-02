@@ -1,0 +1,1168 @@
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/conf/Makefile.nano68k b/conf/Makefile.nano68k
+--- a/conf/Makefile.nano68k	2027-01-02 09:05:46.553720579 +0900
++++ b/conf/Makefile.nano68k	2027-01-02 09:05:46.581812002 +0900
+@@ -42,7 +42,7 @@
+ ## (4) local objects, compile rules, and dependencies
+ ##
+ # for the Motorola 68040 Floating Point Software Product
+-# .include "$S/arch/m68k/fpsp/Makefile.inc"
++.include "$S/arch/m68k/fpsp/Makefile.inc"
+ 
+ MD_OBJS=	locore.o ${FPSP}
+ MD_CFILES=
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/conf/files.nano68k b/conf/files.nano68k
+--- a/conf/files.nano68k	2027-01-02 09:05:46.553720579 +0900
++++ b/conf/files.nano68k	2027-01-02 09:05:46.629968730 +0900
+@@ -19,9 +19,7 @@
+ file arch/nano68k/nano68k/trap.c
+ file arch/nano68k/nano68k/vm_machdep.c
+ file arch/m68k/m68k/cacheops.c
+-file dev/clock_subr.c
+ file dev/cons.c
+-file arch/nano68k/dev/lcd.c
+ 
+ device mainbus {}
+ attach mainbus at root
+@@ -29,36 +27,39 @@
+ 
+ device clock
+ attach clock at mainbus
+-file arch/nano68k/dev/timekeeper.c	clock
+ 
+-attach le at mainbus: le24
+-file arch/nano68k/dev/if_le.c		le
++device nsio: tty
++attach nsio at mainbus
++file arch/nano68k/nano68k/nsio.c	nsio needs-flag
++
++# SD card, as the machine-independent disk
++attach ld at mainbus with ld_sdcard
++file arch/nano68k/nano68k/sdcard.c	ld_sdcard
++file arch/nano68k/nano68k/sdhost.c	ld_sdcard
++major	{ld = 2}
+ 
+-device sio { [channel = -1] }
+-attach sio at mainbus
+-file arch/nano68k/dev/sio.c 		sio
+-
+-device siotty: tty
+-attach siotty at sio
+-file arch/nano68k/dev/siotty.c		siotty needs-flag
+-device ws: wskbddev,wsmousedev
+-attach ws at sio
+-file arch/nano68k/dev/lunaws.c		ws
+-
+-device fb: wsemuldisplaydev
++# Text display. wsdisplay supplies the terminal emulator, rasops the drawing.
++include "dev/wscons/files.wscons"
++include "dev/rasops/files.rasops"
++include "dev/wsfont/files.wsfont"
++device fb: wsemuldisplaydev, rasops1
+ attach fb at mainbus
+-file arch/nano68k/dev/lunafb.c		fb
+-file arch/nano68k/dev/omrasops.c	fb
++file arch/nano68k/nano68k/fb.c	fb needs-flag
+ 
+-device spc: scsi
+-attach spc at mainbus
+-file arch/nano68k/dev/spc.c		spc
+-file dev/ic/mb89352.c			spc
+-
+-# Machine-idependent SCSI driver.
+-include "dev/scsipi/files.scsipi"
+-major	{sd = 2}	# SCSI disk
+-major	{cd = 4}	# SCSI CD-ROM
++# Keyboard and mouse
++device input
++attach input at mainbus
++file arch/nano68k/nano68k/input.c	input needs-flag
++
++# Tang Console 138K instead of the Nano
++defflag opt_nano138.h NANO138
++
++# Direction of the display at the start, docs/os/portrait.md
++defparam opt_fbturn.h FB_TURN
++
++# Floating-point emulator
++defflag FPU_EMULATE
++include "arch/m68k/fpe/files.fpe"
+ 
+ # Memory Disk for boot tape
+ file	dev/md_root.c			memory_disk_hooks
+@@ -67,10 +68,6 @@
+ # RAIDframe
+ major	{raid = 14}
+ 
+-# "Workstation Console" glue.
+-include "dev/wscons/files.wscons"
+-
+-
+ # Compatibility modules
+ 
+ # NetBSD m68k a.out Binary Compatibility (COMPAT_AOUT_M68K)
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/include/cpu.h b/include/cpu.h
+--- a/include/cpu.h	2027-01-02 09:05:46.553720579 +0900
++++ b/include/cpu.h	2027-01-02 09:05:46.633981791 +0900
+@@ -132,6 +132,7 @@
+ 
+ #define SIR_NET		0x1
+ #define SIR_CLOCK	0x2
++#define SIR_SERIAL	0x4
+ 
+ #define siron(x)	\
+ 	__asm __volatile ("orb %0,%1" : : "di" ((u_char)(x)), "g" (ssir))
+@@ -140,6 +141,7 @@
+ 
+ #define setsoftnet()	siron(SIR_NET)
+ #define setsoftclock()	siron(SIR_CLOCK)
++#define setsoftserial()	siron(SIR_SERIAL)
+ 
+ #endif /* _KERNEL */
+ 
+@@ -147,21 +149,16 @@
+  * CTL_MACHDEP definitions.
+  */
+ #define CPU_CONSDEV		1	/* dev_t: console terminal device */
+-#define CPU_MAXID		2	/* number of valid machdep ids */
++#define CPU_KEYBOARD		2	/* int: layout of the keyboard, 0 US, 1 Japanese */
++#define CPU_MAXID		3	/* number of valid machdep ids */
+ 
+ #define CTL_MACHDEP_NAMES { \
+ 	{ 0, 0 }, \
+ 	{ "console_device", CTLTYPE_STRUCT }, \
++	{ "keyboard", CTLTYPE_INT }, \
+ }
+ 
+-/*
+- * Values for machtype
+- */
+-#define LUNA_I		1
+-#define LUNA_II		2
+-
+ #ifdef _KERNEL
+-extern	int machtype;
+ extern	char *intiobase, *intiolimit;		/* XXX */
+ extern	u_int intiobase_phys, intiotop_phys;	/* XXX */
+ 
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/include/intr.h b/include/intr.h
+--- a/include/intr.h	2002-05-06 07:07:59.000000000 +0900
++++ b/include/intr.h	2027-01-02 09:05:46.581812002 +0900
+@@ -40,6 +40,9 @@
+ #define _MACHINE_INTR_H
+ 
+ #ifdef _KERNEL
++#if defined(_KERNEL_OPT)
++#include "opt_nano138.h"
++#endif
+ 
+ /*
+  * spl functions; all but spl0 are done in-line
+@@ -50,11 +53,19 @@
+ #define spllowersoftclock()  spl1()
+ #define splsoftclock()  splraise1()
+ #define splsoftnet()    splraise1()
++#ifdef NANO138
++#define splbio()        spl3()
++#define splnet()        spl3()
++#define spltty()        spl5()
++#define splclock()      spl6()
++#define splstatclock()	spl6()
++#else
+ #define splbio()        spl2()
+ #define splnet()        spl3()
+ #define spltty()        spl6()
+ #define splclock()      spl5()
+ #define splstatclock()	spl5()
++#endif
+ #define splvm()         spl7()
+ #define splhigh()       spl7()
+ #define splsched()      spl7()
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/include/param.h b/include/param.h
+--- a/include/param.h	2027-01-02 09:05:46.553720579 +0900
++++ b/include/param.h	2027-01-02 09:05:46.581812002 +0900
+@@ -65,6 +65,10 @@
+ #define MSGBUFSIZE	NBPG		/* default message buffer size */
+ #endif
+ 
++#ifndef HZ
++#define HZ		50		/* clock ticks per second */
++#endif
++
+ /*
+  * Minimum and maximum sizes of the kernel malloc arena in PAGE_SIZE-sized
+  * logical pages.
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/nano68k/autoconf.c b/nano68k/autoconf.c
+--- a/nano68k/autoconf.c	2027-01-02 09:05:46.553720579 +0900
++++ b/nano68k/autoconf.c	2027-01-02 09:05:46.581812002 +0900
+@@ -81,25 +81,7 @@
+ void
+ cpu_rootconf()
+ {
+-#if 1 /* XXX to be reworked with helps of 2nd stage loaders XXX */
+-	int i;
+-	char *devname, *cp;
+-	extern char bootarg[64];
+-
+-	cp = bootarg;
+-	devname = "sd0";
+-	for (i = 0; i < sizeof(bootarg); i++) {
+-		if (*cp == '\0')
+-			break;
+-		if (*cp == 'E' && memcmp("ENADDR=", cp, 7) == 0) {
+-			devname = "le0";
+-			break;
+-		}
+-		cp++;
+-	}
+-	booted_device = find_dev_byname(devname);
+-
+-#endif
++	booted_device = find_dev_byname("ld0");
+ 	printf("boot device: %s\n",
+ 		(booted_device) ? booted_device->dv_xname : "<unknown>");
+ 
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/nano68k/conf.c b/nano68k/conf.c
+--- a/nano68k/conf.c	2002-01-12 22:25:34.000000000 +0900
++++ b/nano68k/conf.c	2027-01-02 09:05:46.633981791 +0900
+@@ -49,12 +49,8 @@
+ #include <sys/vnode.h>
+ 
+ bdev_decl(sw);
+-#include "st.h"
+-bdev_decl(st);
+-#include "cd.h"
+-bdev_decl(cd);
+-#include "sd.h"
+-bdev_decl(sd);
++#include "ld.h"
++bdev_decl(ld);
+ #include "vnd.h"
+ bdev_decl(vnd);
+ #include "ccd.h"
+@@ -68,9 +64,9 @@
+ {
+ 	bdev_notdef(),			/* 0 */
+ 	bdev_swap_init(1,sw),		/* 1: swap pseudo-device */
+-	bdev_disk_init(NSD,sd),		/* 2: SCSI disk */
+-	bdev_tape_init(NST,st),		/* 3: SCSI tape */
+-	bdev_disk_init(NCD,cd),		/* 4: SCSI CD-ROM */
++	bdev_disk_init(NLD,ld),		/* 2: SD card */
++	bdev_notdef(),			/* 3 */
++	bdev_notdef(),			/* 4 */
+ 	bdev_disk_init(NCCD,ccd),	/* 5: concatenated disk driver */
+ 	bdev_disk_init(NVND,vnd),	/* 6: vnode disk driver */
+ 	bdev_disk_init(NMD,md),		/* 7: memory disk - for install tape */
+@@ -100,47 +96,35 @@
+ cdev_decl(log);
+ #include "tun.h"
+ cdev_decl(tun);
+-cdev_decl(sd);
++cdev_decl(ld);
+ cdev_decl(vnd);
+ cdev_decl(ccd);
+ dev_type_open(filedescopen);
+ #include "bpfilter.h"
+ cdev_decl(bpf);
+-cdev_decl(st);
+-cdev_decl(cd);
+-#include "ch.h"
+-cdev_decl(ch);
+ cdev_decl(md);
+-#include "ss.h"
+-cdev_decl(ss);
+-#include "uk.h"
+-cdev_decl(uk);
+ cdev_decl(fd);
+ #include "ipfilter.h"
+ cdev_decl(ipl);
+-#include "siotty.h"
+-cdev_decl(sio);
+-
+-#include "wsdisplay.h"
+-cdev_decl(wsdisplay);
+-#include "wskbd.h"
+-cdev_decl(wskbd);
+-#include "wsmouse.h"
+-cdev_decl(wsmouse);
+-
+-#include "scsibus.h"
+-cdev_decl(scsibus);
++#include "nsio.h"
++cdev_decl(nsio);
+ 
+ cdev_decl(raid);
+ 
+-#include "wsmux.h"
+-cdev_decl(wsmux);
+-
+ #include "rnd.h"
+ 
+ #include "clockctl.h"
+ cdev_decl(clockctl);
+ 
++#include "fb.h"
++cdev_decl(fb);
++
++#include "input.h"
++cdev_decl(input);
++
++/* open, close, read, ioctl, poll */
++#define cdev_input_init(c,n)	cdev__ocrip_init(c,n)
++
+ struct cdevsw	cdevsw[] =
+ {
+ 	cdev_cn_init(1,cn),		/* 0: virtual console */
+@@ -150,21 +134,19 @@
+ 	cdev_tty_init(NPTY,pts),	/* 4: pseudo-tty slave */
+ 	cdev_ptc_init(NPTY,ptc),	/* 5: pseudo-tty master */
+ 	cdev_log_init(1,log),		/* 6: /dev/klog */
+-	cdev_tty_init(NSIOTTY,sio),	/* 7: ttya */
+-	cdev_disk_init(NSD,sd),		/* 8: SCSI disk */
+-	cdev_tape_init(NST,st),		/* 9: SCSI tape */
+-	cdev_disk_init(NCD,cd),		/* 10: SCSI CD-ROM */
+-	cdev_ch_init(NCH,ch),		/* 11: SCSI autochanger */
+-	cdev_scanner_init(NSS,ss),	/* 12: SCSI scanner */
+-	cdev_uk_init(NUK,uk),		/* 13: SCSI unknown */
++	cdev_tty_init(NNSIO,nsio),	/* 7: serial port */
++	cdev_disk_init(NLD,ld),		/* 8: SD card */
++	cdev_fb_init(NFB,fb),		/* 9: display */
++	cdev_input_init(NINPUT,input),	/* 10: keyboard and mouse */
++	cdev_notdef(),			/* 11 */
++	cdev_notdef(),			/* 12 */
++	cdev_notdef(),			/* 13 */
+ 	cdev_disk_init(NCCD,ccd),	/* 14: concatenated disk driver */
+ 	cdev_disk_init(NVND,vnd),	/* 15: vnode disk */
+ 	cdev_disk_init(NMD,md),		/* 16: memory disk driver */
+-	cdev_mouse_init(NWSKBD, wskbd),	/* 17: keyboards */
+-	cdev_mouse_init(NWSMOUSE,
+-	    wsmouse),			/* 18: mice */
+-	cdev_wsdisplay_init(NWSDISPLAY,
+-	    wsdisplay),			/* 19: frame buffers, etc. */
++	cdev_notdef(),			/* 17 */
++	cdev_notdef(),			/* 18 */
++	cdev_notdef(),			/* 19 */
+ 	cdev_fd_init(1,filedesc),	/* 20: file descriptor pseudo-dev */
+ 	cdev_bpftun_init(NBPFILTER,bpf),/* 21: berkeley packet filter */
+ 	cdev_bpftun_init(NTUN,tun),	/* 22: network tunnel */
+@@ -176,9 +158,9 @@
+ 	cdev_lkm_dummy(),		/* 28 */
+ 	cdev_lkm_dummy(),		/* 29 */
+ 	cdev_lkm_dummy(),		/* 30 */
+-	cdev_scsibus_init(NSCSIBUS,scsibus), /* 31: SCSI bus */
++	cdev_notdef(),			/* 31 */
+ 	cdev_disk_init(NRAID,raid),	/* 32: RAIDframe disk driver */
+-	cdev_disk_init(NWSMUX,wsmux),	/* 33: ws multiplexor */
++	cdev_notdef(),			/* 33 */
+ 	cdev_rnd_init(NRND,rnd),	/* 34: random source pseudo-device */
+ 	cdev_clockctl_init(NCLOCKCTL, clockctl),/* 35: clockctl pseudo device */
+ };
+@@ -227,9 +209,9 @@
+ 	/*  5 */	NODEV,
+ 	/*  6 */	NODEV,
+ 	/*  7 */	NODEV,
+-	/*  8 */	2,	/* sd */
+-	/*  9 */	3,	/* st */
+-	/* 10 */	4,	/* cd */
++	/*  8 */	2,	/* ld */
++	/*  9 */	NODEV,
++	/* 10 */	NODEV,
+ 	/* 11 */	NODEV,
+ 	/* 12 */	NODEV,
+ 	/* 13 */	NODEV,
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/nano68k/locore.s b/nano68k/locore.s
+--- a/nano68k/locore.s	2027-01-02 09:05:46.553720579 +0900
++++ b/nano68k/locore.s	2027-01-02 09:05:46.633981791 +0900
+@@ -45,12 +45,15 @@
+ #include "opt_compat_netbsd.h"
+ #include "opt_ddb.h"
+ #include "opt_fpsp.h"
++#include "opt_fpu_emulate.h"
+ #include "opt_kgdb.h"
+ #include "opt_lockdebug.h"
+ 
+ #include "assym.h"
++#include "fb.h"
+ #include <machine/asm.h>
+ #include <machine/trap.h>
++#include <machine/nanoreg.h>
+ 
+ #define	PRINT(msg) \
+ 	pea	9f		; \
+@@ -98,23 +101,33 @@
+ ASENTRY_NOPROFILE(start)
+ 	movw	#PSL_HIGHIPL,%sr	| no interrupts
+ 	movl	#0,%a5			| RAM starts at 0
+-	ASRELOC(tmpstk,%a0)
+-	movl	%a0,%sp			| give ourselves a temporary stack
++	ASRELOC(tmpstk,%a1)
++	movl	%a1,%sp			| give ourselves a temporary stack
+ 
+-#if 0 /* not sure useful values, need a bootloader tailored for us */
+-	RELOC(boothowto,%a0)
+-	movl	%d7,%a0@		| save boothowto
+-	RELOC(bootdev,%a0)
+-	movl	%d6,%a0@		| save bootdev
+-	RELOC(esym,%a0)
+-	movl	%d5,%a0@		| save esym
++#ifdef NANO138
++	cmpl	#SYS_ID_138K,SYS_BASE+SYS_ID
++	jne	Lbadboot
++	RELOC(bootinfo,%a1)		| the machine itself knows the rest
++	movl	SYS_BASE+SYS_RAM,%a1@(4*BI_MEMSIZE)
++	movl	SYS_BASE+SYS_CLOCK,%a1@(4*BI_CPUHZ)
++#else
++	cmpl	#BOOTINFO_MAGIC,%d0	| started by our boot ROM?
++	jne	Lbadboot
++	cmpl	%a0@(4*BI_MAGIC),%d0
++	jne	Lbadboot
++	cmpl	#BOOTINFO_VERSION,%a0@(4*BI_VERSION)
++	jne	Lbadboot
++	RELOC(bootinfo,%a1)
++	moveq	#BI_LONGS-1,%d0
++1:	movl	%a0@+,%a1@+		| keep the boot information
++	dbra	%d0,1b
+ #endif
++
+ 	RELOC(edata,%a0)		| clear out BSS
+-	movl	#_C_LABEL(end)-4,%d0	| (must be <= 256 kB)
+-	subl	#_C_LABEL(edata),%d0
+-	lsrl	#2,%d0
++	movl	#_C_LABEL(end),%d0
+ 1:	clrl	%a0@+
+-	dbra	%d0,1b
++	cmpl	%d0,%a0
++	jcs	1b
+ 
+ #if 1
+ 	RELOC(esym,%a0)
+@@ -123,43 +136,28 @@
+ 	RELOC(lowram,%a0)
+ 	movl	%a5,%a0@		| store start of physical memory
+ 
+-	movl	#0x41000000,%a0		| available memory in bytes
+-	movl	%a0@(12),%a0		| (int *)base[3])
+-	movl	%a0@,%d5
++	movl	_C_LABEL(bootinfo)+4*BI_MEMSIZE,%d5
++#if NFB > 0
++	subl	#FB_SIZE,%d5		| the display has the top
++#endif
+ 	RELOC(memavail,%a0)
+ 	movl	%d5,%a0@		| save memavail
+ 
+-	movl	#0x41000000,%a0		| planemask; 0x0f or 0xff
+-	movl	%a0@(184),%a0		| (int *)base[46]
+-	movl	%a0@,%d5
+-	RELOC(hwplanemask,%a0)
+-	movl	%d5,%a0@		| save hwplanemask
+-
+-	movl	#0x41000000,%a0		| argument of 'x' command on boot
+-	movl	%a0@(212),%a0		| (char *)base[53]
+-	RELOC(bootarg,%a1)
+-	movl	#63,%d0
+-1:	movb	%a0@+,%a1@+		| copy to bootarg
+-	dbra	%d0,1b			| upto 63 characters
++#ifdef NANO138
++	moveq	#0,%d0
++	movc	%d0,%cacr		| caches off until the MMU is on
+ 
++	movl	#CPU_68040,%d0
++	movl	#MMU_68040,%d1
++	movl	#FPU_68040,%d2
++#else
+ 	movl	#CACHE_OFF,%d0
+ 	movc	%d0,%cacr		| clear and disable on-chip cache(s)
+ 
+-/* determine our CPU/MMU combo - check for all regardless of kernel config */
+-	movl	#0x200,%d0		| data freeze bit
+-	movc	%d0,%cacr		|   only exists on 68030
+-	movc	%cacr,%d0		| read it back
+-	tstl	%d0			| zero?
+-	jeq	Lnot68030		| yes, we have 68040
+-	movl	#CPU_68030,%d0
++	movl	#CPU_68030,%d0		| a 68030 without FPU to software
+ 	movl	#MMU_68030,%d1
+-	movl	#FPU_68881,%d2
+-	jra	Lstart0
+-Lnot68030:
+-	movl	#CPU_68040,%d0
+-	movl	#MMU_68040,%d1
+-	movl	#FPU_68040,%d2
+-Lstart0:
++	moveq	#0,%d2
++#endif
+ 	RELOC(cputype,%a0)
+ 	movl	%d0,%a0@
+ 	RELOC(mmutype,%a0)
+@@ -244,10 +242,14 @@
+ 	.long	0x4e7b0006		| movc %d0,%dtt0
+ 	RELOC(proto040tt1,%a0)
+ 	movl	%a0@,%d0		| tt1 range 8000.0000-feff.ffff
+-	.long	0x4e7b0005		| movc %d0,%itt1
+ 	.long	0x4e7b0007		| movc %d0,%dtt1
++#ifdef NANO138
++	/* Data only: after a trap from the user's stack the CPU prefetches there as supervisor. */
++	moveq	#0,%d0
++#endif
++	.long	0x4e7b0005		| movc %d0,%itt1
+ 	.word	0xf4d8			| cinva bc
+-	pflusha				| flush entire ATC
++	.word	0xf518			| pflusha; as knows only the 68030's
+ 	RELOC(proto040tc,%a0)
+ 	movl	%a0@,%d0
+ 	.long	0x4e7b0003		| movc %d0,%tc
+@@ -291,7 +293,11 @@
+ 	jbsr	_C_LABEL(m68881_restore) | restore it (does not kill %a1)
+ 	addql	#4,%sp
+ Lenab2:
++#ifdef NANO138
++	.word	0xf518			| pflusha
++#else
+ 	pflusha				| flush entire ATC 
++#endif
+ 	cmpl	#MMU_68040,_C_LABEL(mmutype)	| 68040?
+ 	jeq	Lenab3			| yes, cache already on
+ 	tstl	_C_LABEL(mmutype)
+@@ -807,23 +813,20 @@
+ 	INTERRUPT_RESTOREREG
+ 	jra	_ASM_LABEL(rei)		| all done
+ 
+-#if 1	/* XXX wild timer -- how can I disable/enable the interrupt? */
+-ENTRY_NOPROFILE(lev5intr)
+-	btst	#7,0x63000000		| check whether system clock
+-	beq	1f
+-	movb	#1,0x63000000		| clear the interrupt
+-	tstl	_C_LABEL(clock_enable)	| is hardclock() available?
+-	jeq	1f
++ENTRY_NOPROFILE(lev5intr)		/* Level 5: timer */
+ 	INTERRUPT_SAVEREG
+ 	lea	%sp@(16),%a1		| %a1 = &clockframe
+ 	movl	%a1,%sp@-
+-	jbsr	_C_LABEL(hardclock)	| hardclock(&frame)
++	jbsr	_C_LABEL(clockintr)	| clockintr(&frame)
+ 	addql	#4,%sp
++#ifdef NANO138
++	addql	#1,_C_LABEL(intrcnt)+24
++#else
+ 	addql	#1,_C_LABEL(intrcnt)+20
++#endif
++	addql	#1,_C_LABEL(uvmexp)+UVMEXP_INTRS
+ 	INTERRUPT_RESTOREREG
+-1:
+ 	jra	_ASM_LABEL(rei)		| all done
+-#endif
+ 
+ #undef INTERRUPT_SAVEREG
+ #undef INTERRUPT_RESTOREREG
+@@ -1126,7 +1129,7 @@
+ 	cmpl	#FPU_68040,_C_LABEL(fputype) | 68040?
+ 	jne	Lresnot040		| no, skip
+ 	clrl	%sp@-			| yes...
+-	frestore sp@+			| ...magic!
++	frestore %sp@+			| ...magic!
+ Lresnot040:
+ #endif
+ 	fmovem	%a0@(FPF_FPCR),%fpcr/%fpsr/%fpi | restore FP control registers
+@@ -1226,6 +1229,7 @@
+ #if defined(M68040)
+ 	cmpl    #MMU_68040,_C_LABEL(mmutype) | 68040?
+ 	jne     LmotommuC               | no, skip
++	.word	0xf518			| pflusha
+ 	.long   0x4e7b0806              | movc %d0,%urp
+ 	rts
+ LmotommuC:
+@@ -1274,22 +1278,6 @@
+ 	movw	%sr,%d0
+ 	rts
+ 
+-/*
+- * _delay(unsigned N)
+- *
+- * Delay for at least (N/256) microseconds.
+- * This routine depends on the variable:  delay_divisor
+- * which should be set based on the CPU clock rate.
+- */
+-GLOBAL(_delay)
+-	| %d0 = arg = (usecs << 8)
+-	movl	%sp@(4),%d0
+-	| %d1 = delay_divisor
+-	movl	_C_LABEL(delay_divisor),%d1
+-L_delay:
+-	subl	%d1,%d0
+-	jgt	L_delay
+-	rts
+ 
+ /*
+  * Save and restore 68881 state.
+@@ -1352,25 +1340,24 @@
+ 	.long	0x4e7b0807		| movc %d0,%srp
+ #endif /* M68040 */
+ Lbootcommon:
+-	movl	_C_LABEL(boothowto),%d0	| load howto
+-	movl	%sp@(4),%d2		| arg
+ 	lea	_ASM_LABEL(tmpstk),%sp	| physical SP in case of NMI
+ 	movl	#0,%d3
+ 	movc	%d3,%vbr		| monitor %vbr
+-#if 0
+-	andl	#0,%d0			| mask off
+-	tstl	%d0			| 
+-	bne	Lsboot			| sboot?
+-	tstl	%d2
+-	beq	Ldoreset
++#ifdef NANO138
++	movl	#SYS_RESTART,SYS_BASE+SYS_COMMAND
++#else
++	movw	#SYS_RESET_KEY,SYS_BASE+SYS_RESET
+ #endif
++1:	jra	1b			| the whole system restarts
+ 
+-	movl	#0x41000000,%a0		| base = (int **)0x4100.0000
+-	movl	%a0@,%d0		| *((int *)base[0])
+-	movc	%d0,%isp		| set initial stack pointer
+-	movc	%d0,%msp		| set initial stack pointer
+-	movl	%a0@(4),%a0		| *((int (*)(void))base[1])
+-	jmp	%a0@			| go cold boot!
++Lbadboot:
++#ifdef NANO138
++	movl	#0x7f,SYS_BASE+SYS_PROGRESS
++#else
++	movw	#0x7f,SYS_BASE+SYS_PROGRESS
++#endif
++1:	stop	#PSL_HIGHIPL
++	jra	1b
+ 
+ 	.data
+ GLOBAL(cputype)
+@@ -1378,7 +1365,7 @@
+ GLOBAL(mmutype)
+ 	.long	MMU_68030	| default to 68030
+ GLOBAL(fputype)
+-	.long	FPU_68881	| default to 68881
++	.long	0		| no FPU
+ 
+ GLOBAL(protosrp)
+ 	.long	0x80000202,0	| prototype supervisor root pointer
+@@ -1393,10 +1380,17 @@
+ 	.long	0x807f8543	|
+ GLOBAL(proto040tc)
+ 	.long	0x8000		| %tc (4KB page)
++#ifdef NANO138
++GLOBAL(proto040tt0)		| not used
++	.long	0
++GLOBAL(proto040tt1)		| devices, 0xff00.0000-0xffff.ffff
++	.long	0xff00a040	| kernel only, cache inhibited, serialized
++#else
+ GLOBAL(proto040tt0)		| tt0 0x4000.0000-0x7fff.ffff
+ 	.long	0x403fa040	| kernel only, cache inhebit, serialized
+ GLOBAL(proto040tt1)		| tt1 0x8000.0000-0xfeff.ffff
+ 	.long	0x807ea040	| kernel only, cache inhebit, serialized
++#endif
+ nullrp:
+ 	.long	0x7fff0001	| do-nothing MMU root pointer
+ 
+@@ -1408,10 +1402,8 @@
+ 	.long	0
+ GLOBAL(bootdev)
+ 	.long	0
+-GLOBAL(hwplanemask)
+-	.long	0
+-GLOBAL(bootarg)
+-	.long	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
++GLOBAL(bootinfo)
++	.space	4*BI_LONGS
+ 
+ #ifdef DEBUG
+ ASGLOBAL(fulltflush)
+@@ -1433,11 +1425,19 @@
+ GLOBAL(intrnames)
+ 	.asciz	"spur"
+ 	.asciz	"lev1"
+-	.asciz	"scsi"
+-	.asciz	"network"
++#ifdef NANO138
++	.asciz	"input"
++	.asciz	"sd"
+ 	.asciz	"lev4"
++	.asciz	"serial"
++	.asciz	"clock"
++#else
++	.asciz	"sd"
++	.asciz	"network"
++	.asciz	"input"
+ 	.asciz	"clock"
+ 	.asciz	"serial"
++#endif
+ 	.asciz	"nmi"
+ 	.asciz	"statclock"
+ GLOBAL(eintrnames)
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/nano68k/machdep.c b/nano68k/machdep.c
+--- a/nano68k/machdep.c	2027-01-02 09:05:46.553720579 +0900
++++ b/nano68k/machdep.c	2027-01-02 09:05:46.633981791 +0900
+@@ -76,6 +76,7 @@
+ #include <sys/sysctl.h>
+ 
+ #include <machine/cpu.h>
++#include <machine/nanoreg.h>
+ #include <machine/reg.h>
+ #include <machine/psl.h>
+ #include <machine/pte.h>
+@@ -130,24 +131,7 @@
+  */
+ cpu_kcore_hdr_t cpu_kcore_hdr;
+ 
+-int	machtype;	/* model: 1 for LUNA-1, 2 for LUNA-2 */
+-int	sysconsole;	/* console: 0 for ttya, 1 for video */
+-
+-extern struct consdev syscons;
+-extern void omfb_cnattach __P((void));
+-extern void ws_cnattach __P((void));
+-extern void syscnattach __P((int));
+-
+-/*
+- * On the 68020/68030, the value of delay_divisor is roughly
+- * 2048 / cpuspeed (where cpuspeed is in MHz).
+- *
+- * On the 68040/68060(?), the value of delay_divisor is roughly
+- * 759 / cpuspeed (where cpuspeed is in MHz).
+- * XXX -- is the above formula correct?
+- */
+-int	cpuspeed = 25;		/* only used for printing later */
+-int	delay_divisor = 300;	/* for delay() loop count */
++int	keyboard_layout;	/* machdep.keyboard, for input.c */
+ 
+ /*
+  * Early initialization, before main() is called.
+@@ -155,11 +139,7 @@
+ void
+ nano68k_init()
+ {
+-	volatile unsigned char *pio0 = (void *)0x49000000;
+-	int sw1, i;
+-	char *cp;
+-	extern char bootarg[64];
+-
++	int i;
+ 	extern paddr_t avail_start, avail_end;
+ 
+ 	/*
+@@ -181,48 +161,22 @@
+ 	initmsgbuf(msgbufaddr, m68k_round_page(MSGBUFSIZE));
+ 
+ 
+-	pio0[3] = 0xb6;
+-	pio0[2] = 1 << 6;		/* enable parity check */
+-	pio0[3] = 0xb6;
+-	sw1 = pio0[0];			/* dipssw1 value */
+-	sw1 ^= 0xff;
+-	sysconsole = !(sw1 & 0x2);	/* console selection */
+-
+-	boothowto = 0;
+-	i = 0;
+-	/*
+-	 * 'bootarg' has;
+-	 *   "<args of x command> ENADDR=<addr> HOST=<host> SERVER=<name>"
+-	 * where <addr> is MAC address of which network loader used (not
+-	 * necessarily same as one at 0x4101.FFE0), <host> and <name>
+-	 * are the values of HOST and SERVER environment variables,
+-	 *
+-	 * NetBSD/nano68k cares only the first argment; any of "sda".
+-	 */
+-	for (cp = bootarg; *cp != ' '; cp++) {
+-		BOOT_FLAG(*cp, boothowto);
+-		if (i++ >= sizeof(bootarg))
+-			break;
+-	}
+-#if 0 /* overload 1:sw1, which now means 'go ROM monitor' after poweron */
+-	if (boothowto == 0)
+-		boothowto = (sw1 & 0x1) ? RB_SINGLE : 0;
+-#endif
++	boothowto = bootinfo[BI_HOWTO];
+ }
+ 
+ /*
+  * Console initialization: called early on from main,
+  */
++#include "fb.h"
++#include <machine/nanoreg.h>
++
+ void
+ consinit()
+ {
+-	if (sysconsole == 0)
+-		syscnattach(0);
+-	else {
+-		omfb_cnattach();
+-		ws_cnattach();
+-	}
+-
++	/* cn_tab points to the serial console from the start. */
++#if NFB > 0
++	fb_init();
++#endif
+ #ifdef DDB
+ 	{
+ 		extern int end;
+@@ -247,7 +201,6 @@
+ 	vaddr_t minaddr, maxaddr;
+ 	vsize_t size;
+ 	char pbuf[9];
+-	extern void greeting __P((void));
+ 
+ 	/*
+ 	 * Initialize the kernel crash dump header.
+@@ -366,11 +319,6 @@
+ 	 * Set up buffers, so they can be used to read disk labels.
+ 	 */
+ 	bufinit();
+-
+-	/*
+-	 * Say "Hi" to the world
+-	 */
+-	greeting();
+ }
+ 
+ /*
+@@ -413,28 +361,12 @@
+ void
+ identifycpu()
+ {
+-	extern int cputype;
+-	char *cpu;
+-
+-	bzero(cpu_model, sizeof(cpu_model));
+-	switch (cputype) {
+-	case CPU_68030:
+-		cpu = "MC68030 CPU+MMU, MC68882 FPU";
+-		machtype = LUNA_I;
+-		cpuspeed = 20; delay_divisor = 102;	/* 20MHz 68030 */
+-		hz = 60;
+-		break;
+-#if defined(M68040)
+-	case CPU_68040:
+-		cpu = "MC68040 CPU+MMU+FPU, 4k on-chip physical I/D caches";
+-		machtype = LUNA_II;
+-		cpuspeed = 25; delay_divisor = 300;	/* 25MHz 68040 */
+-		break;
++#ifdef NANO138
++	sprintf(cpu_model, "AP68040 CPU+MMU+FPU, %d.%02d MHz",
++#else
++	sprintf(cpu_model, "Nano 68030-compatible CPU+MMU, %d.%02d MHz, no FPU",
+ #endif
+-	default:
+-		panic("unknown CPU type");
+-	}
+-	strcpy(cpu_model, cpu);
++	    cpu_hz / 1000000, cpu_hz / 10000 % 100);
+ 	printf("%s\n", cpu_model);
+ }
+ 
+@@ -452,6 +384,7 @@
+ 	struct proc *p;
+ {
+ 	dev_t consdev;
++	int error, layout;
+ 
+ 	/* all sysctl names at this level are terminal */
+ 	if (namelen != 1)
+@@ -465,6 +398,15 @@
+ 			consdev = NODEV;
+ 		return (sysctl_rdstruct(oldp, oldlenp, newp, &consdev,
+ 		    sizeof consdev));
++	case CPU_KEYBOARD:
++		layout = keyboard_layout;
++		error = sysctl_int(oldp, oldlenp, newp, newlen, &layout);
++		if (error || newp == NULL)
++			return (error);
++		if (layout != 0 && layout != 1)
++			return (EINVAL);
++		keyboard_layout = layout;
++		return (0);
+ 	default:
+ 		return (EOPNOTSUPP);
+ 	}
+@@ -513,15 +455,6 @@
+ 	doshutdownhooks();
+ 
+ 	/* Finally, halt/reboot the system. */
+-	if ((howto & RB_POWERDOWN) == RB_POWERDOWN) {
+-		u_int8_t *pio = (void *)0x4d000000;
+-
+-		printf("power is going down.\n");
+-		DELAY(100000);
+-		pio[3] = 0x94;
+-		pio[2] = 0 << 4;
+-		for (;;) /* NOP */;
+-	}
+ 	if (howto & RB_HALT) {
+ 		printf("System halted.	Hit any key to reboot.\n\n");
+ 		(void)cngetc();
+@@ -889,121 +822,3 @@
+ #endif
+ 	return error;
+ }
+-
+-/*
+- * Return the best possible estimate of the time in the timeval
+- * to which tvp points.	 Unfortunately, we can't read the hardware registers.
+- * We guarantee that the time will be greater than the value obtained by a
+- * previous call.
+- */
+-void
+-microtime(tvp)
+-	register struct timeval *tvp;
+-{
+-	int s = splclock();
+-	static struct timeval lasttime;
+-
+-	*tvp = time;
+-#ifdef notdef
+-	tvp->tv_usec += clkread();
+-	while (tvp->tv_usec >= 1000000) {
+-		tvp->tv_sec++;
+-		tvp->tv_usec -= 1000000;
+-	}
+-#endif
+-	if (tvp->tv_sec == lasttime.tv_sec &&
+-	    tvp->tv_usec <= lasttime.tv_usec &&
+-	    (tvp->tv_usec = lasttime.tv_usec + 1) >= 1000000) {
+-		tvp->tv_sec++;
+-		tvp->tv_usec -= 1000000;
+-	}
+-	lasttime = *tvp;
+-	splx(s);
+-}
+-
+-#if 1
+-
+-struct consdev *cn_tab = &syscons;
+-
+-#else
+-
+-/*
+- * romcons is useful until m68k TC register is initialized.
+- */
+-int  romcngetc __P((dev_t));
+-void romcnputc __P((dev_t, int));
+-
+-struct consdev romcons = {
+-	NULL,
+-	NULL,
+-	romcngetc,
+-	romcnputc,
+-	nullcnpollc,
+-	makedev(7, 0), /* XXX */
+-	CN_DEAD,
+-};
+-struct consdev *cn_tab = &romcons;
+-
+-#define __		((int **)0x41000000)
+-#define GETC()		(*(int (*)())__[6])()
+-#define PUTC(x)		(*(void (*)())__[7])(x)
+-
+-#define ROMPUTC(x) \
+-({					\
+-	register _r;			\
+-	asm volatile ("			\
+-		movc	%%vbr,%0	; \
+-		movel	%0,%%sp@-	; \
+-		clrl	%0		; \
+-		movc	%0,%%vbr"	\
+-		: "=r" (_r));		\
+-	PUTC(x);			\
+-	asm volatile ("			\
+-		movel	%%sp@+,%0	; \
+-		movc	%0,%%vbr"	\
+-		: "=r" (_r));		\
+-})
+-
+-#define ROMGETC() \
+-({					\
+-	register _r, _c;		\
+-	asm volatile ("			\
+-		movc	%%vbr,%0	; \
+-		movel	%0,%%sp@-	; \
+-		clrl	%0		; \
+-		movc	%0,%%vbr"	\
+-		: "=r" (_r));		\
+-	_c = GETC();			\
+-	asm volatile ("			\
+-		movel	%%sp@+,%0	; \
+-		movc	%0,%%vbr"	\
+-		: "=r" (_r));		\
+-	_c;				\
+-})
+-
+-void
+-romcnputc(dev, c)
+-	dev_t dev;
+-	int c;
+-{
+-	int s;
+-
+-	s = splhigh();
+-	ROMPUTC(c);
+-	splx(s);
+-}
+-
+-int
+-romcngetc(dev)
+-	dev_t dev;
+-{
+-	int s, c;
+-
+-	do {
+-		s = splhigh();
+-		c = ROMGETC();
+-		splx(s);
+-	} while (c == -1);
+-	return c;
+-}
+-#endif
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/nano68k/pmap_bootstrap.c b/nano68k/pmap_bootstrap.c
+--- a/nano68k/pmap_bootstrap.c	2000-12-12 13:06:08.000000000 +0900
++++ b/nano68k/pmap_bootstrap.c	2027-01-02 09:05:46.581812002 +0900
+@@ -204,24 +204,6 @@
+ 			protoste += (SG4_LEV2SIZE * sizeof(st_entry_t));
+ 		}
+ 		/*
+-		 * Initialize the final level 1 descriptor to map the last
+-		 * block of level 2 descriptors.
+-		 */
+-		ste = &((u_int *)kstpa)[SG4_LEV1SIZE-1];
+-		pte = &((u_int *)kstpa)[kstsize*NPTEPG - SG4_LEV2SIZE];
+-		*ste = (u_int)pte | SG_U | SG_RW | SG_V;
+-		/*
+-		 * Now initialize the final portion of that block of
+-		 * descriptors to map the "last PT page".
+-		 */
+-		pte = &((u_int *)kstpa)[kstsize*NPTEPG - NPTEPG/SG4_LEV3SIZE];
+-		epte = &pte[NPTEPG/SG4_LEV3SIZE];
+-		protoste = lkptpa | SG_U | SG_RW | SG_V;
+-		while (pte < epte) {
+-			*pte++ = protoste;
+-			protoste += (SG4_LEV3SIZE * sizeof(st_entry_t));
+-		}
+-		/*
+ 		 * Initialize Sysptmap
+ 		 */
+ 		pte = (u_int *)kptmpa;
+@@ -301,6 +283,20 @@
+ 		*pte++ = protopte;
+ 		protopte += NBPG;
+ 	}
++#if defined(M68040)
++	/*
++	 * The segment and page tables among them stay out of the cache, as
++	 * Motorola recommends for the 68040.
++	 */
++	if (RELOC(mmutype, int) == MMU_68040) {
++		pte = &((u_int *)kptpa)[m68k_btop(kstpa - firstpa)];
++		epte = &((u_int *)kptpa)[m68k_btop(p0upa - firstpa)];
++		while (pte < epte) {
++			*pte = (*pte & ~PG_CMASK) | PG_CIN;
++			pte++;
++		}
++	}
++#endif
+ 
+ 	/*
+ 	 * Finally, validate the internal IO space PTEs (RW+CI).
+@@ -404,7 +400,6 @@
+ 		 * descriptor mask noting that we have used:
+ 		 *	0:		level 1 table
+ 		 *	1 to `num':	map page tables
+-		 *	MAXKL2SIZE-1:	maps last-page page table
+ 		 */
+ 		if (RELOC(mmutype, int) == MMU_68040) {
+ 			int num;
+@@ -414,7 +409,6 @@
+ 				      SG4_LEV2SIZE) / SG4_LEV2SIZE;
+ 			while (num)
+ 				kpm->pm_stfree &= ~l2tobm(num--);
+-			kpm->pm_stfree &= ~l2tobm(MAXKL2SIZE-1);
+ 			for (num = MAXKL2SIZE;
+ 			     num < sizeof(kpm->pm_stfree)*NBBY;
+ 			     num++)
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/nano68k/trap.c b/nano68k/trap.c
+--- a/nano68k/trap.c	2002-02-14 16:08:08.000000000 +0900
++++ b/nano68k/trap.c	2027-01-02 09:05:46.581812002 +0900
+@@ -50,6 +50,7 @@
+ #include "opt_kgdb.h"
+ #include "opt_execfmt.h"
+ #include "opt_compat_hpux.h"
++#include "opt_fpu_emulate.h"
+ 
+ #include <sys/param.h>
+ #include <sys/systm.h>
+@@ -70,6 +71,10 @@
+ 
+ #include <uvm/uvm_extern.h>
+ 
++#ifdef FPU_EMULATE
++#include <m68k/fpe/fpu_emulate.h>
++#endif
++
+ #include <dev/cons.h>
+ 
+ int   writeback __P((struct frame *fp, int docachepush));
+@@ -131,7 +136,9 @@
+ 			    ((c) & (SSW_DF|SSW_RW)) == SSW_DF)
+ #else
+ #define KDFAULT(c)	(((c) & (SSW_DF|SSW_FCMASK)) == (SSW_DF|FC_SUPERD))
+-#define WRFAULT(c)	(((c) & (SSW_DF|SSW_RW)) == SSW_DF)
++/* The read of a read-modify-write instruction needs a writable page. */
++#define WRFAULT(c)	(((c) & SSW_DF) != 0 && \
++			    ((c) & (SSW_RW|SSW_RM)) != SSW_RW)
+ #endif
+ 
+ #ifdef DEBUG
+@@ -376,6 +383,20 @@
+ 		break;
+ #endif
+ 
++#ifdef FPU_EMULATE
++	case T_FPEMULI|T_USER:	/* no FPU */
++	    {
++		ksiginfo_t ksi;
++
++		KSI_INIT_TRAP(&ksi);
++		i = fpu_emulate(&frame, &p->p_addr->u_pcb.pcb_fpregs, &ksi);
++		ucode = ksi.ksi_code;
++		if (i == 0)
++			goto out;
++		break;
++	    }
++#endif
++
+ 	case T_ILLINST|T_USER:	/* illegal instruction fault */
+ #ifdef COMPAT_HPUX
+ 		if (p->p_emul == &emul_hpux) {
+@@ -466,6 +487,12 @@
+ 			uvmexp.softs++;
+ 			netintr();
+ 		}
++		if (ssir & SIR_SERIAL) {
++			void nsiosoft __P((void));
++			siroff(SIR_SERIAL);
++			uvmexp.softs++;
++			nsiosoft();
++		}
+ 		if (ssir & SIR_CLOCK) {
+ 			siroff(SIR_CLOCK);
+ 			uvmexp.softs++;
+diff -ruN -x clock.c -x fb.c -x input.c -x mainbus.c -x nsio.c -x sdcard.c -x sdhost.c -x nanoreg.h -x fbio.h -x hidkbd.h -x NANO68K -x N138 a/nano68k/vectors.s b/nano68k/vectors.s
+--- a/nano68k/vectors.s	2000-01-05 17:49:04.000000000 +0900
++++ b/nano68k/vectors.s	2027-01-02 09:05:46.581812002 +0900
+@@ -82,8 +82,13 @@
+ 	VECTOR(intrhand_autovec)/* 26: level 2 interrupt autovector */
+ 	VECTOR(intrhand_autovec)/* 27: level 3 interrupt autovector */
+ 	VECTOR(intrhand_autovec)/* 28: level 4 interrupt autovector */
++#ifdef NANO138
++	VECTOR(intrhand_autovec)/* 29: level 5 interrupt autovector */
++	VECTOR(lev5intr)	/* 30: level 6 is the timer here */
++#else
+ 	VECTOR(lev5intr)	/* 29: level 5 interrupt hardwired */
+ 	VECTOR(intrhand_autovec)/* 30: level 6 interrupt autovector */
++#endif
+ 	VECTOR(lev7intr)	/* 31: level 7 interrupt hardwired */
+ 	VECTOR(trap0)		/* 32: syscalls */
+ #ifdef COMPAT_13

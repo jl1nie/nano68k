@@ -1,0 +1,140 @@
+Changes to the FPU of AP68040 b16aa6a43d8e92190f1669859884485b3b4ea14b (https://github.com/apolkosnik/AP68040), on top
+of gowin.patch.  AP68040 and this patch: GNU General Public License, version 2 or later; text in the LICENSE file of
+that repository.  Changed by the nano68k project, 2027-01: three faults found with NetBSD 1.6.2 and Motorola's
+M68040FPSP (os/netbsd/nano68k/fptest.c); regression sim/ap040/fpu.S.  Applied by scripts/fetch-ap68040.sh.
+ 1. A single or double denormal operand was in the FSAVE frame as the raw memory image, and the operand of an
+    unimplemented instruction was normalized by the hardware, single, double and extended.  ETEMP and STAG are now
+    what the FPSP's get_op.sa reads: the operand not normalized.
+ 2. FRESTORE of a frame with E1 or E3 set did not make the exception pending unless the hardware has the instruction
+    in the command word, so an enabled exception of an emulated instruction (gen_except.sa) was never taken.
+ 3. An access error on the destination of an FPU store that writes nothing left the store suppression on: the
+    handler's stores, and all later ones up to the next FPU instruction, were lost.
+
+--- a/rtl/ap68040_fpif.sv
++++ b/rtl/ap68040_fpif.sv
+@@ -1032,6 +1032,9 @@
+ 		if (act && adv && sub == FC_DISP) go <= 1'b0;
+ 		if (kill) begin
+ 			go <= 1'b0; mvr_wait <= 1'b0; crr_wait <= 1'b0;
++			// an FPU store abandoned before its END (an access error on
++			// its destination): its store suppression ends with it
++			sx_v <= 1'b0; sx_kill <= 1'b0;
+ 		end
+ 	end
+ end
+--- a/rtl/fpu/ap040_fpu.v
++++ b/rtl/fpu/ap040_fpu.v
+@@ -1379,8 +1379,10 @@
+ 		                (e < 15'h7fc1) ? 7'd64 : (7'd0 - e[6:0]);
+ 	end
+ endfunction
++// (whatever the command: the M68040FPSP reports an enabled exception of an
++// instruction it emulates, and of a store, by restoring a frame with E1 or
++// E3 set and that instruction's command word)
+ assign frestore_e1_pend = (fstate_flags[2] || fstate_flags[1]) &&
+-                          op_in_hw(fr_cmd_op) &&
+                           (|(fpsr[15:8] & fpcr[15:8]));
+ 
+ function [15:0] frame_cmd1;
+@@ -1700,14 +1702,12 @@
+ 			fstate_resig <= 0;
+ 			// (the frame's fields are in place: FRESTORE wrote them)
+ 			fstate_busy <= frestore_busy;
+-			// an E1 frame whose command the hardware implements is a
+-			// deferred ARITHMETIC exception, not an unimplemented
+-			// instruction: the core re-arms the pend (frestore_e1_pend)
++			// a frame with E1 or E3 set is a deferred ARITHMETIC
++			// exception: the core re-arms the pend (frestore_e1_pend)
+ 			// and delivery happens at the next dispatch; if the enables
+ 			// were cleared before the restore, the state simply executes
+ 			// through (see the F_IDLE dispatch gate)
+-			fstate_e1 <= (fstate_flags[2] || fstate_flags[1]) &&
+-			             op_in_hw(fr_cmd_op);
++			fstate_e1 <= (fstate_flags[2] || fstate_flags[1]);
+ 		end
+ 
+ 		nsel <= 2'd0;
+@@ -2062,20 +2062,16 @@
+ 							end
+ 							else if (r_din[94:87] == 8'd0) begin
+ 								if (r_din[86:64] != 0) begin
+-									// denormalized single: an unsupported
+-									// data type (vector 55), not an
+-									// unimplemented instruction
+-									if (r_unimp) begin
+-										a_t <= T_NUM; a_e <= 17'd16257;
+-										a_m <= unp_m;
+-										r_stag <= 3'd5; begin fst <= F_NLZ; wb_r <= 1'b0; nz_ret <= F_NORM; acc_r <= 1'b0; end
+-									end
+-									else begin
+-										sh_stag <= 3'd5;
+-										cap_cmd <= {3'b010, r_fmt, r_dst, r_op};
+-										cap_unimp <= 0; cap_t <= 0; cap_e1 <= 0; cap_pk <= 0;
+-										begin fst <= F_CAP; wb_r <= (F_CAP == F_WB); acc_r <= 1'b0; end
+-									end
++									// denormalized single: an unsupported data type (vector 55),
++									// or the operand of an unimplemented instruction.  Both
++									// frames hold it as the M68040FPSP's get_op wants it: STAG
++									// 5, ETEMP the sign and the fraction where it is, not
++									// normalized (get_op writes the exponent and normalizes)
++									sh_src  <= {r_din[95], 15'h3f81, 16'd0, unp_m};
++									sh_stag <= 3'd5;
++									cap_cmd <= {3'b010, r_fmt, r_dst, r_op};
++									cap_unimp <= r_unimp; r_unimp <= 0; cap_t <= 0; cap_e1 <= 0; cap_pk <= 0;
++									begin fst <= F_CAP; wb_r <= (F_CAP == F_WB); acc_r <= 1'b0; end
+ 								end
+ 								else begin
+ 									r_stag <= 3'd1;
+@@ -2124,19 +2120,16 @@
+ 							end
+ 							else if (r_din[94:84] == 11'd0) begin
+ 								if (r_din[83:32] != 0) begin
+-									// denormalized double: likewise the
+-									// data type trap, vector 55
+-									if (r_unimp) begin
+-										a_t <= T_NUM; a_e <= 17'd15361;
+-										a_m <= unp_m;
+-										r_stag <= 3'd5; begin fst <= F_NLZ; wb_r <= 1'b0; nz_ret <= F_NORM; acc_r <= 1'b0; end
+-									end
+-									else begin
+-										sh_stag <= 3'd5;
+-										cap_cmd <= {3'b010, r_fmt, r_dst, r_op};
+-										cap_unimp <= 0; cap_t <= 0; cap_e1 <= 0; cap_pk <= 0;
+-										begin fst <= F_CAP; wb_r <= (F_CAP == F_WB); acc_r <= 1'b0; end
+-									end
++									// denormalized double: an unsupported data type (vector 55),
++									// or the operand of an unimplemented instruction.  Both
++									// frames hold it as the M68040FPSP's get_op wants it: STAG
++									// 5, ETEMP the sign and the fraction where it is, not
++									// normalized (get_op writes the exponent and normalizes)
++									sh_src  <= {r_din[95], 15'h3c01, 16'd0, unp_m};
++									sh_stag <= 3'd5;
++									cap_cmd <= {3'b010, r_fmt, r_dst, r_op};
++									cap_unimp <= r_unimp; r_unimp <= 0; cap_t <= 0; cap_e1 <= 0; cap_pk <= 0;
++									begin fst <= F_CAP; wb_r <= (F_CAP == F_WB); acc_r <= 1'b0; end
+ 								end
+ 								else begin
+ 									r_stag <= 3'd1;
+@@ -2169,16 +2162,12 @@
+ 						end
+ 						default: begin : cv_x
+ 							if (unsupported_x(r_din[94:80], r_din[63:0])) begin
+-								if (r_unimp) begin
+-									{a_s, a_e, a_m, a_t} <=
+-										unpack_x(r_din[95], r_din[94:80], r_din[63:0]);
+-									r_stag <= 3'd4; begin fst <= F_NLZ; wb_r <= 1'b0; nz_ret <= F_NORM; acc_r <= 1'b0; end
+-								end
+-								else begin
+-									cap_cmd <= {3'b010, r_fmt, r_dst, r_op};
+-									cap_unimp <= 0; cap_t <= 0; cap_e1 <= 0; cap_pk <= 0;
+-									begin fst <= F_CAP; wb_r <= (F_CAP == F_WB); acc_r <= 1'b0; end
+-								end
++								// denormal or unnormal: for an unimplemented
++								// instruction too, ETEMP and STAG are the operand as
++								// it is (the dispatch's sh_src, sh_stag)
++								cap_cmd <= {3'b010, r_fmt, r_dst, r_op};
++								cap_unimp <= r_unimp; r_unimp <= 0; cap_t <= 0; cap_e1 <= 0; cap_pk <= 0;
++								begin fst <= F_CAP; wb_r <= (F_CAP == F_WB); acc_r <= 1'b0; end
+ 							end
+ 							else if (r_unimp) begin
+ 								r_stag <= frame_tag_x(r_din[94:80], r_din[63:0]);

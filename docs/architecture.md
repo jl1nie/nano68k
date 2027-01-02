@@ -8,10 +8,10 @@ The historical reference is the 1989–1993 personal UNIX workstation (Sun-3, Ne
 
 ## System boundary
 
-The Nano 20K is a feasibility platform. Tang Console is the final target. Share architectural contracts and tests between boards; implement board-specific PHY, pin constraints, clocking and initialization separately. Do not inherit nano6809 hardware RTL, memory map, ICE or assumptions. Upstream reusable IP may be evaluated on its own merits, not adopted without provenance, licensing and performance review.
+The Tang 138K with AP68040 is the final target. The Nano 20K with TG68K is a small grayscale workstation and the first bring-up platform ([decision](m0/cpu-selection.md)). Share architectural contracts and tests between boards; implement board-specific PHY, pin constraints, clocking and initialization separately. Do not inherit nano6809 hardware RTL, memory map, ICE or assumptions. Upstream reusable IP may be evaluated on its own merits, not adopted without provenance, licensing and performance review.
 
 ```text
-  68030-compatible execution core + MMU/ATC
+     m68k execution core + MMU/ATC
                       |
               CPU bus adapter
                       |
@@ -30,7 +30,7 @@ Evaluate the MMU-enabled TG68K from Minimig-AGA_MiSTer, not the plain TG68K or t
 
 The CPU contract must define bus width, byte enables, access ordering, backpressure, interrupt acknowledgement, reset, function codes and error delivery. A 32-bit physical memory interface is the design goal, not an assumption about the upstream CPU port. A narrower core adapter is acceptable if measured performance is sufficient.
 
-Before booting NetBSD, test supervisor/user access, address translation, invalid and protected mappings, ATC invalidation, page table changes, bus errors, exception frames, RTE and restart of partially completed instructions (including MOVEM). Test the actual kernel ABI with a software reference model and instruction-level differential tests. Do not substitute a 68040 platform contract for a 68030 core. Floating point and exception/emulation support are explicit verification items; hardware FPU is out of scope for the first release.
+Before booting NetBSD, test supervisor/user access, address translation, invalid and protected mappings, ATC invalidation, page table changes, bus errors, exception frames, RTE and restart of partially completed instructions (including MOVEM). Test the actual kernel ABI with a software reference model and instruction-level differential tests. Keep the 68030 (Nano) and 68040 (138K) contracts separate: tables, fault frames and MMU instructions differ. Floating point and its exceptions are explicit verification items. The Nano has no FPU; the 138K uses the one in AP68040.
 
 ## Memory and arbitration
 
@@ -44,7 +44,7 @@ Before booting NetBSD, test supervisor/user access, address translation, invalid
 
 | Metric | Nano target | Tang Console target |
 |---|---:|---:|
-| CPU operational clock | 32 MHz | 50 MHz |
+| CPU operational clock | 20 MHz | 25 MHz, 33.75 MHz stretch |
 | Sequential memory bandwidth | 60 MB/s | 200 MB/s |
 | Random controller read latency | ≤200 ns | ≤150 ns |
 | Active framebuffer average read at 720p, 8 bpp, 60 Hz | optional | 55.3 MB/s |
@@ -54,13 +54,15 @@ Specify exact test conditions (clock domains, access size, random address distri
 
 ### FPGA budget
 
-Both board families have 20,736 LUT4-class logic units. Aim for a complete design at or below 85% LUT utilization, with independent checks on FF, BSRAM, PLL, I/O and timing. Review architecture rather than simply pushing utilization beyond 90%. Actual CPU utilization is unknown until M0; reserve space for the memory path, interrupts, I/O, video and instrumentation. If the baseline does not fit, reduce configurable optional features only after preserving the exception and MMU contract; do not silently weaken compatibility.
+The Nano 20K has 20,736 LUT4-class logic units. Tang Console has 59,904 (60K) or 138,240 (138K); see [console.md](console.md). Aim for a complete design at or below 85% LUT utilization, with independent checks on FF, BSRAM, PLL, I/O and timing. Review architecture rather than simply pushing utilization beyond 90%. The M0 CPU and MMU probe uses about 10,450 logic units ([measurements](m0/fit.md)), leaving roughly 7,100 on Nano within the 85% budget; reserve space for the memory path, interrupts, I/O, video and instrumentation. If the baseline does not fit, reduce configurable optional features only after preserving the exception and MMU contract; do not silently weaken compatibility.
 
 ## Operating system and devices
 
 Use NetBSD/m68k and a minimal custom machine-dependent port unless evaluation shows a suitable existing platform contract. Reuse architecture-independent userland. Select the NetBSD version based on 68030 compatibility, build reproducibility and RAM footprint; the upstream NetBSD 9.2 report is a reference point, not a permanent version pin.
 
 Define the memory map, timer, interrupt controller, boot process, SD block device, UART, and a transport for remote X11 before finalizing RTL. The Nano may use a serial/host link for initial network transport. A standard host X server or Rust X server is acceptable during bring-up, provided it interoperates correctly with big-endian m68k X11 clients. Do not assume SHM extensions work remotely.
+
+The Nano displays 1 or 2 bits per pixel; see [scanout](video/scanout.md). The rest of this section covers the 138K.
 
 For local video, use a linear indexed framebuffer in external RAM, programmable palette, burst DMA, bounded line-buffer refill latency and standard 720p timing. At 1280 × 720:
 
@@ -70,7 +72,9 @@ For local video, use a linear indexed framebuffer in external RAM, programmable 
 | 4 bpp | 450 KiB | 27.6 MB/s |
 | 8 bpp | 900 KiB | 55.3 MB/s |
 
-Begin with a simple test pattern, then map the framebuffer through NetBSD wsdisplay. Use 8 bpp as the compatibility-first target; packed 4 bpp is an optimization only after verifying TinyX's actual framebuffer format. The active-period peak and refresh/burst overhead are additional constraints. No GPU or hardware drawing acceleration is required initially. Qualify HDMI timing independently on each board. Keyboard and pointer input must be usable without a host PC in the final machine; select an input interface according to the available FPGA budget.
+**Changed 2026-12-31: the first target is 2 bits a pixel, four grays, with the Nano's X server** (225 KiB, 13.8 MB/s); the 8 bpp plan below is for later.
+
+Begin with a simple test pattern, then map the framebuffer through NetBSD wsdisplay. Use 8 bpp as the compatibility-first target; packed 4 bpp is an optimization only after verifying TinyX's actual framebuffer format. The active-period peak and refresh/burst overhead are additional constraints. A [BitBLT circuit](video/display138.md) for copies and fills was added on 2026-12-31, after measuring that the CPU alone scrolls too slowly. Qualify HDMI timing independently on each board. Keyboard and pointer input must be usable without a host PC in the final machine; select an input interface according to the available FPGA budget.
 
 ## TurboKu
 

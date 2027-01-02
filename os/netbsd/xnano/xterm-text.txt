@@ -1,0 +1,7 @@
+# echo "The quick (brown) fox: {jumps} over 'the' [lazy] dog & 23*45 = ~\`^|_"
+The quick (brown) fox: {jumps} over 'the' [lazy] dog & 23*45 = ~`^|_
+# echo typed$((1+1)) > /dev/console
+# sleep 1000
+^C
+# echo control$((1+1)) > /dev/console
+# 

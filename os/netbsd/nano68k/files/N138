@@ -1,0 +1,35 @@
+# Kernel for the Tang Console 138K. See docs/os/nano68k-port.md.
+include		"arch/nano68k/conf/std.nano68k"
+
+maxusers	16
+
+options 	NANO138
+options 	M68040
+options 	FPSP		# what the 68040's FPU leaves to software
+
+options 	COMPAT_43	# tty ioctls and 4.3BSD calls used by old programs
+
+file-system 	FFS
+file-system 	NFS
+file-system 	KERNFS
+
+options 	INET
+
+config		netbsd root on ? type ?
+
+mainbus0	at root
+clock0		at mainbus0
+nsio0		at mainbus0	# console
+ld0		at mainbus0	# SD card
+input0		at mainbus0	# keyboard and mouse, if the circuit has them
+fb0		at mainbus0	# text display; remove it to get its 512 KB back
+#options 	FB_TURN=1	# start in portrait: 1 monitor turned clockwise, 2 counterclockwise
+wsdisplay*	at fb?		# only its terminal emulator is used
+options 	WSEMUL_VT100
+options 	WSEMUL_NO_DUMB
+options 	FONT_BOLD8x16
+
+pseudo-device	loop	1
+pseudo-device	pty
+pseudo-device	rnd
+pseudo-device	clockctl

@@ -1,5 +1,8 @@
 # M0 register and transparent translation contract
 
+M0 record. Later additions (own supervisor root, PTEST, page flush, bus errors, TAS) are in
+the [Nano hardware specification](../system/nano.md#mmu-and-exceptions).
+
 Internal privileged port, one complete write per rising edge, asynchronous
 zero-extended read. Hex selectors 02/03 TT0/TT1, 10 TC, 12 SRP, 13 CRP,
 18 MMUSR. Widths 32/32/32/64/64/16. Unknown selectors read zero and

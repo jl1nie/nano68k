@@ -1,7 +1,7 @@
 module tb_walker;
-  logic clk=0, reset=1, start=0, wr=0, ack=0, err=0;
+  logic clk=0, reset=1, start=0, wr=0, probe=0, ack=0, err=0;
   logic [31:0] va, root, rdata;
-  wire req, we, busy, done, wp, modified, ci;
+  wire req, we, busy, done, wp, modified, ci, second;
   wire [31:0] addr, wdata;
   wire [19:0] ppn;
   wire [2:0] status;
@@ -47,6 +47,11 @@ module tb_walker;
     launch(0); beat(0,'h1014,'h201a,0); beat(0,'h2018,0,1); result(3);
     launch(1); beat(0,'h1014,'h201a,0); beat(0,'h2018,'h4009,0);
     beat(1,'h2018,'h4019,1); result(3);
+    // A probe reads the same descriptors, writes none and reports what it finds.
+    probe=1; launch(1); probe=0; beat(0,'h1014,'h2016,0); beat(0,'h2018,'h4001,0);
+    if ({wp,modified,second} !== 3'b101) $fatal;
+    result(0);
+    probe=1; launch(0); probe=0; beat(0,'h1014,0,0); if (second) $fatal; result(1);
     launch(0); reset=1; tick();
     if ({busy,req,done}!==0) $fatal;
     $display("PASS walker"); $finish;

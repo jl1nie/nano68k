@@ -1,0 +1,13 @@
+expect Enter pathname of shell or RETURN for sh:
+send 
+expect # 
+send ls -l /bin /sbin /dev; echo list$((1+1))
+expect list2
+send i=0; while [ $i -lt 150 ]; do echo "line $i of the scrolling test"; i=$(($i+1)); done; echo scroll$((1+1))
+mark
+expect scroll2
+elapsed 0 20000
+send a=0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ; echo $a$a$a$a; e=$(echo x | awk '{printf "%c", 27}')
+send echo "$e[20;100Hmoved$e[45;1H"; echo end$((1+1))
+expect end2
+pause 300

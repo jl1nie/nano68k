@@ -1,5 +1,8 @@
 # Original MMU prototype
 
+M0 record. Later additions (own supervisor root, PTEST, page flush, bus errors, TAS) are in
+the [Nano hardware specification](../system/nano.md#mmu-and-exceptions).
+
 New synthesizable logic uses conservative SystemVerilog. Keep TG68K in
 VHDL and preserve the pinned upstream simulation as a separate baseline.
 The future mixed-language boundary uses flat signals. Verify mixed

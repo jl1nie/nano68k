@@ -27,10 +27,10 @@ SDC generation only. The third targets GW2AR-LV18QN88C8/I7 directly
 with the VHDL and SV sources. Confirm GW_DEVICE against the installed
 device database. Start at 16 MHz and inspect synthesis, inferred RAM,
 MMU and restart retention, utilization, uncovered paths and routed slack.
-25/32/40/50/64 MHz are exploratory. Logs and implementation reports
+20.25 MHz is the reference clock through M3 (see the roadmap timing
+policy). 25/32/40/50/64 MHz are exploratory. Logs and implementation reports
 stay under each frequency directory. A successful tool exit does not
-prove timing closure. No Gowin executable was available in the cloud.
-Vendor syntax, binding, device fit and timing remain unverified.
+prove timing closure. Measured results are in [fit.md](fit.md).
 
 This is an unconstrained-pin resource experiment with a virtual CPU
 clock. Do not program it onto hardware. A physical test requires board

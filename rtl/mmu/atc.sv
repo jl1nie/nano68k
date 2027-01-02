@@ -1,6 +1,6 @@
 // 4 KiB translation cache. See docs/m0/atc.md for controller obligations.
 module atc (
-  input logic clk, reset, flush, fill, lookup, wr,
+  input logic clk, reset, flush, flush_slot, fill, lookup, wr,  // flush_slot: only va's slot
   input logic [31:0] va,
   input logic [2:0] fc,
   input logic [19:0] ppn,
@@ -32,9 +32,11 @@ module atc (
   always_ff @(posedge clk) begin
     if (reset || flush)
       valid <= 64'b0;
+    else if (flush_slot)
+      valid[slot] <= 1'b0;
     else if (fill)
       valid[slot] <= 1'b1;
-    response <= lookup && !fill && !reset && !flush;
+    response <= lookup && !fill && !reset && !flush && !flush_slot;
     valid_q <= valid[slot];
     tag_q <= tag;
     offset_q <= va[11:0];

@@ -1,0 +1,8 @@
+# nano68k on the Tang Console 138K: GENERIC with our console and SD host controller.
+# With QEMU's boot record the same kernel runs there.
+include		"arch/virt68k/conf/GENERIC"
+
+nser*		at mainbus? addr ?	# serial port, console
+nsdh*		at mainbus? addr ?	# SD host controller
+sdmmc*		at nsdh?
+ld*		at sdmmc?
