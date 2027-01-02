@@ -1,6 +1,6 @@
 # Keyboard and mouse of the 138K
 
-**Status: specified 2026-12-31. The circuit and its registers pass in simulation and are in the system. The [driver and the X server](#kernel-devinput0) are built (2027-01-02), tested on the host only.
+**Status: specified 2026-12-31. The circuit and its registers pass in simulation and are in the system. The [driver and the X server](#kernel-devinput0) [work on the Nano](../host/README.md#board-results-2027-01-02) (2027-01-02); the 138K kernel has not been run with them.
 The USB core below has been read about, not run.**
 
 **2027-01-02:** reports come from the [PC program](../host/README.md) first, through the same queue and driver, on the Nano too. The USB core comes later.

@@ -1,0 +1,32 @@
+# Board test: typing on the console, both layouts. Needs a shell prompt on the console and no X server.
+timeout 10s
+send "echo serial$((1+1))"
+wait "serial2"
+type "echo key$((1+1)) AbC_\"x|y\" ; echo done$((2+3))\n"
+wait "key2 AbC_x|y"
+wait "done5"
+# Backspace, Ctrl-U, repeat, arrows through cat -v
+type "echo wrongg"
+key backspace
+type " ok$((3+4))\n"
+wait "wrong ok7"
+type "garbage"
+key ctrl+u
+type "echo clean$((4+4))\n"
+wait "clean8"
+type "cat >/tmp/r\n"
+key down x
+sleep 1500ms
+key up x
+key enter
+key ctrl+d
+sleep 300ms
+type "cat /tmp/r; echo end$((5+5))\n"
+wait "end10"
+send "/sbin/kbd jp; /sbin/kbd; echo j$((1+1))"
+wait "j2"
+layout jp
+type "echo 'jis:@[]^~_|`+*=&(){}\"' \\\\; echo jp$((6+6))\n"
+wait "jp12"
+send "/sbin/kbd us; /sbin/kbd"
+wait "us"

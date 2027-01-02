@@ -2,8 +2,7 @@
 
 [日本語](../ja/host.md)
 
-**Status 2027-01-02: the circuit (H1) is built, passes in simulation and is routed for the Nano; not yet on the board. The driver and the X server's use of it (H2) are built and tested on the host only: no key or movement has reached
-the kernel or X, in simulation or on the board. The PC program (H3, [`host/`](../../host/README.md)) is built for Linux and Windows and tested against a model of the board end; it has not talked to a board, and its keyboard and mouse capture has not been tried by hand.** Decided by the user the same day: the arrangement of nano6809, where one PC program serves the board, for both CPUs, 68030 (Nano 20K) and 68040 (138K).
+**Status 2027-01-02: H1 to H3 are built and work on the Nano 20K** at 20.25 MHz, in portrait: [board results](#board-results-2027-01-02). Still open: ten minutes under load, pulling the cable, `fbshot`, and everything on the 138K beyond simulation of the circuit. Decided by the user the same day: the arrangement of nano6809, where one PC program serves the board, for both CPUs, 68030 (Nano 20K) and 68040 (138K).
 
 ```
 PC program: window, console, keyboard, mouse, card images
@@ -126,12 +125,24 @@ Checks: `scripts/check-host-link.sh` (about 4 min, 17 broken variants caught), a
 4. **Nano board:** the same by hand with the PC program, in portrait; ten minutes of typing and moving while `xgray` runs, no lost or stuck key; cable pulled while a key is down; the program killed and started again.
 5. `fbshot` gives the same bytes as the framebuffer.
 
+### Board results, 2027-01-02
+
+Nano 20K, 20.25/81 MHz circuit of H1, kernel, Xnano and PC program of this day (011cd44, 8a1919e), Windows 11, in script mode ([`host/board/`](../../host/board/)):
+
+- **Console:** letters, Shift, Control-U, Control-D, Backspace, repeat; every JIS sign that differs from US; serial typing beside it.
+- **X, portrait:** typing into two xterms, moving between them, left click (`xprop` names the right window). X ended: the keys type on the console again.
+- **Program killed with a key down:** the repeat in xterm stopped; the next start of the program worked at once.
+- **The same kernel on the circuit without the link** starts, without `input0`.
+- **By hand:** the user tried the PC window with a Japanese keyboard and mouse in X and found nothing wrong. Single keys were not listed.
+
+X doubles quick movement (its usual acceleration), so scripts should start from a corner. Not tried: 16.2 MHz, ten minutes under load, the cable pulled, wheel and the other buttons by script.
+
 ## Order
 
 | | Work | Needs |
 |---|---|---|
 | H1 | `host_link.sv`, the queue on the Nano, points 1 and 2; routed | – |
-| H2 | `/dev/input0`, keymaps, Xnano; built, not tried on a system | H1 |
+| H2 | `/dev/input0`, keymaps, Xnano | H1 |
 | H3 | PC program with console, capture, scripts | – |
 | H4 | Nano board, point 4; `fbshot` | H1 to H3 |
 | H5 | 138K: the same circuit in `m138k_system`, in simulation | H1, H2 |

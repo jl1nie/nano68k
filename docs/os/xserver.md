@@ -27,7 +27,7 @@ Character device, major 9, minor 0, for root.
   printable characters, Control letters, Escape, Tab, Return, Backspace and the arrow keys.
   Control-backslash ends the server.
 - Keyboard and mouse from the [PC](../host/README.md): if /dev/input0 exists, the server reads it as well; option `-kb us|jp`.
-  [Behavior](../system/input138.md#x-server). Built 2027-01-02, not yet tried with the server running.
+  [Behavior](../system/input138.md#x-server). Works on the Nano since 2027-01-02.
 - Without that device there is no pointer device. The pointer rests in the middle of the screen; XTEST or a window manager can move it.
 - Extensions: SHAPE, BIG-REQUESTS, XC-MISC, XTEST. Fonts: the built-in "fixed" and "cursor", and
   font files.
