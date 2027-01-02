@@ -360,7 +360,7 @@ The RTL did not change.
 ## Open
 
 - **Keyboard and mouse** come from the [PC program](../host/README.md) over the serial line. The circuit is
-  in; driver and PC program are not.
+  in, the [driver](input138.md#kernel-devinput0) is built and not tried; the PC program is not built.
 - **Network** for remote X11: SLIP over the serial port works without new hardware but at
   about 11 KB/s. A faster link is undecided.
 - Whether stale replay-log words in a frame can expose one process's data to another.

@@ -7,9 +7,15 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <termios.h>
 #include "fbio.h"
+#include "hidkbd.h"
+
+/* In kinput.c, not in a header. */
+extern void KdBlockSigio(void);
+extern void KdUnblockSigio(void);
 
 /* ---- display ---- */
 
@@ -294,6 +300,160 @@ static KdCardFuncs nanoFuncs = {
 	nanoGetColors, nanoPutColors
 };
 
+/* ---- keyboard and mouse of the machine, /dev/input0: docs/system/input138.md ---- */
+
+#define REPEAT_DELAY	500		/* ms, as on the console */
+#define REPEAT_PERIOD	50
+
+static int device = -1;
+static int devicetype;
+static int devicefirst;			/* scan code of the first key of the device */
+static int layout = HID_US;		/* -kb */
+static struct hid_state held;
+/*
+ * Auto repeat. The device may be read in a signal handler, so no OsTimer: the block handler shortens the wait, as KDrive
+ * does for its mouse.
+ */
+static int repeating;			/* scan code, 0: none */
+static CARD32 due;			/* time of the next repeat */
+
+static void
+deviceKey(int index, int up)
+{
+	int code = devicefirst + index;
+
+	KdEnqueueKeyboardEvent(code, up);
+	if (code == repeating && up)
+		repeating = 0;
+	else if (!up && index < HID_XPLAIN && index != HID_CAPS && index != 0x53 && index != 0x47) {
+		repeating = code;	/* not a modifier or a lock */
+		due = GetTimeInMillis() + REPEAT_DELAY;
+	}
+}
+
+static void
+deviceMouse(int buttons, int dx, int dy)
+{
+
+	/* The picture is upright in every direction of the display, so motion needs no turning. */
+	KdEnqueueMouseEvent(kdMouseInfo, KD_MOUSE_DELTA | buttons, dx, dy);
+}
+
+static const struct hid_sink sink = { deviceKey, deviceMouse };
+
+/* Release what clients think is held: before the device is closed, or when the server stops reading it. */
+static void
+deviceRelease(void)
+{
+
+	hid_x_release(&held, &sink);
+	repeating = 0;
+}
+
+static void
+deviceClose(void)
+{
+
+	if (device < 0)
+		return;
+	deviceRelease();
+	close(device);
+	device = -1;
+}
+
+static void
+deviceRead(int fd, void *closure)
+{
+	CARD32 record[2 * 16];
+	int i, n;
+
+	if (device < 0)
+		return;
+	while ((n = read(device, record, sizeof(record))) > 0)
+		for (i = 0; i < n / 8; i++)
+			hid_x_record(&held, record[2 * i], record[2 * i + 1], &sink);
+	if (n == 0 || (errno != EAGAIN && errno != EINTR)) {
+		ErrorF("/dev/input0: lost\n");
+		KdUnregisterFds(devicetype, FALSE);
+		deviceClose();
+	}
+}
+
+static void
+deviceBlock(pointer data, struct timeval **timeout, pointer readmask)
+{
+	int ms;
+
+	if (repeating != 0) {
+		ms = (int)(due - GetTimeInMillis());
+		AdjustWaitForDelay(timeout, ms > 0 ? ms : 0);
+	}
+}
+
+static void
+deviceWakeup(pointer data, int result, pointer readmask)
+{
+
+	if (repeating == 0 || (int)(GetTimeInMillis() - due) < 0)
+		return;
+	KdBlockSigio();
+	deviceRead(device, NULL);	/* the release may be waiting */
+	if (repeating != 0 && (int)(GetTimeInMillis() - due) >= 0) {
+		KdEnqueueKeyboardEvent(repeating, FALSE);	/* down already: KDrive repeats it */
+		due = GetTimeInMillis() + REPEAT_PERIOD;
+	}
+	KdUnblockSigio();
+}
+
+/* KDrive stops reading, and later reads again. */
+static void
+deviceDisable(int fd, void *closure)
+{
+
+	deviceRelease();
+}
+
+static int
+deviceEnable(int fd, void *closure)
+{
+	CARD32 record[2];
+
+	/* What happened meanwhile is not typed. */
+	while (read(fd, record, sizeof(record)) > 0)
+		;
+	return (fd);
+}
+
+/* Without the device everything is as it was: only the terminal. */
+static void
+deviceOpen(void)
+{
+
+	if (device < 0 && (device = open("/dev/input0", O_RDONLY | O_NONBLOCK)) < 0) {
+		if (errno != ENOENT && errno != ENXIO && errno != ENODEV)
+			ErrorF("/dev/input0: %s\n", strerror(errno));
+		return;
+	}
+	fcntl(device, F_SETFD, FD_CLOEXEC);
+	memset(&held, 0, sizeof(held));
+	repeating = 0;
+}
+
+/* The device's keys have key codes of their own, so that the terminal's Shift and Control do not end the device's. */
+static void
+deviceKeyLoad(void)
+{
+	int i, shift;
+	KeySym sym;
+
+	for (i = 0; i < HID_XKEYS; i++)
+		for (shift = 0; shift < 2; shift++) {
+			sym = hid_keysym(layout, i, shift);
+			kdKeymap[2 * (devicefirst - 1 + i) + shift] = sym != 0 ? sym : NoSymbol;
+		}
+	kdMaxScanCode = devicefirst + HID_XKEYS - 1;
+}
+
 /* ---- keyboard: characters from a terminal ---- */
 
 /* Scan codes: position in this list + 1. Letters have only their capital, as X wants. */
@@ -326,6 +486,9 @@ nanoKeyLoad(void)
 		kdKeymap[2 * i] = i < CHARS ? plain[i] : others[i - CHARS];
 		kdKeymap[2 * i + 1] = i < PAIRS ? shifted[i] : NoSymbol;
 	}
+	devicefirst = KEYS + 1;
+	if (device >= 0)
+		deviceKeyLoad();
 }
 
 static void
@@ -407,17 +570,24 @@ nanoKeyInit(void)
 {
 	struct termios t;
 
-	if (keyboard == 0)
+	if (keyboard == 0) {
 		keyboard = KdAllocInputType();
+		devicetype = KdAllocInputType();
+	}
+	if (device >= 0) {
+		KdRegisterFd(devicetype, device, deviceRead, NULL);
+		KdRegisterFdEnableDisable(device, deviceEnable, deviceDisable);
+		RegisterBlockAndWakeupHandlers((BlockHandlerProcPtr)deviceBlock, deviceWakeup, NULL);
+	}
 	if (input < 0 || tcgetattr(input, &saved) < 0)
-		return (0);
+		return (device >= 0);
 	t = saved;
 	cfmakeraw(&t);
 	t.c_oflag = saved.c_oflag;	/* messages stay readable */
 	t.c_cc[VMIN] = 1;
 	t.c_cc[VTIME] = 0;
 	if (tcsetattr(input, TCSAFLUSH, &t) < 0)
-		return (0);
+		return (device >= 0);
 	raw = 1;
 	KdRegisterFd(keyboard, input, nanoKeyRead, NULL);
 	return (1);
@@ -427,6 +597,9 @@ static void
 nanoKeyFini(void)
 {
 
+	RemoveBlockAndWakeupHandlers((BlockHandlerProcPtr)deviceBlock, deviceWakeup, NULL);
+	KdUnregisterFds(devicetype, FALSE);
+	deviceClose();
 	KdUnregisterFds(keyboard, FALSE);
 	if (raw)
 		tcsetattr(input, TCSANOW, &saved);
@@ -501,6 +674,13 @@ void
 InitInput(int argc, char **argv)
 {
 
+	deviceOpen();
+	if (device >= 0) {
+		if (kdMouseInfo == NULL)
+			KdParseMouse(NULL);
+		kdMouseInfo->nbutton = 5;		/* the wheel is 4 and 5 */
+		kdMouseInfo->emulateMiddleButton = FALSE;
+	}
 	KdInitInput(&nanoMouse, &nanoKeyboard);
 }
 
@@ -508,6 +688,18 @@ int
 ddxProcessArgument(int argc, char **argv, int i)
 {
 
+	/* -kb us|jp: the layout of /dev/input0. */
+	if (strcmp(argv[i], "-kb") == 0) {
+		const char *n = i + 1 < argc ? argv[i + 1] : "";
+
+		if (strcmp(n, "us") == 0)
+			layout = HID_US;
+		else if (strcmp(n, "jp") == 0)
+			layout = HID_JP;
+		else
+			FatalError("-kb needs us or jp\n");
+		return (2);
+	}
 	/* -turn 0|1|2: the direction of the picture; it stays after the server. */
 	if (strcmp(argv[i], "-turn") == 0) {
 		const char *n = i + 1 < argc ? argv[i + 1] : "";

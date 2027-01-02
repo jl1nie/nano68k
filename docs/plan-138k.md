@@ -14,7 +14,7 @@ Every result below is from simulation or the tools' estimates after place and ro
 | Clock | 32.2 MHz against 25 MHz needed, if the tool is asked for 33.75 MHz. Asked for 25 MHz it stopped at 24.74 MHz. The slow paths examined are inside the CPU |
 | Size | 47% of the logic, **293 of 340 block RAMs** |
 | Software | NetBSD 1.6.2 with login, swap and X in landscape; text console in portrait |
-| Missing | DDR3 controller, HDMI output, clocks, pins, USB core, keyboard and mouse drivers, everything on the board; the ku backend and the IDE |
+| Missing | DDR3 controller, HDMI output, clocks, pins, USB core, a run of the keyboard and mouse driver, everything on the board; the ku backend and the IDE |
 
 ## Decisions
 

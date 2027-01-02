@@ -2,7 +2,8 @@
 
 [日本語](../ja/host.md)
 
-**Status 2027-01-02: the circuit (H1) is built, passes in simulation and is routed for the Nano; not yet on the board. Driver and PC program are not built.** Decided by the user the same day: the arrangement of nano6809, where one PC program serves the board, for both CPUs, 68030 (Nano 20K) and 68040 (138K).
+**Status 2027-01-02: the circuit (H1) is built, passes in simulation and is routed for the Nano; not yet on the board. The driver and the X server's use of it (H2) are built and tested on the host only: no key or movement has reached
+the kernel or X, in simulation or on the board. The PC program is not built.** Decided by the user the same day: the arrangement of nano6809, where one PC program serves the board, for both CPUs, 68030 (Nano 20K) and 68040 (138K).
 
 ```
 PC program: window, console, keyboard, mouse, card images
@@ -95,11 +96,14 @@ Checks: `scripts/check-host-link.sh` (about 4 min, 17 broken variants caught), a
 
 ## Kernel and X server
 
-[As specified for the 138K](../system/input138.md#kernel-devinput0-nano138-only), now for both kernels: `/dev/input0`, and typing on the console while nobody has it open. Changes:
+[As specified](../system/input138.md#kernel-devinput0), for both kernels: `/dev/input0`, and typing on the console while nobody has it open. Changes:
 
 - Xnano reads `/dev/input0` **and** the terminal it was started from, so a plain terminal still works.
-- Key positions, not characters, arrive. Kernel and server have a US and a Japanese (JIS) table. The server takes the layout from its option `-kb us|jp`, the console from a sysctl or ioctl; default US.
-- The server turns mouse movement with the picture: nothing to do, as in portrait the picture stands upright for the user.
+- Key positions, not characters, arrive. Kernel and server have a US and a Japanese (JIS) table, both in `os/netbsd/nano68k/files/hidkbd.h`. The server takes the layout from its option `-kb us|jp`, the console from
+  the sysctl `machdep.keyboard` (0 US, 1 JIS), set with `/sbin/kbd us|jp` until the next start; default US.
+- Movement is not turned in portrait: the picture stands upright for the user, and from its code the server does not turn movement either.
+
+[How it behaves](../system/input138.md#kernel-devinput0) and [what was tested](../system/input138.md#results).
 
 ## The PC program
 
@@ -127,7 +131,7 @@ Checks: `scripts/check-host-link.sh` (about 4 min, 17 broken variants caught), a
 | | Work | Needs |
 |---|---|---|
 | H1 | `host_link.sv`, the queue on the Nano, points 1 and 2; routed | – |
-| H2 | `/dev/input0`, keymaps, Xnano | H1 |
+| H2 | `/dev/input0`, keymaps, Xnano; built, not tried on a system | H1 |
 | H3 | PC program with console, capture, scripts | – |
 | H4 | Nano board, point 4; `fbshot` | H1 to H3 |
 | H5 | 138K: the same circuit in `m138k_system`, in simulation | H1, H2 |

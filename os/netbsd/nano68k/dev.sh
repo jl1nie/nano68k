@@ -8,6 +8,7 @@ spec() {
   dev klog char 600 6 0; dev stdin char 666 20 0; dev stdout char 666 20 1; dev stderr char 666 20 2
   dev random char 444 34 0; dev urandom char 644 34 1; dev clockctl char 660 35 0
   dev fb0 char 600 9 0
+  dev input0 char 600 10 0
   for i in 0 1 2 3 4 5 6 7; do dev ttyp$i char 666 4 $i; dev ptyp$i char 666 5 $i; done
   for p in a b c; do n=$(( $(printf %d "'$p") - 97 )); dev ld0$p block 640 2 $n; dev rld0$p char 640 8 $n; done
 }

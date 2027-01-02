@@ -1,6 +1,7 @@
 # Keyboard and mouse of the 138K
 
-**Status: specified 2026-12-31. The circuit and its registers pass in simulation and are in the system; not synthesised. No driver. The USB core below has been read about, not run.**
+**Status: specified 2026-12-31. The circuit and its registers pass in simulation and are in the system. The [driver and the X server](#kernel-devinput0) are built (2027-01-02), tested on the host only.
+The USB core below has been read about, not run.**
 
 **2027-01-02:** reports come from the [PC program](../host/README.md) first, through the same queue and driver, on the Nano too. The USB core comes later.
 
@@ -66,18 +67,33 @@ Clock crossing: the USB side holds each report's values and inverts a toggle; on
 or later. The constraint file of step 4 must keep the paths from the holding registers into the CPU clock under two CPU clocks. Reports of one kind and socket closer
 than a few CPU clocks would be lost or torn; the rule of 100 us is far from that.
 
-## Kernel: /dev/input0 (NANO138 only)
+## Kernel: /dev/input0
 
-- Character device for root, one opener. `read` returns whole records of 8 bytes, HEAD then DATA, as many as fit; it blocks unless O_NONBLOCK; `poll` and SIGIO work.
-- While nobody has it open, the keyboard types on the console as if the characters had come over the serial port: US layout, Shift, Control, Caps Lock, arrow keys as `ESC [ A` to `D`, repeat after
-  500 ms at 20 a second. Several terminals are a later matter.
-- When X opens it the console gets no more keys; on the last close, also when the server dies, typing goes to the console again. Keys held at that moment type nothing.
-- The keyboard's Caps Lock lamp does not work: the USB core cannot set it.
+Both kernels, `NANO68K` and `N138`; on the Nano the [registers are at 40050000](nano.md#registers), level 4. Driver `os/netbsd/nano68k/files/input.c`.
+
+- The driver attaches only if the ID register is right. A circuit without the page answers with a bus error, which the probe catches, so the same kernel starts on older circuits.
+- Character device, major 10, minor 0, for root, one opener (EBUSY). `read` returns whole records of 8 bytes, HEAD then DATA, as many as fit; it blocks unless O_NONBLOCK; `poll`, FIOASYNC and F_SETOWN with SIGIO work.
+  A read of less than 8 bytes gives EINVAL.
+- The driver holds 32 records. When they are full, more stay in the circuit's queue and its interrupt is masked, so the circuit's rule for a full queue applies and the final state is not lost.
+- While nobody has it open, the keys type on the console as if the characters had come over the serial port: Shift, Control, Caps Lock, Enter as CR, Tab, Escape, Backspace and Delete as 7F, the arrows as
+  `ESC [ A` to `D`, the keypad as digits and signs, repeat after 500 ms at 20 a second. Mouse records are dropped. Function keys and the other navigation keys type nothing.
+- Layout: sysctl `machdep.keyboard`, 0 US (default), 1 JIS; `/sbin/kbd [us|jp]` reads and sets it. `sysctl(8)` of the official sets does not know the name. The value is not kept over a restart; put `/sbin/kbd jp` in
+  `/etc/rc.local` for that.
+- Keys and modifiers are states: presses are the differences from one record to the next. A record with a rollover error (key codes 1 to 3) is ignored as a whole.
+- When a program opens the device, repeat stops and the console gets no more keys; on the last close, also when the process dies, typing goes to the console again. Keys held at that moment type nothing.
+- Keys typed before the driver attaches are dropped. The kernel's own prompts after a halt or in the debugger read the serial port only.
+- The keyboard's Caps Lock lamp does not work: the circuit has no way to set it.
 
 ## X server
 
-Xnano opens /dev/input0 if it exists and then ignores standard input; otherwise it works as before. It turns differences between keyboard records into key presses and releases, so a held key and any
-combination work. Mouse: three buttons, movement relative, wheel as buttons 4 and 5. The pointer is drawn by the server's software cursor, as today.
+Xnano opens /dev/input0 if it exists and reads it **and** its standard input, if that is a terminal, as before. Without the device it behaves as before.
+
+- Key presses and releases are the differences between keyboard records, so a held key and any combination work; modifiers are real keys. The server repeats a held key after 500 ms at 20 a second.
+  Caps Lock is a lock in the server. A character from the terminal does not change what the device holds down; Shift held on the device also applies to it, as on any X server with two keyboards.
+- `-kb us|jp` selects the layout, default us. With jp, Zenkaku/Hankaku, Henkan, Muhenkan and Hiragana/Katakana have their keysyms.
+- Mouse: buttons 1 to 3 (left, middle, right), relative movement, the wheel as buttons 4 (positive) and 5, at most 16 notches a record. Three-button emulation is off. The pointer is drawn by the server's software cursor.
+- When the server stops reading the device, or loses it, every key and button it holds is released for the clients.
+- Control-Alt-Backspace ends the server (KDrive).
 
 ## Acceptance
 
@@ -102,3 +118,11 @@ combination work. Mouse: three buttons, movement relative, wheel as buttons 4 an
   holding register is read less than two CPU clocks after it was written. Simulation shows no metastability: that the crossing is safe rests on the argument above.
 - **Point 2:** scripts/check-boot040.sh has a case "input": sim/ap040/input_image.S takes the level 2 interrupt twice on the whole system, for a keyboard record and a
   mouse record sent on a 48 MHz clock, and checks both. The 22 boot cases and the picture case pass, the 8 broken ROMs are caught.
+
+2027-01-02, step 2 (driver and X server), on the [Nano](../host/README.md#kernel-and-x-server) and 138K kernels:
+
+- `scripts/check-keyboard.sh` (about 15 s) runs `hidkbd.h`, the part the kernel and the server share, on the host with ASan and UBSan: every key and printable character in both layouts; random records against a
+  model for the changes, the console characters with Caps Lock, repeat and open and close with keys held, and the X events with releases; 13 broken variants are caught. It does not run `input.c` or `nano.c`.
+- Both kernels and Xnano build; the kernels without warnings (`-Werror`). NANO68K grows by 4,240 bytes of text and 52 of data, N138 by 4,240 and 60, Xnano by 3,164 of text, 8 of data and 96 of bss.
+- NetBSD in simulation (16.2 MHz, Nano), once, up to the root device: the driver attaches, its probe reports an address with no device as absent without a crash, and reads ID 4E324849.
+- **Not tested:** any record reaching the driver (interrupt, typing on the console, read, poll, SIGIO), `/sbin/kbd`, the X server with the device, portrait, and the 138K kernel at run time.

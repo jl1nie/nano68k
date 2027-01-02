@@ -22,10 +22,13 @@ done
 # /sbin/fbturn, kept beside the card image for other roots.
 nb "$me" "/usr/nb/tools/bin/m68k--netbsdelf-gcc -O -Wall -Wno-unused -nostdlib -nostdinc -ffreestanding -static -I/usr/nb/src/sys -o /out/fbturn /port/fbturn.c"
 cp "$tmp/fbturn" "$(dirname "$out")/fbturn"
+# /sbin/kbd, the same way: the keyboard layout.
+nb "$me" "/usr/nb/tools/bin/m68k--netbsdelf-gcc -O -Wall -Wno-unused -nostdlib -nostdinc -ffreestanding -static -o /out/kbd /port/kbd.c"
+cp "$tmp/kbd" "$(dirname "$out")/kbd"
 kernel=nano68k-NANO68K/netbsd
-nb 0:0 "bash /port/test-root.sh /sets/$(basename "$base") /out/root.img /out/regress /out/swap /out/fbturn && chmod 644 /out/root.img" >/dev/null
+nb 0:0 "bash /port/test-root.sh /sets/$(basename "$base") /out/root.img /out/regress /out/swap /out/fbturn /out/kbd && chmod 644 /out/root.img" >/dev/null
 python3 "$here/make-card.py" "$work/usr/obj/$kernel" "$out" "$tmp/root.img" 16
 [ $# -ge 5 ] || exit 0
 [ "$(dirname "$(realpath "$4")")" = "$(dirname "$base")" ] || { echo "ETC.tgz must be beside BASE.tgz" >&2; exit 1; }
-nb 0:0 "bash /port/full-root.sh /sets/$(basename "$base") /sets/$(basename "$4") /usr/nb/obj/$kernel /out/full.img /out/fbturn && chmod 644 /out/full.img" >/dev/null
+nb 0:0 "bash /port/full-root.sh /sets/$(basename "$base") /sets/$(basename "$4") /usr/nb/obj/$kernel /out/full.img /out/fbturn /out/kbd && chmod 644 /out/full.img" >/dev/null
 python3 "$here/make-card.py" "$work/usr/obj/$kernel" "$(realpath -m "$5")" "$tmp/full.img" 16

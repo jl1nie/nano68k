@@ -1,13 +1,14 @@
 #!/bin/bash
-# full-root.sh BASE.tgz ETC.tgz KERNEL OUT.img FBTURN: root with the complete official 1.6.2 base and etc
+# full-root.sh BASE.tgz ETC.tgz KERNEL OUT.img FBTURN KBD: root with the complete official 1.6.2 base and etc
 # sets, set up as after an installation: default services, login on the serial console.
-# FBTURN is the built program, installed in /sbin. Fills /r, so run it in a container. MAKEFS names the nbmakefs of the cross tools.
+# FBTURN and KBD are the built programs, installed in /sbin. Fills /r, so run it in a container. MAKEFS names the nbmakefs of the cross tools.
 set -euo pipefail
 . "$(dirname "$0")/dev.sh"
 mkdir -p /r; cd /r; tar xzpf "$1"; tar xzpf "$2"
 rm -rf dev; mkdir -p dev kern proc
 cp "$3" netbsd; chmod 644 netbsd            # kvm_mkdb and dmesg read its symbols
 install -m 555 "$5" sbin/fbturn
+install -m 555 "$6" sbin/kbd
 printf '/dev/ld0a / ffs rw 1 1\n/dev/ld0b none swap sw 0 0\n' > etc/fstab
 sed -i 's/^rc_configured=NO/rc_configured=YES/' etc/rc.conf
 echo 'hostname=nano68k' >> etc/rc.conf

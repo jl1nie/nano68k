@@ -76,6 +76,10 @@
 #define   VIDEO_CANTURN	0x0020		/*   the circuit knows portrait */
 #define   VIDEO_TURN(t)	((t) << 2)	/*  in VIDEO_CTRL: 0 landscape, 1, 2 */
 
+#define INPUT_BASE	0xff023000	/* keyboard and mouse: docs/system/input138.md */
+#define  INPUT_IDVALUE	0x4e384849
+#define INPUT_LEVEL	2
+
 #define FB_PHYS		0xff800000	/* the top of RAM again, never cached */
 #define FB_MEMORY	FB_PHYS		/* seen through TT1 */
 #define FB_SIZE		0x80000		/* taken from the top of RAM */
@@ -133,11 +137,25 @@
 #define   VIDEO_BLIT	0x0004		/*   BitBLT is built in */
 #define   VIDEO_BLITBUSY 0x0008
 
+#define INPUT_BASE	0x40050000	/* keyboard and mouse: docs/system/input138.md */
+#define  INPUT_IDVALUE	0x4e324849	/*  32-bit registers, as two words here */
+#define INPUT_LEVEL	4
+
 #define FB_WINDOW	0x44000000	/* the RAM again, seen through TT0 */
 #define FB_SIZE		0x40000		/* taken from the top of RAM */
 #define FB_PHYS		(bootinfo[BI_MEMSIZE] - FB_SIZE)
 #define FB_MEMORY	(FB_WINDOW + FB_PHYS)
 #endif /* NANO138 */
+
+/* Keyboard and mouse, the same offsets in both */
+#define  INPUT_ID	0x00
+#define  INPUT_STATUS	0x04
+#define   INPUT_WAITING	0x0001
+#define   INPUT_LOST	0x0002		/*   write 1 to clear */
+#define  INPUT_INTEN	0x08
+#define  INPUT_HEAD	0x0c
+#define  INPUT_DATA	0x10
+#define  INPUT_POP	0x14
 
 /* Bits of the serial port, the same in both */
 #define   SIO_RXRDY	0x0001
@@ -166,6 +184,9 @@ extern u_int32_t bootinfo[BI_LONGS];
 #define cpu_hz		(bootinfo[BI_CPUHZ])
 void	fb_init(void);
 void	fb_output(const u_char *, int);
+extern int keyboard_layout;		/* machdep.keyboard: 0 US, 1 Japanese */
+void	nsiotype(const u_char *, int);	/* input for the console */
+void	input_soft(void);
 #endif
 
 #endif /* _NANO68K_NANOREG_H_ */

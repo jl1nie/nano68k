@@ -18,6 +18,7 @@ is required.
 | `nsio.c` | Serial tty and console, major 7 as on luna68k |
 | `sdcard.c` | SD card, attached as the machine-independent disk `ld`, majors 2 (block) and 8 (character) |
 | `fb.c` | Text on the display |
+| `input.c`, `hidkbd.h` | [Keyboard and mouse](../system/input138.md#kernel-devinput0), `/dev/input0`, major 10; key tables, also used by Xnano |
 | `mainbus.c` | Fixed device list |
 | `NANO68K` | Kernel configuration |
 
@@ -81,6 +82,9 @@ Results in the whole-system simulation, 25 MHz, memory latency 16 clocks, script
   1.6.2 saves them around a handler only if there is an FPU.
 - **Faults.** A fault of a read-modify-write instruction counts as a write. The kernel
   does not probe addresses.
+- **Keyboard and mouse.** Both kernels: [`/dev/input0`](../system/input138.md#kernel-devinput0), typing on the console while it is
+  closed, and the sysctl `machdep.keyboard`, set with `/sbin/kbd` (`kbd.c`, installed by `build.sh` into both roots). On an installed system make the node with
+  `mknod /dev/input0 c 10 0; chmod 600 /dev/input0`.
 - **Disk layout.** NetBSD label in sector 0, boot image from sector 8, partitions from
   sector 4096.
 

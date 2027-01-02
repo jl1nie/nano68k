@@ -21,6 +21,7 @@ mainbus0	at root
 clock0		at mainbus0
 nsio0		at mainbus0	# console
 ld0		at mainbus0	# SD card
+input0		at mainbus0	# keyboard and mouse, if the circuit has them
 fb0		at mainbus0	# text display; remove it to get its 512 KB back
 #options 	FB_TURN=1	# start in portrait: 1 monitor turned clockwise, 2 counterclockwise
 wsdisplay*	at fb?		# only its terminal emulator is used

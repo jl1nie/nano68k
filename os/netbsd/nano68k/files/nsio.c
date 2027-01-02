@@ -22,6 +22,7 @@
 
 #include "nsio.h"
 #include "fb.h"
+#include "input.h"
 
 #define NSIO_MAJOR	7
 #define NSIO_SPEED	115200
@@ -154,10 +155,32 @@ nsiosoft(void)
 		sc->sc_lost = 0;
 		log(LOG_WARNING, "%s: input lost\n", sc->sc_dev.dv_xname);
 	}
+#if NINPUT > 0
+	input_soft();
+#endif
 #if NFB > 0
 	nsiodraw(sc);
 #endif
 }
+
+#if NINPUT > 0
+/* Characters from the keyboard, as if the serial port had received them. */
+void
+nsiotype(const u_char *p, int n)
+{
+	struct nsio_softc *sc;
+	struct tty *tp;
+	int s;
+
+	if (nsio_cd.cd_ndevs == 0 || (sc = nsio_cd.cd_devs[0]) == NULL ||
+	    (tp = sc->sc_tty) == NULL || (tp->t_state & TS_ISOPEN) == 0)
+		return;
+	s = spltty();
+	while (n-- > 0)
+		(*tp->t_linesw->l_rint)(*p++, tp);
+	splx(s);
+}
+#endif
 
 #if NFB > 0
 static int nsio_drawing;

@@ -23,10 +23,12 @@ Character device, major 9, minor 0, for root.
 - With depth 2, clients see images of 4 bits per pixel: the X protocol has no size of 2, and Xlib
   puts such pixels in the wrong order. The server converts when images come in and go out.
 - 1280x720, StaticGray. `-screen 1280x720x2` (default) has four gray levels, `x1` is black and white.
-- Keyboard: if standard input is a terminal, its characters become key presses of a US keyboard:
+- Keyboard from the terminal: if standard input is a terminal, its characters become key presses of a US keyboard:
   printable characters, Control letters, Escape, Tab, Return, Backspace and the arrow keys.
-  Control-backslash ends the server. The board has no keyboard connector yet.
-- No pointer device. The pointer rests in the middle of the screen; XTEST or a window manager can move it.
+  Control-backslash ends the server.
+- Keyboard and mouse from the [PC](../host/README.md): if /dev/input0 exists, the server reads it as well; option `-kb us|jp`.
+  [Behavior](../system/input138.md#x-server). Built 2027-01-02, not yet tried with the server running.
+- Without that device there is no pointer device. The pointer rests in the middle of the screen; XTEST or a window manager can move it.
 - Extensions: SHAPE, BIG-REQUESTS, XC-MISC, XTEST. Fonts: the built-in "fixed" and "cursor", and
   font files.
 - Local clients (Unix socket) and TCP. TCP is off with `-nolisten tcp`.
