@@ -14,12 +14,18 @@ module tb_ap040;
   logic [2:0] ipl_n = 7;
   logic [31:0] unused_pc;
 
+`ifdef AP040_NETLIST
+  // check-netlist040.sh: the netlist drives the bus, and the RTL beside it must show the same on every clock.
+`include "netlist_dut.svh"
+`else
   ap68040 cpu(.clk, .bclk_en(ben), .rsti_n(rst_n), .a_i('1), .ts_n_i(1'b1), .rw_n_i(1'b1), .siz_i('0), .tt_i('0), .sc('0),
     .d_i(din), .ta_n, .tea_n, .tci_n, .tbi_n, .ipl_n, .avec_n, .bg_n(1'b0), .bb_n_i(1'b1), .cdis_n(1'b1), .mdis_n(1'b1),
     .a_o(a), .a_oe(), .mi_n(), .ta_n_o(), .ta_oe(), .d_o(dout), .d_oe, .rw_n, .siz, .tt, .tm, .tln(), .upa(), .ciout_n(),
     .lock_n, .locke_n, .ts_n, .tip_n(), .br_n(), .bb_n_o(), .bb_oe(), .rsto_n(), .ipend_n(), .pst(), .dbg_pc(unused_pc),
     .dbg_retire(), .dbg_rinfo(), .dbg_xgo(), .dbg_xvec(), .dbg_xpc(), .dbg_hfgo(), .dbg_hfld(), .dbg_hfa(), .dbg_hff(),
     .dbg_hfpc(), .dbg_ev(), .dbg_evpc(), .dbg_halted(halted));
+
+`endif
 
   logic busy = 0, b_rw, b_lock; logic [31:0] b_a; logic [1:0] b_siz, b_tt; logic [2:0] b_tm;
   int beat, waits, devreads = 0, bursts = 0, locked = 0, teas = 0, protocol = 0, irqs = 0, irqwait = 0, order = 0;
@@ -122,6 +128,9 @@ module tb_ap040;
       for (int i = 0; i < 524288; i++) $fwrite(f, "%u", {mem[i][7:0], mem[i][15:8], mem[i][23:16], mem[i][31:24]});
       $fclose(f);
     end
+`ifdef AP040_NETLIST
+    $display("LOCKSTEP clocks=%0d differing=%0d first=%0d", compared, differing, first_diff);
+`endif
     $finish;
   end
 endmodule

@@ -2,7 +2,7 @@
 # card138.sh WORK_DIR SETS_DIR XSRC_DIR OUT_DIR: everything for the Tang Console 138K (docs/system/console138k.md,
 # Software for the board): kernel N138, Xnano, the demos, and two card images.
 #   n138.img       the complete official base and etc sets, X, fbshot, the tests; login on the serial line
-#   n138-test.img  the small single-user root, as in the simulation, with regress and swap
+#   n138-test.img  the small single-user root, as in the simulation, with regress, swap and fptest
 # WORK_DIR as for os/netbsd/nano68k/build.sh; SETS_DIR with base, etc, comp, xbase, xcomp, xcontrib and xfont of an
 # m68k port of 1.6.2; XSRC_DIR as for build.sh here. Docker image netbsd162-build. Also OUT_DIR/netbsd-N138, x/,
 # tests/ and SHA256SUMS.
@@ -23,19 +23,19 @@ nb "$me" "mkdir -p $o && cd /usr/nb/src/sys/arch/nano68k/conf && /usr/nb/tools/b
   > "$out/N138.log" 2>&1 || { tail -20 "$out/N138.log" >&2; exit 1; }
 cp "$work/usr/obj/nano68k-N138/netbsd" "$out/netbsd-N138"
 cc=/usr/nb/tools/bin/m68k--netbsdelf-gcc
-for p in regress swap; do
+for p in regress swap fptest; do
   nb "$me" "$cc -O -Wall -Wno-uninitialized -nostdlib -nostdinc -ffreestanding -static -o /out/$p /port/$p.c"
 done
 nb "$me" "$cc -O -Wall -Wno-unused -nostdlib -nostdinc -ffreestanding -static -I/usr/nb/src/sys -o /out/fbturn /port/fbturn.c &&
   $cc -O -Wall -Wno-unused -nostdlib -nostdinc -ffreestanding -static -o /out/kbd /port/kbd.c &&
   $cc -O2 -Wall -Wno-unused -nostdlib -nostdinc -ffreestanding -static -I/usr/nb/src/sys -o /out/fbshot /port/fbshot.c"
-cp "$tmp"/{regress,swap,fbturn,kbd,fbshot} "$out/tests/"
+cp "$tmp"/{regress,swap,fptest,fbturn,kbd,fbshot} "$out/tests/"
 "$here/build.sh" "$work" "$sets" "$xsrc" "$out/x" > "$out/xnano.log" 2>&1 || { tail -20 "$out/xnano.log" >&2; exit 1; }
 "$here/demo.sh" "$work" "$sets" "$out/x" > "$out/demo.log" 2>&1 || { tail -20 "$out/demo.log" >&2; exit 1; }
 # One container each: both scripts fill /r.
 nb 0:0 "FREE_MIB=128 EXTRA=/here/root138.sh bash /port/full-root.sh /sets/base.tgz /sets/etc.tgz /usr/nb/obj/nano68k-N138/netbsd /out/full.img /out/fbturn /out/kbd /out/fbshot && chmod 644 /out/full.img" \
   -v "$out/x:/x:ro" -v "$here:/here:ro" -v "$tmp:/t:ro" > "$out/root.log" 2>&1 || { tail -20 "$out/root.log" >&2; exit 1; }
-nb 0:0 "bash /port/test-root.sh /sets/base.tgz /out/test.img /out/regress /out/swap /out/fbturn /out/kbd /out/fbshot && chmod 644 /out/test.img" \
+nb 0:0 "bash /port/test-root.sh /sets/base.tgz /out/test.img /out/regress /out/swap /out/fptest /out/fbturn /out/kbd /out/fbshot && chmod 644 /out/test.img" \
   > "$out/testroot.log" 2>&1 || { tail -20 "$out/testroot.log" >&2; exit 1; }
 python3 "$root/scripts/make-card138.py" "$out/netbsd-N138" "$tmp/full.img" "$out/n138.img" 96
 python3 "$root/scripts/make-card138.py" "$out/netbsd-N138" "$tmp/test.img" "$out/n138-test.img" 96

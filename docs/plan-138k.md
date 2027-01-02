@@ -117,6 +117,12 @@ In the whole-system simulation with 128 MiB, 25 MHz and memory latency 16, `n138
 the run ended at 20 s, before the login prompt. Its script reported FAIL: it expected two attach lines in the wrong order. X in portrait, quick text and BitBLT are in the kernel and `Xnano` of the image, but
 **`check-xserver.sh` was not run on the N138 system**, so A7's first condition is not met; that is left to B8. Open for B5 and B6: the CPU's acceptance programs do not run from a card, and ROM and driver use four SD lines only.
 
+#### A8 results
+
+2027-01-02. The routed netlist of the CPU alone, with the constants the system ties to it, matches the RTL clock by clock on the acceptance programs. Not covered: timing, the rest of the system, FPU exceptions; [netlist check](m0/ap68040-acceptance.md#netlist-check).
+
+With `RAM_MIB=16` the system routes as well: CPU 31.7 MHz, `clk_out` 100.2 MHz for 100 needed (109.4 in the run for 128 MiB), 277 block RAMs. So the DDR3 side meets its clock, but its margin depends on the placement.
+
 ## Part B: on the board
 
 Each step starts only when the one before has passed. Results go into `docs/system/console138k.md`.

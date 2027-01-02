@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Judge the memory images left by check-ap68040.sh: DIRECTORY SNIPPETS ADDR2LINE."""
+"""Judge the memory images left by check-ap68040.sh: DIRECTORY SNIPPETS ADDR2LINE.
+CONFIGS: the fault sweep's configurations that ran, if not all (check-netlist040.sh)."""
 import collections, os, re, struct, subprocess, sys
 
 D, count, addr2line = sys.argv[1], int(sys.argv[2]), sys.argv[3]
@@ -44,7 +45,7 @@ if os.path.exists(f"{D}/qemu"):
     for i in range(longs(q, 0x7010, 1)[0]):
         qemu[longs(q, 0x1C000 + 8 * i, 2)] = longs(q, 0x100000 + 512 * i, 128)
 clean = {}
-for tag in ("through", "copyback", "uncached", "trace", "half", "system"):
+for tag in os.environ.get("CONFIGS", "through copyback uncached trace half system").split():
     sum_ = collections.Counter()
     twice = set()
     for s in range(count):

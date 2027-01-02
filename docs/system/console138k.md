@@ -164,8 +164,8 @@ Reports and bitstreams are in the Gowin work directory: `a4-system.KhmIUR`, `a4-
 
 | In `build/netbsd/m138k` | |
 |---|---|
-| `n138.img` | Card: kernel `N138`, the complete official 1.6.2 base and etc sets, X (`Xnano`, xterm, twm, xclock, xcalc, all fonts), `xgray`, `xspeed`, `xtext`, `fbshot`, `fbturn`, `kbd`, and in `/root` `regress`, `swap`, `m138k-swapload.sh`, `m138k-sdtest.sh`. 128 MiB free, 96 MiB swap. Login `root`, no password |
-| `n138-test.img` | Card as in the simulation: a small single-user root with `regress`, `swap`, `fbturn`, `kbd`, `fbshot` |
+| `n138.img` | Card: kernel `N138`, the complete official 1.6.2 base and etc sets, X (`Xnano`, xterm, twm, xclock, xcalc, all fonts), `xgray`, `xspeed`, `xtext`, `fbshot`, `fbturn`, `kbd`, and in `/root` `regress`, `swap`, `fptest`, `m138k-swapload.sh`, `m138k-sdtest.sh`. 128 MiB free, 96 MiB swap. Login `root`, no password |
+| `n138-test.img` | Card as in the simulation: a small single-user root with `regress`, `swap`, `fptest`, `fbturn`, `kbd`, `fbshot` |
 | `SHA256SUMS` | of both images and the kernel |
 
 **What differs from the Nano's card.** Kernel `N138` (68040, MMU and FPU, native SD host, devices at FF000000, 512 KiB of framebuffer at the top of RAM); boot image for `boot040.S` (magic 4E383438, file systems from
@@ -175,6 +175,12 @@ sector 16384). The userland and the X programs are the same kind of binaries as 
 `init`, libc, libm and `Xnano`. The kernel does not interpret the instructions itself. `N138` has Motorola's FPSP (`sys/arch/m68k/fpsp`, option `FPSP`) and no `FPU_EMULATE`: vector 11 with a format $2 frame goes to the FPSP's
 unimplemented-instruction handler, which takes the operands from the CPU's `FSAVE` frame and computes the result; vector 55 (data types such as denormals and packed decimal) and vectors 48 to 54 go to the FPSP too.
 So these programs depend on the AP68040 producing the frames a real 68040 produces. Only a little of that has run: NetBSD's start and `awk`'s `exp` and `sqrt` in simulation. The CPU's [acceptance tests](../m0/ap68040-acceptance.md) do not cover it.
+
+**`/root/fptest`** (`os/netbsd/nano68k/fptest.c`, also `/bin/fptest` on the test card) tests this path: every instruction the FPU hands to the FPSP, with register, memory, immediate and data-register operands,
+denormals and unnormals, overflow and underflow, then the result, FPSR, FPIAR and every other register; operands on absent pages, four processes with their own FP contexts, and SIGFPE.
+Its expected values come from `fptest-gen.py` (Python's exact and decimal arithmetic), with Motorola's stated error bounds as tolerances. `fptest quick` shortens the run with four processes. It must end in `FPTEST PASSED`.
+**In simulation it does not, with AP68040 b16aa6a (2027-01-02):** single and double denormals from memory give wrong results with the FPU's own instructions; an enabled exception of a software instruction raises no SIGFPE;
+and an FP instruction with an operand on an absent page can stop the machine (section `paged`, which therefore runs last).
 
 ### Writing a card
 
@@ -193,6 +199,7 @@ Expect `nano68k 138K boot 1`, the RAM test, the kernel's messages with `ld0`, `i
     awk 'BEGIN{printf "%.6f %d %.6f %.6f\n", exp(1)*sqrt(2), 3.9*2, sin(1), atan2(1,1)}'
 
 `regress` must report no `BAD` line; `awk` must print `3.844231 7 0.841471 0.785398`.
+Then `/bin/fptest table sigfpe procs`, and last `/bin/fptest paged`, must end in `FPTEST PASSED` ([Floating point](#software-for-the-board)); with the pinned CPU neither does yet.
 
 **Gap:** the CPU programs of the acceptance tests (`sim/ap040/checks.S`, `sweep.S`) need devices of their test bench and do not run from a card. What B5 asks for is covered by `regress` only.
 The board top ties the ROM's keys to 0, so the ROM's test of every word of RAM cannot be started.
