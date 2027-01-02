@@ -23,6 +23,7 @@ static int W = 1280, H = 720, tall;
 #define SKY_PASSES	4	/* whole pictures sent */
 #define PANEL_ROUNDS	12	/* desktops filled and covered with windows */
 #define SCROLL_LINES	64	/* lines scrolled */
+#define ENDLESS_LINES	1024	/* between two measurements with -loop -only */
 #define BALL_FRAMES	288
 #define DRAG_STEPS	192
 #define LINE_FRAMES	320
@@ -42,7 +43,7 @@ static int depth;
 static unsigned long pix[4];		/* black, dark, light, white */
 static XFontStruct *font, *bold;
 
-static int quick, loop;
+static int quick, loop, endless;	/* endless: one scene, over and over */
 static volatile sig_atomic_t stop;
 
 static void leave(void);
@@ -1392,10 +1393,13 @@ story_line(int n, int row)
 	    (font->ascent + font->descent);
 }
 
+static void report(struct result *);
+
 static void
 scroll_scene(struct result *r)
 {
-	int i, n = amount(SCROLL_LINES);
+	int i, first = ROWS;
+	int n = endless ? ENDLESS_LINES : amount(SCROLL_LINES);
 
 	restore_sky();
 	/* A frame around the panel, with a title and a scroller. */
@@ -1413,10 +1417,11 @@ scroll_scene(struct result *r)
 		story_line(i, i);
 
 	begin("scroll");
+again:
 	for (i = 0; i < n; i++) {
 		XCopyArea(dpy, win, win, gc, SX, SY + LH, SW, SH - LH, SX, SY);
 		pixels += (unsigned long)SW * (SH - LH);
-		story_line(ROWS + i, ROWS - 1);
+		story_line(first + i, ROWS - 1);
 		XFlush(dpy);
 		if ((i & 7) == 7)
 			check();
@@ -1424,6 +1429,13 @@ scroll_scene(struct result *r)
 	r->ms = t_end();
 	r->ops = n;
 	r->pixels = pixels;
+	if (endless) {			/* check() ends it */
+		report(r);
+		first = (first + n) % (STORY * 1000);
+		pixels = 0;
+		t_start();
+		goto again;
+	}
 }
 
 /* ---- ball ---- */
@@ -1878,6 +1890,17 @@ kpx(const struct result *r)
 }
 
 static void
+report(struct result *r)
+{
+	char s[32];
+
+	fmt_op(s, r);
+	printf("xgray %s: %lu operations, %lu ms, %s ms per operation, "
+	    "%lu kilopixels per second\n", r->name, r->ops, r->ms, s, kpx(r));
+	fflush(stdout);
+}
+
+static void
 table(const struct result *res)
 {
 	const int x = tall ? 30 : 240, y = tall ? 356 : 150;
@@ -2054,7 +2077,6 @@ main(int argc, char **argv)
 {
 	struct result res[NSCENE];
 	const char *only = NULL;
-	char s[32];
 	int i;
 
 	for (i = 1; i < argc; i++)
@@ -2073,6 +2095,7 @@ main(int argc, char **argv)
 		if (i == NSCENE)
 			usage();
 	}
+	endless = loop && only != NULL;
 	signal(SIGINT, interrupted);
 	open_window();
 
@@ -2086,14 +2109,12 @@ main(int argc, char **argv)
 			res[i].name = scene[i].name;
 			scene[i].run(&res[i]);
 			res[i].done = 1;
-			fmt_op(s, &res[i]);
-			printf("xgray %s: %lu operations, %lu ms, "
-			    "%s ms per operation, %lu kilopixels per second\n",
-			    res[i].name, res[i].ops, res[i].ms, s,
-			    kpx(&res[i]));
-			fflush(stdout);
-			hold(HOLD_MS);
+			report(&res[i]);
+			if (!endless)
+				hold(HOLD_MS);
 		}
+		if (endless)
+			continue;
 		table(res);
 		printf("xgray: done\n");
 		fflush(stdout);

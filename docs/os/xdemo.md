@@ -9,6 +9,8 @@ whether BitBLT is worth building for the Nano, and runs unchanged on the 138K.
 
 - `xgray` fills the screen with one borderless window above the others and plays the scenes below once. `-loop`
   repeats until a key or SIGINT; `-quick` does a quarter of the work; `-only NAME` plays one scene.
+  `-loop -only NAME` repeats that scene without pauses and without the table; `scroll` then never starts over and
+  is measured every 1,024 lines.
 - Every scene does a fixed amount of work, the same on every run and machine. Nothing depends on the clock.
 - Time runs from a round trip (XSync) before the first request to one after the last. Preparing data in the client is timed apart.
 - One line per scene goes to standard output: `xgray NAME: N operations, T ms, ms per operation, kilopixels per second`.
