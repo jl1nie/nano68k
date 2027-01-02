@@ -1,9 +1,11 @@
-//! Scripts without a window: `wait`, `send`, `key`, `type`, `move`, `button`, `sleep` (host/README.md).
+//! Scripts without a window: `wait`, `send`, `key`, `type`, `move`, `button`, `sleep`, `shot` (host/README.md).
 use crate::keys::{self, Layout, LSHIFT};
 use crate::line::{Line, Mode};
+use crate::shot::{Picture, Shot};
 use std::collections::VecDeque;
 
 const WAIT_MS: u64 = 10_000;
+const SHOT_MS: u64 = 60_000;
 /// A key typed by `type` or `key` stays so long down, and so long up.
 const TAP_MS: u64 = 20;
 
@@ -18,6 +20,7 @@ pub enum Op {
     Wheel(i32),
     Release,
     Sleep(u64),
+    Shot { file: String, ms: u64, line: usize },
 }
 
 /// Splits a line into words; a word in double quotes may hold spaces and \r \n \t \e \\ \" \xNN.
@@ -107,6 +110,8 @@ pub fn parse(text: &str, mut layout: Layout, file: &mut dyn FnMut(&str) -> std::
                 ("timeout", 1) => timeout = duration(&arg(0)?)?,
                 ("wait", 1) => ops.push(Op::Wait { text: text(0)?, ms: timeout, line }),
                 ("wait", 2) => ops.push(Op::Wait { text: text(1)?, ms: duration(&arg(0)?)?, line }),
+                ("shot", 1) => ops.push(Op::Shot { file: arg(0)?, ms: SHOT_MS, line }),
+                ("shot", 2) => ops.push(Op::Shot { file: arg(1)?, ms: duration(&arg(0)?)?, line }),
                 ("send", 0 | 1) => {
                     let mut t = args.first().map(|a| a.0.clone()).unwrap_or_default();
                     t.push(b'\r');
@@ -175,6 +180,8 @@ fn combination(layout: Layout, s: &str) -> Result<Vec<u8>, String> {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Progress {
     Running,
+    /// Write this picture to this file, then go on.
+    Save(String, Picture),
     Done,
     Failed(String),
 }
@@ -187,11 +194,13 @@ pub struct Runner {
     pace: (usize, u64),
     sent: usize,
     next_send: u64,
+    /// The last picture no `shot` has taken.
+    picture: Option<Shot>,
 }
 
 impl Runner {
     pub fn new(ops: Vec<Op>) -> Runner {
-        Runner { ops: ops.into(), seen: Vec::new(), since: None, pace: (0, 0), sent: 0, next_send: 0 }
+        Runner { ops: ops.into(), seen: Vec::new(), since: None, pace: (0, 0), sent: 0, next_send: 0, picture: None }
     }
 
     pub fn output(&mut self, console: &[u8]) {
@@ -199,6 +208,10 @@ impl Runner {
         if self.seen.len() > 1 << 17 {
             self.seen.drain(..1 << 16);
         }
+    }
+
+    pub fn picture(&mut self, shot: Shot) {
+        self.picture = Some(shot);
     }
 
     /// Does what can be done now.
@@ -229,6 +242,22 @@ impl Runner {
                         return Progress::Running;
                     }
                 }
+                Op::Shot { file, ms, line: n } => match self.picture.take() {
+                    Some(Ok(picture)) => {
+                        let file = file.clone();
+                        self.since = None;
+                        self.ops.pop_front();
+                        return Progress::Save(file, picture);
+                    }
+                    Some(Err(e)) => return Progress::Failed(format!("line {n}: picture spoilt: {e}")),
+                    None => {
+                        let since = *self.since.get_or_insert(now);
+                        if now - since >= *ms {
+                            return Progress::Failed(format!("line {n}: timeout waiting for a picture"));
+                        }
+                        return Progress::Running;
+                    }
+                },
                 Op::Send(data) => {
                     if now < self.next_send {
                         return Progress::Running;

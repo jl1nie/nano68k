@@ -1,7 +1,7 @@
 # nano68k-host
 
 The PC program of [docs/host/README.md](../docs/host/README.md): console, keyboard and mouse for a nano68k board over its
-USB serial port. Windows and Linux.
+USB serial port, and pictures of its screen. Windows and Linux.
 
 ## Build
 
@@ -40,6 +40,13 @@ On Windows the Windows key, Alt+Tab, Alt+F4 and the like go to the board; Ctrl+A
 Japanese lock and mode keys (Hankaku/Zenkaku, Eisu, Kana) are sent as a short tap, as Windows often reports no release.
 On Linux the window manager keeps its own shortcuts.
 
+## Pictures
+
+Type `/sbin/fbshot` in a shell of the board on the serial console (in an xterm under X: `fbshot >/dev/console`). The
+picture's text is taken out of the console, and the window saves `nano68k-YYYYMMDD-HHMMSS.png` in your Pictures folder
+(Linux without one: the home folder), or in the folder of `--shots DIR`. The status line names the file, or says why there
+is none, until the next key. `--log` keeps everything as it came.
+
 ## Scripts
 
 `nano68k-host --script FILE` (or `-` for the input) runs without a window. Console output goes to the standard output
@@ -66,6 +73,7 @@ One command a line; `#` starts a comment. Text in double quotes may use `\r \n \
 | `wheel N` | positive is away from the user |
 | `release` | all keys and buttons up |
 | `sleep TIME` | |
+| `shot [TIME] "FILE"` | the next picture of `fbshot` that no `shot` has taken, as PNG (path from the script's folder; 60 s). A spoilt picture ends the script with exit code 1 |
 
 Key names: `a`..`z`, digits and other unshifted characters of the layout, `enter esc backspace tab space capslock
 insert delete home end pageup pagedown up down left right f1`..`f12 ctrl shift alt super rctrl rshift ralt rsuper menu
@@ -97,4 +105,4 @@ cargo run -- --connect tcp:127.0.0.1:6868
 All code here was written for this project; none was copied from `tn20k` or rs6809. The project has no licence
 decision yet, so the crate names none. In the binary: the font Noto Sans Mono (SIL OFL 1.1) through
 `noto-sans-mono-bitmap` (MIT), `serialport` (MPL-2.0), `winit` (Apache-2.0), `softbuffer` (MIT or Apache-2.0),
-`arboard` (MIT or Apache-2.0).
+`arboard` (MIT or Apache-2.0), `png` (MIT or Apache-2.0), `chrono` (MIT or Apache-2.0).

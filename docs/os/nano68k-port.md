@@ -85,6 +85,8 @@ Results in the whole-system simulation, 25 MHz, memory latency 16 clocks, script
 - **Keyboard and mouse.** Both kernels: [`/dev/input0`](../system/input138.md#kernel-devinput0), typing on the console while it is
   closed, and the sysctl `machdep.keyboard`, set with `/sbin/kbd` (`kbd.c`, installed by `build.sh` into both roots). On an installed system make the node with
   `mknod /dev/input0 c 10 0; chmod 600 /dev/input0`.
+- **Picture.** [`/sbin/fbshot`](../host/README.md#the-picture-as-text) (`fbshot.c`, installed the same way) reads
+  [`/dev/fbview`](xserver.md#kernel-interface-devfb0). On an installed system make the node with `mknod /dev/fbview c 9 1; chmod 600 /dev/fbview`.
 - **Disk layout.** NetBSD label in sector 0, boot image from sector 8, partitions from
   sector 4096.
 

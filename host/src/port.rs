@@ -1,5 +1,6 @@
 //! The wire: a serial port at 115,200 baud, or TCP for tests.
 use nano68k_host::line::Line;
+use nano68k_host::shot::{Filter, Shot};
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
@@ -93,19 +94,23 @@ pub struct Session {
     wire: Wire,
     pub line: Line,
     pub log: Option<File>,
+    filter: Filter,
+    /// Pictures that arrived, and those that did not.
+    pub shots: Vec<Shot>,
     start: Instant,
 }
 
 impl Session {
     pub fn new(wire: Wire, plain: bool, log: Option<File>) -> Session {
-        Session { wire, line: Line::new(0, plain), log, start: Instant::now() }
+        Session { wire, line: Line::new(0, plain), log, filter: Filter::default(), shots: Vec::new(), start: Instant::now() }
     }
 
     pub fn now(&self) -> u64 {
         self.start.elapsed().as_millis() as u64
     }
 
-    /// Reads, keeps the line's times, and writes. Console bytes are appended to `console`.
+    /// Reads, keeps the line's times, and writes. Console bytes are appended to `console`, without the pictures in
+    /// them; the log gets them as they came.
     pub fn pump(&mut self, console: &mut Vec<u8>) -> io::Result<()> {
         let from = console.len();
         let mut buf = [0; 4096];
@@ -113,8 +118,14 @@ impl Session {
         let now = self.now();
         self.line.receive(now, &buf[..n], console);
         self.line.poll(now, console);
+        let raw = console.split_off(from);
         if let Some(log) = &mut self.log {
-            log.write_all(&console[from..])?;
+            log.write_all(&raw)?;
+        }
+        if raw.is_empty() {
+            self.filter.poll(now, console, &mut self.shots);
+        } else {
+            self.filter.feed(now, &raw, console, &mut self.shots);
         }
         let out = self.line.transmit(now);
         if !out.is_empty() {
@@ -129,9 +140,10 @@ impl Session {
         self.line.bye(now);
         while !self.line.closed() && self.now() < now + 1500 {
             if self.pump(console).is_err() {
-                return;
+                break;
             }
             std::thread::sleep(Duration::from_millis(2));
         }
+        self.filter.finish(console);
     }
 }

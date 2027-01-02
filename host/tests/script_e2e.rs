@@ -72,3 +72,19 @@ fn a_timeout_and_a_mistake_have_their_exit_codes() {
     let o = run(port, "key a\n", &["--plain"]);
     assert_eq!(o.status.code(), Some(1));
 }
+
+#[test]
+fn a_picture_through_a_script() {
+    let (port, _) = common::server::start("127.0.0.1:0").unwrap();
+    let dir = std::env::temp_dir().join(format!("nano68k-host-shot-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (file, log) = (dir.join("a.png"), dir.join("log"));
+    let script = format!("wait \"model board\"\nsend fbshot\nshot 3s \"{}\"\nwait \"got fbshot\"\n", file.display());
+    let o = run(port, &script.replace('\\', "\\\\"), &["--log", log.to_str().unwrap()]);
+    let text = String::from_utf8_lossy(&o.stdout).into_owned();
+    assert!(o.status.success(), "{}\n{text}", String::from_utf8_lossy(&o.stderr));
+    assert!(std::fs::read(&file).unwrap().starts_with(b"\x89PNG"));
+    assert!(!text.contains("FBSHOT1") && !text.contains("FBEND"), "{text}");
+    assert!(String::from_utf8_lossy(&std::fs::read(&log).unwrap()).contains("FBSHOT1 16 2 1 0"));
+    std::fs::remove_dir_all(dir).unwrap();
+}

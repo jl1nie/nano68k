@@ -10,7 +10,9 @@
 #include <sys/device.h>
 #include <sys/conf.h>
 #include <sys/errno.h>
+#include <sys/fcntl.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/proc.h>
 
 #include <dev/wscons/wsconsio.h>
@@ -25,6 +27,7 @@
 #include <machine/fbio.h>
 
 #define MEMORY	((u_char *)FB_MEMORY)
+#define FB_VIEW	1		/* the minor of /dev/fbview, which only looks */
 
 static int	fb_match(struct device *, struct cfdata *, void *);
 static void	fb_attach(struct device *, struct device *, void *);
@@ -254,7 +257,11 @@ int
 fbopen(dev_t dev, int flag, int mode, struct proc *p)
 {
 
-	if (minor(dev) != 0 || fb_emul == NULL)
+	if (fb_emul == NULL)
+		return (ENXIO);
+	if (minor(dev) == FB_VIEW)
+		return ((flag & FWRITE) ? EACCES : 0);
+	if (minor(dev) != 0)
 		return (ENXIO);
 	if (fb_taken)
 		return (EBUSY);
@@ -269,6 +276,8 @@ fbclose(dev_t dev, int flag, int mode, struct proc *p)
 
 	u_int row, col;
 
+	if (minor(dev) == FB_VIEW)
+		return (0);
 	fb_mode(1, fb_turn);
 	if (fb_turn != fb_textturn) {
 		/* Another size: the emulator's tables are per column and row. */
@@ -289,7 +298,13 @@ fbioctl(dev_t dev, u_long cmd, caddr_t data, int flag, struct proc *p)
 	struct fbio_geom *g;
 	int depth, turn;
 
+	if (minor(dev) == FB_VIEW && (cmd == FBIOSDEPTH || cmd == FBIOSTURN))
+		return (EPERM);
 	switch (cmd) {
+	case FBIOGSTART:
+		/* Under a program this is 0; the text display scrolls by moving it. */
+		*(int *)data = fb_shown - MEMORY;
+		return (0);
 	case FBIOSDEPTH:
 		depth = *(int *)data;
 		if (depth != 1 && depth != 2)
@@ -321,7 +336,11 @@ paddr_t
 fbmmap(dev_t dev, off_t off, int prot)
 {
 
-	if (off == FBIO_REGS && (fb_blitstat() & VIDEO_BLIT))
+	/* Opened for reading only, so the mapping cannot be raised to writing later either. */
+	if (minor(dev) == FB_VIEW) {
+		if (prot & PROT_WRITE)
+			return (-1);
+	} else if (off == FBIO_REGS && (fb_blitstat() & VIDEO_BLIT))
 		return (m68k_btop(VIDEO_BASE));
 	if (off < 0 || off >= FB_SIZE)
 		return (-1);

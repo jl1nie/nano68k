@@ -6,6 +6,9 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// What `fbshot` would print for lines of 5a 00 and 5a 00, 16 x 2 pixels of one bit.
+const PICTURE: &[u8] = b"FBSHOT1 16 2 1 0\r\nAAFaAAH/AA==\r\nFBEND 4 c5a08504\r\n";
+
 pub fn start(address: &str) -> std::io::Result<(u16, Arc<Mutex<Model>>)> {
     let listener = TcpListener::bind(address)?;
     let port = listener.local_addr()?.port();
@@ -45,6 +48,10 @@ fn serve(mut client: std::net::TcpStream, shared: &Mutex<Model>, start: Instant)
         taken = m.cpu.len();
         for b in typed {
             if b == b'\r' {
+                if line == b"fbshot" {
+                    m.print(b"\r\n");
+                    m.print(PICTURE);
+                }
                 let mut answer = b"\r\ngot ".to_vec();
                 answer.append(&mut line);
                 answer.extend_from_slice(b"\r\n# ");

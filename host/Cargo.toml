@@ -8,10 +8,12 @@ publish = false
 
 [dependencies]
 arboard = { version = "3", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 noto-sans-mono-bitmap = { version = "0.3", default-features = false, features = [
     "regular", "size_16", "size_20", "size_24", "size_32",
     "unicode-basic-latin", "unicode-latin-1-supplement", "unicode-specials",
 ] }
+png = { version = "0.18", default-features = false }
 serialport = { version = "4", default-features = false }
 softbuffer = { version = "0.4", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita-notitle"] }

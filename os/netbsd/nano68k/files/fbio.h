@@ -1,5 +1,5 @@
 /*
- * /dev/fb0 of the nano68k system. Behavior: docs/os/xserver.md
+ * /dev/fb0 and /dev/fbview (minor 1, looking only) of the nano68k system. Behavior: docs/os/xserver.md
  */
 #ifndef _NANO68K_FBIO_H_
 #define _NANO68K_FBIO_H_
@@ -24,6 +24,9 @@ struct fbio_geom {
 	int	turn;
 	int	can_turn;		/* the circuit knows portrait */
 };
+
+/* Offset in bytes of the first line shown: 0 under a program, the text display scrolls by moving it. */
+#define FBIOGSTART	_IOR('F', 103, int)
 
 /*
  * Where mmap has the display's registers, one page, on systems with a drawing circuit that cannot

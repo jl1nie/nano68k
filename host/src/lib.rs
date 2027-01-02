@@ -3,4 +3,5 @@ pub mod frame;
 pub mod keys;
 pub mod line;
 pub mod script;
+pub mod shot;
 pub mod term;

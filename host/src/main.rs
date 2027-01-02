@@ -1,13 +1,14 @@
 mod draw;
 mod gui;
 mod port;
+mod save;
 #[cfg(windows)]
 mod winhook;
 
 use nano68k_host::keys::Layout;
 use nano68k_host::script::{self, Progress, Runner};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -17,6 +18,7 @@ const HELP: &str = "nano68k-host: console, keyboard and mouse for the nano68k bo
   --connect tcp:HOST:PORT   a TCP connection instead, for tests
   --list            show the serial ports
   --log FILE        append what the console shows, as it came
+  --shots DIR       where the window saves fbshot's pictures (the Pictures folder)
   --plain           never send HELLO: a plain terminal, for boards without the PC line
   --size COLSxROWS  console size (80x24)
   --font 16|20|24|32  character height in pixels (by the screen's scale)
@@ -31,6 +33,7 @@ pub struct Options {
     pub rows: usize,
     pub font: Option<usize>,
     pub log: Option<std::fs::File>,
+    pub shots: Option<PathBuf>,
 }
 
 enum Run {
@@ -41,7 +44,7 @@ enum Run {
 }
 
 fn arguments(args: &[String]) -> Result<(Options, Run, Layout), String> {
-    let mut o = Options { port: None, plain: false, cols: 80, rows: 24, font: None, log: None };
+    let mut o = Options { port: None, plain: false, cols: 80, rows: 24, font: None, log: None, shots: None };
     let mut run = Run::Window;
     let mut layout = Layout::Us;
     let mut it = args.iter();
@@ -61,6 +64,7 @@ fn arguments(args: &[String]) -> Result<(Options, Run, Layout), String> {
                 let f = std::fs::OpenOptions::new().create(true).append(true).open(v);
                 o.log = Some(f.map_err(|e| format!("{v}: {e}"))?);
             }
+            "--shots" => o.shots = Some(value()?.into()),
             "--plain" => o.plain = true,
             "--size" => {
                 let v = value()?;
@@ -103,8 +107,20 @@ fn run_script(o: Options, path: &str, layout: Layout) -> Result<ExitCode, String
         let _ = stdout.write_all(&console).and_then(|_| stdout.flush());
         runner.output(&console);
         console.clear();
+        for shot in session.shots.drain(..) {
+            if let Err(e) = &shot {
+                eprintln!("\nnano68k-host: picture spoilt: {e}");
+            }
+            runner.picture(shot);
+        }
         match runner.step(session.now(), &mut session.line) {
             Progress::Running => std::thread::sleep(Duration::from_millis(2)),
+            Progress::Save(file, picture) => {
+                let path = directory.join(&file);
+                if let Err(e) = save::png(&picture).and_then(|d| std::fs::write(&path, d).map_err(|e| e.to_string())) {
+                    break Progress::Failed(format!("{}: {e}", path.display()));
+                }
+            }
             r => break r,
         }
     };

@@ -17,6 +17,9 @@ Character device, major 9, minor 0, for root.
   The circuit cannot reach memory outside the framebuffer, but the program can also change the display's other registers. The device is for root only.
 - The last close, also when the process dies, clears the picture and brings the text display back
   at an empty screen.
+- **Minor 1, `/dev/fbview`, only looks**, for [fbshot](../host/README.md#the-picture-as-text). It opens beside fb0, any number of times, for reading only (EACCES for writing), and neither open nor close changes
+  anything. `FBIOGGEOM` and `FBIOGSTART` work, the setting calls give EPERM; `mmap` gives the framebuffer memory without write permission and never the registers.
+- `FBIOGSTART` (int), on both minors: the offset in bytes of the first line shown. 0 under a program; the text display scrolls by moving it.
 
 ## Server
 

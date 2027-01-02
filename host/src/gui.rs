@@ -1,10 +1,12 @@
 //! The window: a status line, the console pane and the input pane. The port has a thread of its own.
 use crate::draw::{Canvas, Font};
-use crate::{port, Options};
+use crate::{port, save, Options};
 use nano68k_host::keys::{self, console_bytes, ConsoleKey, RCTRL};
 use nano68k_host::line::{machine_name, Mode, Status};
+use nano68k_host::shot::Shot;
 use nano68k_host::term::{self, Term};
 use std::num::NonZeroU32;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
@@ -29,6 +31,7 @@ enum Cmd {
 /// To the window.
 enum Event {
     Output(Vec<u8>),
+    Shot(Shot),
     State { port: String, status: Option<Status> },
     #[cfg(windows)]
     Hook,
@@ -91,6 +94,9 @@ fn port_thread(mut o: Options, cmds: Receiver<Cmd>, events: EventLoopProxy<Event
                     if !console.is_empty() {
                         let _ = events.send_event(Event::Output(console));
                     }
+                    for shot in s.shots.drain(..) {
+                        let _ = events.send_event(Event::Shot(shot));
+                    }
                     if let Err(e) = r {
                         break e;
                     }
@@ -140,6 +146,9 @@ struct Gui {
     status: Option<Status>,
     captured: bool,
     notice: &'static str,
+    /// For the status line, until the next key: what became of a picture.
+    shot: String,
+    shots: PathBuf,
     mods: ModifiersState,
     mouse: PhysicalPosition<f64>,
     /// Movement not yet a whole unit.
@@ -284,6 +293,10 @@ impl Gui {
 
     fn key_event(&mut self, e: KeyEvent, synthetic: bool) {
         let down = e.state == ElementState::Pressed;
+        if down && !self.shot.is_empty() {
+            self.shot.clear();
+            self.redraw();
+        }
         if self.captured {
             // With the hook only releases it did not take come here.
             if !(down && (synthetic || e.repeat)) {
@@ -367,6 +380,10 @@ impl Gui {
     }
 
     fn status_text(&self) -> String {
+        // In place of the counters, which would push the name out of the window.
+        if !self.shot.is_empty() {
+            return format!("{} | {}", self.port, self.shot);
+        }
         match self.status {
             None => self.port.clone(),
             Some(s) => {
@@ -500,6 +517,13 @@ impl ApplicationHandler<Event> for Gui {
                 if self.scroll > 0 {
                     self.scroll = (self.scroll + self.term.history_len() - before).min(self.term.history_len());
                 }
+                self.redraw();
+            }
+            Event::Shot(shot) => {
+                self.shot = match shot.and_then(|p| save::new_file(&self.shots, &p)) {
+                    Ok(name) => format!("saved {name}"),
+                    Err(e) => format!("no picture: {e}"),
+                };
                 self.redraw();
             }
             Event::State { port, status } => {
@@ -637,6 +661,8 @@ pub fn run(o: Options) -> Result<(), String> {
         status: None,
         captured: false,
         notice: "",
+        shot: String::new(),
+        shots: o.shots.clone().unwrap_or_else(save::default_folder),
         mods: ModifiersState::empty(),
         mouse: PhysicalPosition::new(0.0, 0.0),
         rest: (0.0, 0.0, 0.0),
