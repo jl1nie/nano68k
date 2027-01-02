@@ -2,7 +2,7 @@
 
 [日本語の計画](../ja/plan-138k.md)
 
-2027-01-02. **Status: facts from others and specification of the first test circuits** (A4 and A9 of the [plan](../plan-138k.md)). Our board has not arrived; nothing here was measured by us.
+2027-01-02. **Status: facts from others; the first test circuits are simulated and routed** (A4 and A9 of the [plan](../plan-138k.md)). Our board has not arrived; nothing here was measured by us.
 
 ## The board
 
@@ -60,3 +60,37 @@ A byte 0, 1 or 2 on the serial port changes the direction of the picture; it pri
 **T4, the computer** (`system`): `m138k_system` with everything above, step B5 on. It starts only after DDR3 is calibrated, and prints the reason on the serial port if it is not within 2 s.
 
 Acceptance before the board: T1 and T2 pass a bench that reads the serial text, sends 64 KB through the echo, and decodes the TMDS output back into a picture that is compared pixel by pixel; each circuit is routed without a violated endpoint and with every pin located as in the table.
+
+## Results
+
+2027-01-02. T1 (`boards/console138k/hello`) and T2 (`picture`) are written, pass in simulation and are routed. **Nothing was loaded into a board.**
+
+**Choices beyond the text above.**
+Serial port and counters of both circuits run on the 50 MHz input, so a dead PLL shows as a 0 or as `lock=0`. The first report comes after the first window, about 1 s after loading.
+`?` is not echoed; the 1 MB comparison must leave it out. T1 measures each clock divided by 32, with a step of 32 Hz. The video PLL gives 371.875 and 74.375 MHz (0.17% high, 60.1 frames a second).
+T2 takes only the serial clock from it: the clock is stopped (`DHCE`) while the serialisers leave reset, and the pixel clock is divided from it (`CLKDIV`), as on the Nano. With the reset released in the running clock, 4 recovery paths were violated.
+T2's direction byte may be the character `0`, `1`, `2` or the value 0, 1, 2.
+
+**Simulation** (`scripts/check-console138k.sh`, Verilator 5.032, models of PLL, DHCE, CLKDIV, OSER10 and the output buffer in `sim/console138k_prims.sv`; exit 0):
+
+* T1: reports at start and for `?`, the three frequencies within 70 edges in a 2 ms window, the serial line at 115,200 baud by the bench's own time, LED. With a faster divisor, 64 KB back in order,
+  then 6,000 bytes with 9 reports in between, nothing lost.
+* T2: the decoded TMDS lanes give 1280 x 720 in 1650 x 750, the syncs equal to `scanout`'s clock by clock; 7 whole frames equal pixel by pixel in the three directions; frame count in the report; K14 high.
+* 13 broken variants are caught: baud divisor, PLL divider, counter scale, `?` echoed, echo queue losing a byte during a report, queue too small, a bit of the queue stuck, two TMDS lanes swapped, mirrored picture,
+  wrong direction, frame one pixel in, hsync one clock early, K14 low.
+
+**After routing** (GOWIN EDA Education 1.9.11.03, GW5AST-LV138PG484AC1/I0 version C; estimates of the tool):
+
+| | T1 | T2 |
+|---|---|---|
+| Violated endpoints, setup / hold | 0 / 0 | 0 / 0 |
+| LUT and ALU / registers / block RAMs | 995 / 602 / 2 | 755 / 399 / 0 |
+| Highest clock, 50 MHz domain | 94 MHz | 90 MHz |
+| Highest clock, pixel domain (74.375) | 627 MHz (a counter) | 130 MHz |
+| PLLs | 2 | 1, with DHCE and CLKDIV |
+
+The pins are located as in the table. No `use_..._as_gpio` option is needed or set; JTAG keeps its pins. Warnings that remain:
+`PR1014`, the 50 MHz input reaches the global clock net over general routing (V22 is not a clock pin, CFG function `EMCCLK`), and `TA1123`, the analysis leaves the PLL's fraction out (see `tc_pll.sv`).
+
+**Untested, only the board can tell:** that the PLLs lock and give these frequencies with the tool's loop-filter settings; that V14 receives; the differential output, K14 and the monitor; the start of the serialisers through `DHCE` on this
+family (the Nano's way; Sipeed's example for this board releases the reset in the running clock instead).

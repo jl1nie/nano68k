@@ -1,7 +1,14 @@
 # Tang Console 138K
 
-So far one bitstream: the DDR3 memory test, `ddrtest.sv` with `rtl/memory/ddr3_bridge.sv` and `ddr3_tester.sv`.
-Contract and results: [docs/memory/ddr3.md](../../docs/memory/ddr3.md). Nothing has run on a board of ours.
+Test circuits, in the order of use. Nothing has run on a board of ours. Pins and bring-up: [docs/system/console138k.md](../../docs/system/console138k.md).
+
+| | | Build |
+|---|---|---|
+| T1 | [hello](hello/README.md): clocks and serial port | `scripts/console138k.sh hello` |
+| T2 | [picture](picture/README.md): HDMI test picture | `scripts/console138k.sh picture` |
+| T3 | DDR3 memory test: `ddrtest.sv` with `rtl/memory/ddr3_bridge.sv` and `ddr3_tester.sv`, [contract and results](../../docs/memory/ddr3.md) | below |
+
+The rest of this page is about T3.
 
 ## The controller
 

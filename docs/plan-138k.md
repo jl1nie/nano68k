@@ -88,6 +88,10 @@ Placement still counts 16 more than synthesis; those memories were not looked fo
 2027-01-02. Bridge and memory test pass in simulation (17 broken bridges caught) and are routed with Gowin's IP: no setup or hold violation with the clock groups the IP needs, CPU side 53.9 MHz, `clk_out` 103.9 MHz for 100 needed, 32 block RAMs.
 With A1's 245 that would be about 277 of 340, not yet routed together (A4). Details and what the constraints do not cover: [ddr3.md](memory/ddr3.md#results). Calibration and everything else on a board is untested.
 
+#### A9 results
+
+2027-01-02. The test circuits T1 (clocks, serial port) and T2 (HDMI picture) pass in simulation, 13 broken variants caught, and are routed without violations; with the memory test of A3 all three circuits for B2 to B4 exist. Untested on a board; [details](system/console138k.md#results).
+
 ## Part B: on the board
 
 Each step starts only when the one before has passed. Results go into `docs/system/console138k.md`.
