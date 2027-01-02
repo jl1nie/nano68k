@@ -83,6 +83,11 @@ The Nano's build (video81) is unchanged: 20 of 46 block RAMs, 15,137 logic units
 check-video.sh (without the Gowin library), check-display.sh, check-blit20.sh, check-system.sh and check-boot040.sh pass. Not done: a simulation of the synthesised netlist, and the NetBSD benches.
 Placement still counts 16 more than synthesis; those memories were not looked for, as the target is met.
 
+#### A3 results
+
+2027-01-02. Bridge and memory test pass in simulation (17 broken bridges caught) and are routed with Gowin's IP: no setup or hold violation with the clock groups the IP needs, CPU side 53.9 MHz, `clk_out` 103.9 MHz for 100 needed, 32 block RAMs.
+With A1's 245 that would be about 277 of 340, not yet routed together (A4). Details and what the constraints do not cover: [ddr3.md](memory/ddr3.md#results). Calibration and everything else on a board is untested.
+
 ## Part B: on the board
 
 Each step starts only when the one before has passed. Results go into `docs/system/console138k.md`.
